@@ -1,0 +1,24 @@
+import { Routes } from '@angular/router';
+import { authGuard } from './auth/auth.guard';
+import { adminGuard } from './auth/admin.guard';
+
+export const routes: Routes = [
+    // Public — no login needed
+    { path: '', redirectTo: '/login', pathMatch: 'full' },
+    { path: 'login', loadComponent: () => import('./auth/login/login.component').then(m => m.LoginComponent) },
+    { path: 'register',  loadComponent: () => import('./auth/register/register.component').then(m => m.RegisterComponent) },
+    { path: 'accept-invite', loadComponent: () => import('./auth/accept-invite/accept-invite.component').then(m => m.AcceptInviteComponent) },
+
+    // Private — login needed
+    { path: 'dashboard', canActivate: [authGuard], loadComponent: () => import('./dashboard/dashboard.component').then(m => m.DashboardComponent) },
+    { path: 'invoices',  canActivate: [authGuard], loadComponent: () => import('./invoice/invoice-list/invoice-list.component').then(m => m.InvoiceListComponent) },
+    { path: 'invoices/new', canActivate: [authGuard], loadComponent: () => import('./invoice/invoice-create/invoice-create.component').then(m => m.InvoiceCreateComponent) },
+    { path: 'invoices/:id', canActivate: [authGuard], loadComponent: () => import('./invoice/invoice-detail/invoice-detail.component').then(m => m.InvoiceDetailComponent) },
+    
+    // Admin — login + admin role needed
+    { path: 'admin', canActivate: [adminGuard], loadComponent: () => import('./admin/admin.component').then(m => m.AdminComponent) },
+    { path: 'user-management', canActivate: [adminGuard], loadComponent: () => import('./admin/user-management/user-management.component').then(m => m.UserManagementComponent) },
+
+    // Fallback
+    { path: '**', redirectTo: '/login' }
+];
