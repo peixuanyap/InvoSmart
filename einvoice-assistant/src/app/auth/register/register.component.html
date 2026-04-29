@@ -1,0 +1,206 @@
+<!-- frontend/src/app/auth/register/register.component.html -->
+<div class="auth-bg">
+  <div class="register-wrap">
+
+    <!-- Logo -->
+    <div class="auth-logo-wrap">
+        <div class="auth-logo-icon">
+            <span class="material-icons">grid_view</span>
+        </div>
+        <h1 class="reg-title">Register your company</h1>
+        <p class="reg-sub">Create your admin account and set up your organization</p>
+    </div>
+
+    <!-- Steps -->
+    <div class="steps-row">
+        <div class="step-item">
+            <div class="step-circle" [class.step-active]="currentStep >= 1" [class.step-done]="currentStep > 1">
+            @if (currentStep > 1) { ✓ } @else { 1 }
+            </div>
+            <span class="step-lbl" [class.step-lbl-active]="currentStep === 1">Admin Account</span>
+        </div>
+        <div class="step-connector" [class.step-connector-done]="currentStep > 1"></div>
+        <div class="step-item">
+            <div class="step-circle" [class.step-active]="currentStep === 2" [class.step-circle-gray]="currentStep < 2">
+            2
+            </div>
+            <span class="step-lbl" [class.step-lbl-active]="currentStep === 2"
+                [class.step-lbl-gray]="currentStep < 2">Company Details</span>
+        </div>
+    </div>
+
+    <!-- Error -->
+    @if (error()) {
+      <div class="error-banner">{{ error() }}</div>
+    }
+
+    <!-- ══ STEP 1 ══ -->
+    @if (currentStep === 1) {
+      <div class="auth-card">
+        <h2 class="step-title">Step 1: Admin Account</h2>
+
+        <form [formGroup]="adminForm" (ngSubmit)="adminFormSubmit()" novalidate>
+
+            <div class="field-group">
+                <label class="field-label">Username</label>
+                <input formControlName="name" type="text" placeholder="e.g. admin123"
+                    class="field-input-plain" [class.input-error-plain]="inv1('name')">
+                @if (inv1('name')) {
+                <span class="field-hint-err">
+                    @if (f1('name')?.errors?.['required']) { Username is required }
+                    @else { Must be 3–30 characters }
+                </span>
+                }
+            </div>
+
+            <div class="field-group">
+                <label class="field-label">Email</label>
+                <input formControlName="email" type="email" placeholder="admin@company.com"
+                    class="field-input-plain" [class.input-error-plain]="inv1('email')">
+                @if (inv1('email')) {
+                <span class="field-hint-err">Please enter a valid email</span>
+                }
+            </div>
+
+            <div class="field-row-2">
+                <div class="field-group">
+                <label class="field-label">Password</label>
+                <div class="pw-wrap">
+                    <input formControlName="password" [type]="showPw() ? 'text' : 'password'"
+                        placeholder="••••••••" class="field-input-plain"
+                        [class.input-error-plain]="inv1('password')">
+                    <button type="button" class="pw-eye" (click)="showPw.set(!showPw())" tabindex="-1">
+                    <span class="material-icons">{{ showPw() ? 'visibility_off' : 'visibility' }}</span>
+                    </button>
+                </div>
+                @if (inv1('password')) {
+                    <span class="field-hint-err">Password does not meet requirements</span>
+                }
+                </div>
+
+                <div class="field-group">
+                <label class="field-label">Confirm Password</label>
+                <div class="pw-wrap">
+                    <input formControlName="confirmPassword"
+                        [type]="showCpw() ? 'text' : 'password'"
+                        placeholder="••••••••" class="field-input-plain"
+                        [class.input-error-plain]="adminForm.hasError('mismatch') && f1('confirmPassword')?.touched">
+                    <button type="button" class="pw-eye" (click)="showCpw.set(!showCpw())" tabindex="-1">
+                    <span class="material-icons">{{ showCpw() ? 'visibility_off' : 'visibility' }}</span>
+                    </button>
+                </div>
+                @if (adminForm.hasError('mismatch') && f1('confirmPassword')?.touched) {
+                    <span class="field-hint-err">Passwords do not match</span>
+                }
+                </div>
+            </div>
+
+            <!-- Password strength -->
+            @if (f1('password')?.dirty) {
+                <div class="pw-strength-box">
+                <div class="pw-rule" [class.ok]="pwLongEnough">
+                    <span class="material-icons pw-icon">{{ pwLongEnough ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                    At least 8 characters
+                </div>
+                <div class="pw-rule" [class.ok]="pwHasUpper">
+                    <span class="material-icons pw-icon">{{ pwHasUpper ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                    Uppercase letter
+                </div>
+                <div class="pw-rule" [class.ok]="pwHasLower">
+                    <span class="material-icons pw-icon">{{ pwHasLower ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                    Lowercase letter
+                </div>
+                <div class="pw-rule" [class.ok]="pwHasNumber">
+                    <span class="material-icons pw-icon">{{ pwHasNumber ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                    Number (0–9)
+                </div>
+                <div class="pw-rule" [class.ok]="pwHasSpecial">
+                    <span class="material-icons pw-icon">{{ pwHasSpecial ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                    Special character
+                </div>
+                </div>
+            }
+
+            <button type="submit" class="btn-primary" [disabled]="loading()">
+                @if (loading()) { <span class="btn-spinner"></span> }
+                Continue to Company Details
+            </button>
+            </form>
+
+            <p class="auth-note" style="margin-top:16px">
+                Already have an account? <a routerLink="/login" class="link-purple">Sign in</a>
+            </p>
+        </div>
+    }
+
+    <!-- ══ STEP 2 ══ -->
+    @if (currentStep === 2) {
+        <div class="auth-card">
+            <h2 class="step-title">Step 2: Company Details</h2>
+
+            <form [formGroup]="companyForm" (ngSubmit)="companyFormSubmit()" novalidate>
+
+            <div class="field-group">
+                <label class="field-label">Company Name</label>
+                <input formControlName="companyName" type="text"
+                    placeholder="e.g. Acme Corporation Sdn Bhd"
+                    class="field-input-plain" [class.input-error-plain]="inv2('companyName')">
+                @if (inv2('companyName')) {
+                <span class="field-hint-err">Company name is required</span>
+                }
+            </div>
+
+            <div class="field-group">
+                <label class="field-label">Registration Number</label>
+                <input formControlName="reg_no" type="text"
+                    placeholder="e.g. 201234567890"
+                    class="field-input-plain" [class.input-error-plain]="inv2('reg_no')">
+                @if (inv2('reg_no')) {
+                <span class="field-hint-err">Registration number is required</span>
+                }
+            </div>
+
+            <div class="field-row-2">
+                <div class="field-group">
+                <label class="field-label">Company Phone</label>
+                <input formControlName="phone" type="tel"
+                        placeholder="+60 3-1234 5678"
+                        class="field-input-plain" [class.input-error-plain]="inv2('phone')">
+                @if (inv2('phone')) {
+                    <span class="field-hint-err">Valid phone number required</span>
+                }
+                </div>
+                <div class="field-group">
+                <label class="field-label">Company Email</label>
+                <input formControlName="email" type="email"
+                        placeholder="info@company.com"
+                        class="field-input-plain" [class.input-error-plain]="inv2('email')">
+                @if (inv2('email')) {
+                    <span class="field-hint-err">Valid email required</span>
+                }
+                </div>
+            </div>
+
+            <div class="field-group">
+                <label class="field-label">Address</label>
+                <input formControlName="add_line1" type="text"
+                    placeholder="Street address"
+                    class="field-input-plain" [class.input-error-plain]="inv2('add_line1')">
+                @if (inv2('add_line1')) {
+                <span class="field-hint-err">Street address is required</span>
+                }
+            </div>
+
+            <div class="btn-row-2" style="margin-top:20px">
+                <button type="button" class="btn-back" (click)="prevStep()">Back</button>
+                <button type="submit" class="btn-primary btn-flex" [disabled]="loading()">
+                @if (loading()) { <span class="btn-spinner"></span> }
+                Submit Registration
+                </button>
+            </div>
+
+            </form>
+        </div>
+    }
+  </div>
+</div>

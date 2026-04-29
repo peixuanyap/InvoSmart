@@ -1,0 +1,51 @@
+<div class="auth-bg">
+  <div class="auth-card verify-card">
+
+    <div class="verify-icon-wrap">
+        <span class="material-icons verify-icon">mail_outline</span>
+    </div>
+
+    <h2 class="verify-title">Verify your email</h2>
+    <p class="verify-sub">We've sent a verification code to<br><strong>{{ email }}</strong></p>
+
+    @if (error()) {
+        <div class="error-banner">{{ error() }}</div>
+    }
+    @if (success()) {
+        <div class="success-banner">{{ success() }}</div>
+    }
+
+    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <div class="field-group">
+            <label class="field-label">Verification Code</label>
+            <input formControlName="code"
+                type="text" inputmode="numeric"
+                placeholder="000000"
+                maxlength="6"
+                class="code-input"
+                [class.input-error]="form.get('code')?.invalid && form.get('code')?.touched"
+                (input)="onCodeInput($event)">
+            @if (form.get('code')?.invalid && form.get('code')?.touched) {
+            <span class="field-hint-err">Please enter the 6-digit code</span>
+            }
+        </div>
+
+        <button type="submit" class="btn-primary" [disabled]="loading()">
+            @if (loading()) { <span class="spinner"></span> }
+            Verify &amp; Continue
+        </button>
+    </form>
+
+    <p class="resend-row">
+        Didn't receive the code?
+        @if (countdown() > 0) {
+            <span class="resend-wait">Resend in {{ countdown() }}s</span>
+        } @else {
+            <button type="button" class="resend-btn" [disabled]="resending()" (click)="resend()">
+            {{ resending() ? 'Sending...' : 'Resend' }}
+            </button>
+        }
+    </p>
+
+  </div>
+</div>

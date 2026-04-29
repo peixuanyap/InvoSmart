@@ -2,7 +2,7 @@
 .env
 
 # Node modules
-node_modules/
+/node_modules
 
 # Logs
 logs
@@ -11,3 +11,14 @@ npm-debug.log*
 
 # Build output
 /dist
+
+# IDE and editor files
+.idea/
+.vscode/
+*.sublime-workspace
+*.sublime-project
+
+# System files
+.DS_Store
+Thumbs.db
+

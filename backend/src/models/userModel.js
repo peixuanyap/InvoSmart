@@ -176,6 +176,19 @@ export const createCompanyService = async (name, tin, registration_type, registr
   }
 };
 
+export const updateUserService = async (id, name, email, password) => {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      `UPDATE users SET name = $1, email = $2, password = $3, updated_at = NOW() WHERE id = $4 RETURNING *`,
+      [name, email, password, id]
+    );
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+};
+
 export const updateUserCompanyService = async (userId, companyId) => {
   const client = await pool.connect();
   try {

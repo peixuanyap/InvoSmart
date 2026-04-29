@@ -5,8 +5,9 @@ dotenv.config();
 
 import pool from './config/db.js';
 import userRoutes from './routes/userRoutes.js';
+import authRoutes from './routes/authRoutes.js';
 import errorHandling from './middlewares/errorHandler.js';
-import createUserTable from './data/createUserTable.js';
+import initDatabase from './data/initDatabase.js';
 
 import { getAccessToken, validateTaxpayer } from './services/lhdnService.js';
 
@@ -26,9 +27,10 @@ app.use(express.urlencoded({ extended: true }));
 
 // Routes
 app.use('/api', userRoutes);
+app.use('/api/auth', authRoutes);
 
 // Create user table if it doesn't exist
-createUserTable();
+initDatabase();
 
 // Testing POSTGRESQL connection
 app.get('/', async (req, res) => {
