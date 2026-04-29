@@ -1,11 +1,21 @@
+// User model and company model services
 import pool from '../config/db.js';
 
-export const createUserService = async (name, email, password) => {
+export const createUserService = async (name, email, password, role, companyId) => {
   const client = await pool.connect();
   try {
+    const existingUser = await client.query(
+      `SELECT * FROM users WHERE email = $1`,
+      [email]
+    );
+    if (existingUser.rows.length > 0) {
+      throw new Error('A user with this email already exists');
+    }
     const result = await client.query(
-      'INSERT INTO users(name, email, password) VALUES($1, $2, $3) RETURNING *',
-      [name, email, password]
+      `INSERT INTO users(name, email, password, role, company_id, is_verified) 
+      VALUES($1, $2, $3, $4, $5, FALSE) 
+      RETURNING id, name, email, role, is_verified, created_at`,
+      [name, email, password, role, companyId]
     );
     return result.rows[0];
   } finally {
@@ -13,11 +23,17 @@ export const createUserService = async (name, email, password) => {
   }
 };
 
-export const getAllUsersService = async () => {
+export const getUserByEmailService = async (email) => {
   const client = await pool.connect();
   try {
-    const result = await client.query('SELECT * FROM users');
-    return result.rows;
+    const result = await client.query(
+      `SELECT u.*, c.name AS company_name
+      FROM users u
+      LEFT JOIN companies c ON u.company_id = c.id
+      WHERE u.email = $1`,
+      [email]
+    );
+    return result.rows[0];
   } finally {
     client.release();
   }
@@ -26,19 +42,95 @@ export const getAllUsersService = async () => {
 export const getUserByIdService = async (id) => {
   const client = await pool.connect();
   try {
-    const result = await client.query('SELECT * FROM users WHERE id = $1', [id]);
+    const result = await client.query(
+      `SELECT u.*, c.name AS company_name
+      FROM users u
+      LEFT JOIN companies c ON u.company_id = c.id
+      WHERE u.id = $1`,
+      [id]
+    );
     return result.rows[0];
   } finally {
     client.release();
   }
 };
 
-export const updateUserService = async (id, name, email, password) => {
+export const getAllUsersByCompanyService = async (companyId) => {
   const client = await pool.connect();
   try {
     const result = await client.query(
-      'UPDATE users SET name = $1, email = $2, password = $3 WHERE id = $4 RETURNING *',
-      [name, email, password, id]
+      `SELECT u.id, u.name, u.email, u.role, u.is_active, u.is_verified,
+            u.last_login, u.created_at,
+            cb.name AS created_by_name
+      FROM users u
+      LEFT JOIN users cb ON u.created_by = cb.id
+      WHERE u.company_id = $1
+      ORDER BY u.role, u.name`,
+      [companyId]
+    );
+    return result.rows;
+  } finally {
+    client.release();
+  }
+};
+
+export const markUserVerifiedService = async (id) => {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      `UPDATE users SET is_verified = TRUE, updated_at = NOW() WHERE id = $1 RETURNING *`,
+      [id]
+    );
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+};
+
+export const updateUserPasswordService = async (id, newPassword) => {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      `UPDATE users SET password = $1, updated_at = NOW() WHERE id = $2 RETURNING *`,
+      [newPassword, id]
+    );
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+};
+
+export const updateUserLastLoginService = async (id) => {
+  const client = await pool.connect();
+  try {
+    await client.query(
+      `UPDATE users SET last_login = NOW() WHERE id = $1`,
+      [id]
+    );
+  } finally {
+    client.release();
+  }
+};
+
+export const deactivateUserService = async (id) => {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      `UPDATE users SET is_active = FALSE, updated_at = NOW() WHERE id = $1 RETURNING *`,
+      [id]
+    );
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+};
+
+export const activateUserService = async (id) => {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      `UPDATE users SET is_active = TRUE, updated_at = NOW() WHERE id = $1 RETURNING *`,
+      [id]
     );
     return result.rows[0];
   } finally {
@@ -50,6 +142,239 @@ export const deleteUserService = async (id) => {
   const client = await pool.connect();
   try {
     await client.query('DELETE FROM users WHERE id = $1', [id]);
+  } finally {
+    client.release();
+  }
+};
+
+// Company services
+export const createAddressService = async (add_line1, add_line2, add_line3, city, state, postcode, country) => {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      `INSERT INTO addresses(add_line1, add_line2, add_line3, city, state, postcode, country)
+       VALUES($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [add_line1, add_line2, add_line3, city, state, postcode, country]
+    );
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+};
+
+export const createCompanyService = async (name, tin, registration_type, registration_no, sst, phone, email, address_id, tourism_tax_registration_no, msic_code, business_description) => {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      `INSERT INTO companies(name, tin, registration_type, registration_no, sst, phone, email, address_id, tourism_tax_registration_no, msic_code, business_description)
+      VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
+      [name, tin, registration_type, registration_no, sst, phone, email, address_id, tourism_tax_registration_no, msic_code, business_description]
+    );
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+};
+
+export const updateUserCompanyService = async (userId, companyId) => {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      `UPDATE users SET company_id = $1, updated_at = NOW() WHERE id = $2 RETURNING *`,
+      [companyId, userId]
+    );
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+};
+
+export const updateCompanyService = async (id, name, tin, registration_type, registration_no, sst, phone, email, address_id, tourism_tax_registration_no, msic_code, business_description) => {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      `UPDATE companies SET name = $1, tin = $2, registration_type = $3, registration_no = $4, sst = $5, phone = $6, email = $7, address_id = $8, tourism_tax_registration_no = $9, msic_code = $10, business_description = $11, updated_at = NOW() WHERE id = $12 RETURNING *`,
+      [name, tin, registration_type, registration_no, sst, phone, email, address_id, tourism_tax_registration_no, msic_code, business_description, id]
+    );
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+};
+
+export const findCompanyByIdService = async (id) => {
+  const client = await pool.connect();
+  try {
+    const result = await client.query('SELECT * FROM companies WHERE id = $1', [id]);
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+};
+
+export const findCompanyByRegistrationNumberService = async (registrationNumber) => {
+  const client = await pool.connect(); 
+  try {
+    const result = await client.query('SELECT * FROM companies WHERE registration_no = $1', [registrationNumber]);
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+};
+
+export const findCompanyByTINService = async (tin) => {
+  const client = await pool.connect(); 
+  try {
+    const result = await client.query('SELECT * FROM companies WHERE tin = $1', [tin]);
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+};
+
+// OTP services
+export const createOTPService = async (userId, email, code, type) => {
+    // Invalidate any existing unused codes first
+    await pool.query(
+        'UPDATE otp_codes SET used = TRUE WHERE user_id = $1 AND type = $2 AND used = FALSE',
+        [userId, type]
+    );
+ 
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
+    const result = await pool.query(
+        `INSERT INTO otp_codes (user_id, email, code, type, expires_at)
+         VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+        [userId, email, code, type, expiresAt]
+    );
+    return result.rows[0];
+};
+
+export const findOTPService = async (userId, code, type) => {
+    const result = await pool.query(
+        `SELECT * FROM otp_codes
+         WHERE user_id = $1 AND code = $2 AND type = $3
+           AND used = FALSE AND expires_at > NOW()
+         ORDER BY created_at DESC LIMIT 1`,
+        [userId, code, type]
+    );
+    return result.rows[0];
+};
+
+export const findOTPByEmailService = async (email, code, type) => {
+    const result = await pool.query(
+        `SELECT * FROM otp_codes
+         WHERE email = $1 AND code = $2 AND type = $3
+           AND used = FALSE AND expires_at > NOW()
+         ORDER BY created_at DESC LIMIT 1`,
+        [email, code, type]
+    );
+    return result.rows[0];
+};
+
+export const markOTPUsedService = async (id) => {
+    await pool.query(
+        'UPDATE otp_codes SET used = TRUE WHERE id = $1',
+        [id]
+    );
+}
+
+// Invitation services
+export const createInvitationService = async (
+  company_id, email, name, role, department, token, permissions_id, personal_message, invited_by, expires_at) => {
+  const client = await pool.connect();
+  try {
+    const existingUser = await client.query(
+      `SELECT * FROM users WHERE email = $1`,
+      [email]
+    );
+    if (existingUser.rows.length > 0) {
+      throw new Error('A user with this email already exists');
+    }
+    const existingInvitation = await client.query(
+      `SELECT * FROM invitations WHERE email = $1 AND company_id = $2 AND status = 'pending' AND expires_at > NOW()`,
+      [email, company_id]
+    );
+    if (existingInvitation.rows.length > 0) {
+      throw new Error('An invitation for this user and company already exists');
+    }
+    const result = await client.query(
+      `INSERT INTO invitations(company_id, email, name, role, department, token, permissions_id, personal_message, invited_by, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+      [company_id, email, name, role, department, token, permissions_id, personal_message, invited_by, expires_at]
+    );
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+};
+
+export const findInvitationByTokenService = async (token) => {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      `SELECT i.*, c.name AS company_name, u.name AS invited_by_name
+      FROM invitations i
+      JOIN companies c ON i.company_id = c.id
+      JOIN users u ON i.invited_by = u.id
+      WHERE i.token = $1`,
+      [token]
+    );
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+};
+
+export const getInvitationByCompanyService = async (companyId) => {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      `SELECT i.*, u.name AS invited_by_name
+      FROM invitations i
+      LEFT JOIN users u ON i.invited_by = u.id
+      WHERE i.company_id = $1
+      ORDER BY i.created_at DESC`,
+      [companyId]
+    );
+    return result.rows;
+  } finally {
+    client.release();
+  }
+};
+
+export const markInvitationAcceptedService = async (id) => {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      `UPDATE invitations SET status = 'accepted', accepted_at = NOW() WHERE id = $1 RETURNING *`,
+      [id]
+    );
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+};
+
+export const revokeInvitationService = async (id) => {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      `UPDATE invitations SET status = 'revoked' WHERE id = $1 RETURNING *`,
+      [id]
+    );
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+};
+
+export const updateInvitationTokenService = async (id, newToken, expiresAt) => {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      `UPDATE invitations SET token = $1, expires_at = $2 WHERE id = $3 RETURNING *`,
+      [newToken, expiresAt, id]
+    );
+    return result.rows[0];
   } finally {
     client.release();
   }

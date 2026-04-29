@@ -1,6 +1,5 @@
 import express from 'express';
 import cors from 'cors';
-
 import dotenv from 'dotenv';
 dotenv.config();
 
@@ -9,8 +8,7 @@ import userRoutes from './routes/userRoutes.js';
 import errorHandling from './middlewares/errorHandler.js';
 import createUserTable from './data/createUserTable.js';
 
-import { getAccessToken } from './services/lhdnService.js';
-import { validateTaxpayer } from './services/lhdnService.js';
+import { getAccessToken, validateTaxpayer } from './services/lhdnService.js';
 
 const app = express();
 const port = process.env.PORT || 3000;
