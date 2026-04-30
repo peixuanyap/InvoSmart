@@ -40,6 +40,12 @@
                 <div class="input-wrapper" [class.input-error]="isInvalid('password')">
                     <span class="material-icons input-icon">lock</span>
                     <input id="password" [type]="showPw() ? 'text' : 'password'" formControlName="password" placeholder="Enter your password" class="field-input"/>
+                    <button type="button" class="pw-toggle"
+                        (click)="showPw.set(!showPw())"
+                        tabindex="-1"
+                        [attr.aria-label]="showPw() ? 'Hide password' : 'Show password'">
+                        <span class="material-icons">{{ showPw() ? 'visibility_off' : 'visibility' }}</span>
+                    </button>
                 </div>
                 @if (isInvalid('password')) {
                     <span class="field-hint-err">

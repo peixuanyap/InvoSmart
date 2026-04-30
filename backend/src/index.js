@@ -6,6 +6,7 @@ dotenv.config();
 import pool from './config/db.js';
 import userRoutes from './routes/userRoutes.js';
 import authRoutes from './routes/authRoutes.js';
+import adminRotes from './routes/adminRoutes.js';
 import errorHandling from './middlewares/errorHandler.js';
 import initDatabase from './data/initDatabase.js';
 
@@ -14,7 +15,10 @@ import { getAccessToken, validateTaxpayer } from './services/lhdnService.js';
 const app = express();
 const port = process.env.PORT || 3000;
 
-app.use(cors());
+app.use(cors({
+  origin: ['http://localhost:4200', process.env.FRONTEND_URL].filter(Boolean),
+  credentials: true,
+}));
 
 app.use((req, res, next) => {
   console.log(`➡️  ${req.method} ${req.url}`);
@@ -28,6 +32,7 @@ app.use(express.urlencoded({ extended: true }));
 // Routes
 app.use('/api', userRoutes);
 app.use('/api/auth', authRoutes);
+app.use('api/admin', adminRotes);
 
 // Create user table if it doesn't exist
 initDatabase();

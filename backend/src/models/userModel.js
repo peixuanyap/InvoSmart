@@ -320,6 +320,18 @@ export const createInvitationService = async (
   }
 };
 
+export const findInvitationById = async (id) => {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      ` SELECT * FROM invitations WHERE id = $1`, [id]
+    );
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+};
+
 export const findInvitationByTokenService = async (token) => {
   const client = await pool.connect();
   try {
@@ -386,6 +398,31 @@ export const updateInvitationTokenService = async (id, newToken, expiresAt) => {
     const result = await client.query(
       `UPDATE invitations SET token = $1, expires_at = $2 WHERE id = $3 RETURNING *`,
       [newToken, expiresAt, id]
+    );
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+};
+
+// Permissions
+export const createPermissionService = async (can_upload, can_view_history, can_export, can_invite_users, can_manage_users, can_manage_companies, can_approve_invoices) => {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      `INSERT INTO permissions 
+      (can_uplaod, can_view_history, can_export, can_invite_users, can_manage_users, can_manage_companies, can_approve_invoices)
+      VALUES ($1,$2,$3,$4,$5,$6,$7)
+      RETURNING id`,
+      [
+        can_upload,
+        can_view_history,
+        can_export,
+        can_invite_users,
+        can_manage_users,
+        can_manage_companies,
+        can_approve_invoices
+      ]
     );
     return result.rows[0];
   } finally {

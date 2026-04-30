@@ -1,4 +1,4 @@
-import { Injectable, signal, PLATFORM_ID, Inject } from "@angular/core";
+import { Injectable, signal, PLATFORM_ID, Inject, inject } from "@angular/core";
 import { HttpClient } from "@angular/common/http";
 import { Router } from "@angular/router";
 import { Observable, tap } from "rxjs";
@@ -8,7 +8,7 @@ export interface User {
   id: number;
   name: string;
   email: string;
-  role: string;
+  role: 'super_admin' | 'admin' | 'staff';
   company_id?: number;
   company_name?: string;
 }
@@ -18,17 +18,17 @@ export interface User {
 })
 export class AuthService {
   private readonly apiUrl = "http://localhost:5001/api/auth";
-  private isBrowser: boolean;
-  currentUser = signal<User | null>(null);
+  private readonly adminUrl = "http://localhost:5001/api/admin";
+
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly isBrowser = isPlatformBrowser(this.platformId);
+  
+  currentUser = signal<User | null>(this.loadUser());
 
   constructor(
     private http: HttpClient, 
-    private router: Router,
-    @Inject(PLATFORM_ID) platformId: object
-  ) {
-    this.isBrowser = isPlatformBrowser(platformId);
-    this.currentUser.set(this.loadUser());
-  }
+    private router: Router
+  ) {}
 
   // Create admin account
   createAdminAccount(adminData: {
@@ -36,6 +36,7 @@ export class AuthService {
     email: string;
     password: string;
     confirmPassword: string;
+    role: string;
   }): Observable<any> {
     return this.http.post(`${this.apiUrl}/register/admin`, adminData);
   }
@@ -109,6 +110,54 @@ export class AuthService {
     return this.isBrowser ? localStorage.getItem("token") : null;
   }
 
+  // Admin - usermanagement
+  getCompanyUsers(): Observable<any> {
+    return this.http.get(`${this.adminUrl}/users`);
+  }
+
+  inviteStaff(data: {
+    name: string; 
+    email: string; 
+    role: string;
+    department?: string; 
+    personalMessage?: string;
+    can_upload?: boolean; 
+    can_view_history?: boolean; 
+    can_export?: boolean;
+    can_invite_users?: boolean; 
+    can_manage_users?: boolean;
+    can_manage_companies?: boolean;
+    can_approve_invoices?: boolean;
+  }): Observable<any> {
+    return this.http.post(`${this.adminUrl}/invite`, data);
+  }
+
+  validateInviteToken(token: string): Observable<any> {
+    return this.http.get(`${this.adminUrl}/invite/validate`, { params: { token } });
+  }
+
+  acceptInvite(data: { token: string; password: string; confirmPassword: string }): Observable<any> {
+    return this.http.post(`${this.adminUrl}/invite/accept`, data).pipe(
+      tap((res: any) => { if (res.data?.token) this.storeSession(res.data); })
+    );
+  }
+
+  resendInvite(id: number): Observable<any> {
+    return this.http.post(`${this.adminUrl}/invite/${id}/resend`, {});
+  }
+ 
+  revokeInvite(id: number): Observable<any> {
+    return this.http.delete(`${this.adminUrl}/invite/${id}`);
+  }
+ 
+  deactivateUser(id: number): Observable<any> {
+    return this.http.patch(`${this.adminUrl}/users/${id}/deactivate`, {});
+  }
+ 
+  activateUser(id: number): Observable<any> {
+    return this.http.patch(`${this.adminUrl}/users/${id}/activate`, {});
+  }
+
   private storeSession(response: any) {
     if (response.token && this.isBrowser) {
       localStorage.setItem("token", response.token);
@@ -126,5 +175,5 @@ export class AuthService {
       console.error("Error loading user from localStorage", error);
       return null;
     }
-}
+  }
 }

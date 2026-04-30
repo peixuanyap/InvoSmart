@@ -33,6 +33,9 @@ const initDatabase = async () => {
 
         CREATE TABLE IF NOT EXISTS permissions (
             id SERIAL PRIMARY KEY,
+            can_upload BOOLEAN DEFAULT FALSE,
+            can_view_history BOOLEAN DEFAULT FALSE,
+            can_export BOOLEAN DEFAULT FALSE,
             can_invite_users BOOLEAN DEFAULT FALSE,
             can_manage_users BOOLEAN DEFAULT FALSE,
             can_manage_companies BOOLEAN DEFAULT FALSE,

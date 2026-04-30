@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
-// import { authGuard } from './auth/auth.guard';
-// import { adminGuard } from './auth/admin.guard';
+import { authGuard } from './core/guards/auth.guard';
+import { adminGuard } from './core/guards/admin.guard';
 
 export const routes: Routes = [
     // Public — no login needed
@@ -8,7 +8,6 @@ export const routes: Routes = [
     { path: 'login', loadComponent: () => import('./auth/login/login.component').then(m => m.LoginComponent) },
     { path: 'register',  loadComponent: () => import('./auth/register/register.component').then(m => m.RegisterComponent) },
     { path: 'verify-email', loadComponent: () => import('./auth/verify-email/verify-email.component').then(m => m.VerifyEmailComponent) },
-    // { path: 'register/company', loadComponent: () => import('./auth/register-company/register-company.component').then(m => m.RegisterCompanyComponent) },
     // { path: 'forgot-password', loadComponent: () => import('./auth/forgot-password/forgot-password.component').then(m => m.ForgotPasswordComponent) },
     // { path: 'reset-password', loadComponent: () => import('./auth/reset-password/reset-password.component').then(m => m.ResetPasswordComponent) },
     //{ path: 'accept-invite', loadComponent: () => import('./auth/accept-invite/accept-invite.component').then(m => m.AcceptInviteComponent) },

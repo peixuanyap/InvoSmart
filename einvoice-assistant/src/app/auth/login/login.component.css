@@ -1,3 +1,5 @@
+/* login.component.css */
+
 /* ── Variables ── */
 :host {
   --purple-600: #6d28d9;
@@ -330,6 +332,32 @@ form {
   line-height: 1.5;
   animation: fadeUp 0.4s 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+/* ── Password toggle button ── */
+.pw-toggle {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--gray-500);
+  padding: 0 12px 0 6px;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  transition: color 0.15s;
+}
+.pw-toggle:hover { color: var(--purple-500); }
+.pw-toggle .material-icons { font-size: 18px; }
+
+/* FIX: suppress browser native password eye icon on all browsers */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear,
+input[type="password"]::-webkit-credentials-auto-fill-button,
+input[type="password"]::-webkit-strong-password-auto-fill-button {
+  display: none !important;
+}
+
+/* Suppress Chrome/Edge built-in eye */
+input::-webkit-textfield-decoration-container { display: none !important; }
 
 /* ── Shared animation ── */
 @keyframes fadeUp {

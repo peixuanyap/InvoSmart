@@ -80,7 +80,7 @@ const generateJWT = (user) => {
 // Create admin account
 export const registerAdmin = async (req, res, next) => {
   try {
-    const { name, email, password, confirmPassword } = req.body;
+    const { name, email, password, confirmPassword, role } = req.body;
 
     // Input validation
     if (!name || !email || !password || !confirmPassword) {
@@ -108,7 +108,7 @@ export const registerAdmin = async (req, res, next) => {
 
     // Hash password and create user
     const hashedPassword = await hashPassword(password);
-    const newUser = await createUserService(name, email.toLowerCase(), hashedPassword);
+    const newUser = await createUserService(name, email.toLowerCase(), hashedPassword, "super_admin", null);
     
     // Generate OTP and send verification email
     const otp = generateOTP();

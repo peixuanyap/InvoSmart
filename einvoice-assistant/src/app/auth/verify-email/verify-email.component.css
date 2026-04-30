@@ -1,0 +1,289 @@
+/* verify-email.component.css */
+
+:host {
+  --purple-600: #6d28d9;
+  --purple-500: #7c3aed;
+  --purple-400: #8b5cf6;
+  --purple-100: #ede9fe;
+  --purple-50:  #f5f3ff;
+  --gray-900:   #111827;
+  --gray-700:   #374151;
+  --gray-500:   #6b7280;
+  --gray-400:   #94a3b8;
+  --gray-300:   #d1d5db;
+  --green-600:  #16a34a;
+  --green-50:   #f0fdf4;
+  --red-500:    #ef4444;
+  --red-50:     #fef2f2;
+  --white:      #ffffff;
+
+  display: block;
+  height: 100dvh;
+  font-family: 'DM Sans', 'Inter', 'Segoe UI', system-ui, sans-serif;
+}
+
+/* ── Background — identical to login/register ── */
+.auth-bg {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background:
+    radial-gradient(ellipse 80% 60% at 10% 10%, rgba(139, 92, 246, 0.12) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 50% at 90% 90%, rgba(109, 40, 217, 0.10) 0%, transparent 60%),
+    linear-gradient(160deg, #f0f0ff 0%, #f8f6ff 40%, #eef1ff 100%);
+}
+
+/* ── Card ── */
+.auth-card {
+  background: var(--white);
+  border-radius: 20px;
+  padding: 40px 36px 36px;
+  box-shadow:
+    0 0 0 1px rgba(109, 40, 217, 0.06),
+    0 4px 6px  rgba(0, 0, 0, 0.04),
+    0 20px 40px rgba(109, 40, 217, 0.08);
+  animation: cardIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.verify-card {
+  width: 100%;
+  max-width: 420px;
+  text-align: center;
+}
+
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Envelope icon circle ── */
+.verify-icon-wrap {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--purple-100);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 20px;
+}
+
+.verify-icon {
+  font-size: 32px !important;
+  color: var(--purple-500);
+}
+
+/* ── Headings ── */
+.verify-title {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--gray-900);
+  margin: 0 0 8px;
+  letter-spacing: -0.3px;
+}
+
+.verify-sub {
+  font-size: 0.875rem;
+  color: var(--gray-500);
+  line-height: 1.6;
+  margin: 0 0 28px;
+}
+
+/* ── Banners ── */
+.error-banner {
+  background: var(--red-50);
+  border: 1px solid #fecaca;
+  color: var(--red-500);
+  border-radius: 10px;
+  padding: 11px 14px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  margin-bottom: 16px;
+  text-align: left;
+}
+
+.success-banner {
+  background: var(--green-50);
+  border: 1px solid #86efac;
+  color: var(--green-600);
+  border-radius: 10px;
+  padding: 11px 14px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  margin-bottom: 16px;
+  text-align: left;
+}
+
+/* ── Form ── */
+form {
+  text-align: left;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.field-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--gray-700);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+/* ── OTP code input ── */
+.code-input {
+  width: 100%;
+  height: 56px;
+  border: 1.5px solid var(--gray-300);
+  border-radius: 12px;
+  font-size: 1.6rem;
+  font-weight: 600;
+  letter-spacing: 0.4em;
+  text-align: center;
+  font-family: 'DM Mono', 'Courier New', monospace;
+  color: var(--purple-600);
+  background: #fafafa;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+  /* remove number input arrows */
+  -moz-appearance: textfield;
+}
+
+.code-input:focus {
+  border-color: var(--purple-500);
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.10);
+  background: var(--white);
+}
+
+.code-input.input-error {
+  border-color: var(--red-500);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.08);
+  background: var(--red-50);
+}
+
+.code-input::placeholder {
+  color: #d1d5db;
+  letter-spacing: 0.35em;
+  font-weight: 400;
+  font-size: 1.3rem;
+}
+
+/* Remove number spinner arrows */
+.code-input::-webkit-outer-spin-button,
+.code-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.field-hint-err {
+  font-size: 0.73rem;
+  color: var(--red-500);
+  font-weight: 500;
+  text-align: left;
+}
+
+/* ── Verify button — identical to login/register ── */
+.btn-primary {
+  width: 100%;
+  height: 48px;
+  background: linear-gradient(135deg, var(--purple-600), var(--purple-400));
+  color: var(--white);
+  border: none;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
+  box-shadow: 0 4px 14px rgba(109, 40, 217, 0.35);
+  letter-spacing: 0.01em;
+}
+
+.btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(109, 40, 217, 0.45);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: 0 2px 8px rgba(109, 40, 217, 0.3);
+}
+
+.btn-primary:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* ── Spinner inside button ── */
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid rgba(255, 255, 255, 0.35);
+  border-top-color: var(--white);
+  border-radius: 50%;
+  animation: spin 0.65s linear infinite;
+  display: inline-block;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Resend row ── */
+.resend-row {
+  font-size: 0.82rem;
+  color: var(--gray-500);
+  text-align: center;
+  margin-top: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.resend-btn {
+  background: none;
+  border: none;
+  color: var(--purple-500);
+  font-weight: 700;
+  font-size: 0.82rem;
+  font-family: inherit;
+  cursor: pointer;
+  padding: 0;
+  transition: color 0.15s;
+}
+
+.resend-btn:hover:not(:disabled) {
+  color: var(--purple-600);
+  text-decoration: underline;
+}
+
+.resend-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.resend-wait {
+  color: var(--gray-400);
+  font-size: 0.82rem;
+}
+
+/* ── Responsive ── */
+@media (max-width: 480px) {
+  .auth-card {
+    padding: 32px 20px 28px;
+    border-radius: 16px;
+  }
+  .verify-title { font-size: 1.25rem; }
+  .code-input   { font-size: 1.4rem; height: 52px; }
+}

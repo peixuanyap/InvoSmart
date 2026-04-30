@@ -1,1 +1,142 @@
-<router-outlet />
+<!-- ══ AUTH PAGES — no sidebar/topbar ══════════════════════════ -->
+@if (!showShell()) {
+  <router-outlet />
+}
+
+<!-- ══ APP SHELL — sidebar + topbar + content ══════════════════ -->
+@if (showShell()) {
+  <div class="app-shell" [class.sidebar-collapsed]="sidebarCollapsed()">
+
+    <!-- ── Sidebar ────────────────────────────────────────────── -->
+    <aside class="sidebar">
+
+      <!-- Logo -->
+      <div class="sidebar-logo" (click)="navigate('/dashboard')">
+        <div class="sidebar-logo-icon">
+          <span class="material-icons">description</span>
+        </div>
+        @if (!sidebarCollapsed()) {
+          <div class="sidebar-logo-text">
+            <span class="sidebar-app-name">e-Invoice</span>
+            <span class="sidebar-app-sub">Assistant</span>
+          </div>
+        }
+      </div>
+
+      <!-- Nav items -->
+      <nav class="sidebar-nav">
+        <div class="nav-item" [class.active]="isActive('/dashboard')" (click)="navigate('/dashboard')">
+          <span class="material-icons nav-icon">dashboard</span>
+          @if (!sidebarCollapsed()) { <span class="nav-label">Dashboard</span> }
+        </div>
+
+        <div class="nav-item" [class.active]="isActive('/invoices')" (click)="navigate('/invoices')">
+          <span class="material-icons nav-icon">receipt_long</span>
+          @if (!sidebarCollapsed()) {
+            <span class="nav-label">Invoices</span>
+            <span class="nav-badge">12</span>
+          }
+        </div>
+
+        <div class="nav-item" (click)="navigate('/credit-notes')">
+          <span class="material-icons nav-icon">note_alt</span>
+          @if (!sidebarCollapsed()) {
+            <span class="nav-label">Credit Notes</span>
+            <span class="nav-badge nav-badge-sm">3</span>
+          }
+        </div>
+
+        <div class="nav-item" (click)="navigate('/debit-notes')">
+          <span class="material-icons nav-icon">request_quote</span>
+          @if (!sidebarCollapsed()) {
+            <span class="nav-label">Debit Notes</span>
+            <span class="nav-badge nav-badge-sm">2</span>
+          }
+        </div>
+
+        <div class="nav-item" (click)="navigate('/refunds')">
+          <span class="material-icons nav-icon">currency_exchange</span>
+          @if (!sidebarCollapsed()) {
+            <span class="nav-label">Refunds</span>
+            <span class="nav-badge nav-badge-sm">1</span>
+          }
+        </div>
+
+        <div class="nav-item" (click)="navigate('/pending-approvals')">
+          <span class="material-icons nav-icon">pending_actions</span>
+          @if (!sidebarCollapsed()) {
+            <span class="nav-label">Pending Approvals</span>
+            <span class="nav-badge nav-badge-amber">7</span>
+          }
+        </div>
+
+        <div class="nav-item" (click)="navigate('/clients')">
+          <span class="material-icons nav-icon">people</span>
+          @if (!sidebarCollapsed()) { <span class="nav-label">Clients</span> }
+        </div>
+
+        <div class="nav-item" (click)="navigate('/profile')">
+          <span class="material-icons nav-icon">person</span>
+          @if (!sidebarCollapsed()) { <span class="nav-label">Profile</span> }
+        </div>
+
+        <!-- Admin only -->
+        @if (currentUser()?.role === 'admin' || currentUser()?.role === 'super_admin') {
+          <div class="nav-item nav-item-admin"
+               [class.active]="isActive('/admin') || isActive('/user-management')"
+               (click)="navigate('/user-management')">
+            <span class="material-icons nav-icon">settings</span>
+            @if (!sidebarCollapsed()) { <span class="nav-label">Admin Panel</span> }
+          </div>
+        }
+      </nav>
+
+      <!-- User info at bottom -->
+      @if (!sidebarCollapsed()) {
+        <div class="sidebar-user">
+          <div class="sidebar-avatar">{{ initials() }}</div>
+          <div class="sidebar-user-info">
+            <span class="sidebar-user-name">{{ currentUser()?.name }}</span>
+            <span class="sidebar-user-email">{{ currentUser()?.email }}</span>
+          </div>
+          <button class="sidebar-logout" (click)="logout()" title="Sign out">
+            <span class="material-icons">logout</span>
+          </button>
+        </div>
+      }
+    </aside>
+
+    <!-- ── Main area ───────────────────────────────────────────── -->
+    <div class="main-area">
+
+      <!-- Topbar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="topbar-toggle" (click)="toggleSidebar()">
+            <span class="material-icons">menu</span>
+          </button>
+        </div>
+
+        <div class="topbar-right">
+          <!-- Search -->
+          <div class="topbar-search">
+            <span class="material-icons topbar-search-icon">search</span>
+            <input type="text" placeholder="Search invoices..." class="topbar-search-input">
+          </div>
+
+          <!-- Notification bell -->
+          <button class="topbar-icon-btn">
+            <span class="material-icons">notifications</span>
+            <span class="notif-dot"></span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Page content — Angular swaps this -->
+      <main class="page-content">
+        <router-outlet />
+      </main>
+
+    </div>
+  </div>
+}

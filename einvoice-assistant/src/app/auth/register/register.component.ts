@@ -87,8 +87,9 @@ export class RegisterComponent {
         this.auth.createAdminAccount({ 
             name: name!, 
             email: email!, 
-            password: password!, 
-            confirmPassword: confirmPassword!
+            password: password!,
+            confirmPassword: confirmPassword!,
+            role: "super_admin",
         }).subscribe({
             next: (res) => {
                 this.loading.set(false);
