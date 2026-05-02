@@ -1,0 +1,157 @@
+<!-- accept-invite.component.html -->
+<div class="auth-bg">
+  <div class="invite-wrap">
+
+    <!-- ── Validating ─────────────────────────────────────── -->
+    @if (step() === 'validating') {
+      <div class="auth-card" style="text-align:center;padding:48px 36px">
+        <div class="spinner-lg"></div>
+        <p style="margin-top:16px;color:var(--gray-500);font-size:0.875rem">Validating your invitation…</p>
+      </div>
+    }
+
+    <!-- ── Invalid / expired ──────────────────────────────── -->
+    @if (step() === 'invalid') {
+      <div class="auth-card" style="text-align:center;padding:48px 36px">
+        <div class="result-icon result-icon-error">
+          <span class="material-icons">link_off</span>
+        </div>
+        <h2 class="result-title">Invalid invitation</h2>
+        <p class="result-sub">{{ error() || 'This invitation link is no longer valid. Please contact your administrator.' }}</p>
+        <a routerLink="/login" class="btn-primary" style="display:inline-flex;text-decoration:none;margin-top:24px">
+          Go to login
+        </a>
+      </div>
+    }
+
+    <!-- ── Accept form ────────────────────────────────────── -->
+    @if (step() === 'form') {
+      <!-- Logo -->
+      <div class="auth-logo-wrap">
+        <div class="auth-logo-icon">
+          <span class="material-icons">description</span>
+        </div>
+        <h1 class="auth-app-name">InvoSmart</h1>
+        <p class="auth-app-description">You've been invited to join</p>
+      </div>
+
+      <div class="auth-card">
+
+        <!-- Invite info banner -->
+        <div class="invite-info">
+          <div class="invite-avatar">{{ initials(inviteInfo()?.name) }}</div>
+          <div>
+            <div class="invite-name">{{ inviteInfo()?.name }}</div>
+            <div class="invite-meta">
+              Invited by <strong>{{ inviteInfo()?.invitedBy }}</strong> to join
+              <strong>{{ inviteInfo()?.companyName }}</strong> as
+              <strong>{{ inviteInfo()?.role === 'admin' ? 'Admin' : 'Staff Officer' }}</strong>
+            </div>
+          </div>
+        </div>
+
+        @if (error()) {
+          <div class="error-banner">{{ error() }}</div>
+        }
+
+        <div class="section-label">Create your password</div>
+
+        <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+
+          <!-- Password -->
+          <div class="field-group">
+            <label class="field-label">Password <span class="req">*</span></label>
+            <div class="pw-wrap">
+              <input formControlName="password"
+                     [type]="showPw() ? 'text' : 'password'"
+                     placeholder="Create a strong password"
+                     class="field-input-plain"
+                     [class.input-error-plain]="inv('password')"
+                     autocomplete="new-password">
+              <button type="button" class="pw-eye" (click)="showPw.set(!showPw())" tabindex="-1">
+                <span class="material-icons">{{ showPw() ? 'visibility_off' : 'visibility' }}</span>
+              </button>
+            </div>
+            @if (inv('password')) {
+              <span class="field-hint-err">Password does not meet requirements</span>
+            }
+          </div>
+
+          <!-- Password strength -->
+          @if (f('password')?.dirty) {
+            <div class="pw-strength-box">
+              <div class="pw-rule" [class.ok]="pwLongEnough">
+                <span class="material-icons pw-icon">{{ pwLongEnough ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                At least 8 characters
+              </div>
+              <div class="pw-rule" [class.ok]="pwHasUpper">
+                <span class="material-icons pw-icon">{{ pwHasUpper ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                Uppercase letter
+              </div>
+              <div class="pw-rule" [class.ok]="pwHasLower">
+                <span class="material-icons pw-icon">{{ pwHasLower ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                Lowercase letter
+              </div>
+              <div class="pw-rule" [class.ok]="pwHasNumber">
+                <span class="material-icons pw-icon">{{ pwHasNumber ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                Number
+              </div>
+              <div class="pw-rule" [class.ok]="pwHasSpecial">
+                <span class="material-icons pw-icon">{{ pwHasSpecial ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                Special character
+              </div>
+            </div>
+          }
+
+          <!-- Confirm password -->
+          <div class="field-group">
+            <label class="field-label">Confirm Password <span class="req">*</span></label>
+            <div class="pw-wrap">
+              <input formControlName="confirmPassword"
+                     [type]="showCpw() ? 'text' : 'password'"
+                     placeholder="Re-enter your password"
+                     class="field-input-plain"
+                     [class.input-error-plain]="form.hasError('mismatch') && f('confirmPassword')?.touched"
+                     autocomplete="new-password">
+              <button type="button" class="pw-eye" (click)="showCpw.set(!showCpw())" tabindex="-1">
+                <span class="material-icons">{{ showCpw() ? 'visibility_off' : 'visibility' }}</span>
+              </button>
+            </div>
+            @if (form.hasError('mismatch') && f('confirmPassword')?.touched) {
+              <span class="field-hint-err">Passwords do not match</span>
+            }
+          </div>
+
+          <button type="submit" class="btn-primary" [disabled]="loading()">
+            @if (loading()) { <span class="btn-spinner"></span> }
+            Activate my account
+          </button>
+
+        </form>
+
+        <p class="expiry-note">
+          This invitation expires {{ formatExpiry(inviteInfo()?.expiresAt) }}
+        </p>
+
+      </div>
+    }
+
+    <!-- ── Success ─────────────────────────────────────────── -->
+    @if (step() === 'success') {
+      <div class="auth-card" style="text-align:center;padding:48px 36px">
+        <div class="result-icon result-icon-success">
+          <span class="material-icons">check</span>
+        </div>
+        <h2 class="result-title">Account activated!</h2>
+        <p class="result-sub">
+          Welcome to <strong>{{ inviteInfo()?.companyName }}</strong>.<br>
+          Your account is ready — you're now signed in.
+        </p>
+        <button class="btn-primary" style="margin-top:24px;display:inline-flex" (click)="goToDashboard()">
+          Go to dashboard
+        </button>
+      </div>
+    }
+
+  </div>
+</div>

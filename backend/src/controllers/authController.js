@@ -25,7 +25,7 @@ import {
   getInvitationByCompanyService,
   markInvitationAcceptedService,
   revokeInvitationService,
-  updateInvitationTokenService
+  updateInvitationTokenService,
 } from '../models/userModel.js';
 
 import {
@@ -154,6 +154,23 @@ export const verifyEmail = async (req, res, next) => {
   }
 };
 
+export const verifyResetOtp = async (req, res, next) => {
+  try {
+    const { userId, otp } = req.body;
+    if (!userId || !otp)
+      return handleResponse(res, 400, 'User ID and OTP are required');
+
+    const validOTP = await findOTPService(userId, otp, 'password_reset');
+
+    if (!validOTP)
+      return handleResponse(res, 400, 'Invalid or expired reset code. Please request a new one.');
+
+    await markOTPUsedService(validOTP.id);
+    
+    handleResponse(res, 200, 'Code verified', { verified: true });
+  } catch (error) { next(error); }
+};
+
 // Resend OTP
 export const resendOTP = async (req, res, next) => {
   try {
@@ -261,7 +278,7 @@ export const login = async (req, res, next) => {
     // Find user
     const user = await getUserByEmailService(email.toLowerCase().trim());
     if (!user) {
-      return handleResponse(res, 404, 'User not found');
+      return handleResponse(res, 401, 'Invalid email or password');
     }
     if (!user.is_active) {
       return handleResponse(res, 403, 'Account is deactivated');
@@ -309,7 +326,7 @@ export const forgotPassword = async (req, res, next) => {
 
     const user = await getUserByEmailService(email.toLowerCase().trim());
     if (!user) {
-      return res.json({ message: 'If an account with that email exists, a password reset OTP has been sent' });
+      return handleResponse(res, 200, 'If an account with that email exists, a reset code has been sent.');
     }
 
     // Generate and send password reset OTP
@@ -318,7 +335,7 @@ export const forgotPassword = async (req, res, next) => {
     await sendOTPEmail(email, user.name, otp, 'password_reset');
 
     console.log(`Password reset OTP sent to ${email}.`);
-    handleResponse(res, 200, 'Password reset OTP sent successfully');
+    handleResponse(res, 200, 'Password reset OTP sent successfully', { userId: user.id });
   } catch (error) {
     next(error);
   }
@@ -326,10 +343,10 @@ export const forgotPassword = async (req, res, next) => {
 
 export const resetPassword = async (req, res, next) => {
   try {
-    const { email, otp, newPassword, confirmNewPassword, confirmPassword } = req.body;
+    const { email, newPassword, confirmNewPassword, confirmPassword } = req.body;
     const confirmedPw = confirmNewPassword || confirmPassword;
 
-    if (!email || !otp || !newPassword || !confirmedPw) {
+    if (!email || !newPassword || !confirmedPw) {
       return handleResponse(res, 400, 'All fields are required');
     }
 
@@ -347,12 +364,6 @@ export const resetPassword = async (req, res, next) => {
       return handleResponse(res, 404, 'User not found');
     }
 
-    const validOTP = await findOTPByEmailService(email, otp, 'password_reset');
-    if (!validOTP) {
-      return handleResponse(res, 400, 'Invalid or expired OTP');
-    }
-    
-    await markOTPUsedService(validOTP.id);
     const hashedPassword = await hashPassword(newPassword);
     await updateUserPasswordService(user.id, hashedPassword);
 

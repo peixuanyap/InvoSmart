@@ -1,0 +1,291 @@
+<!-- dashboard.component.html -->
+<div class="page-wrap">
+
+  <!-- ── Header ─────────────────────────────────────────────── -->
+  <div class="dash-header">
+    <div>
+      <h1 class="dash-title">Dashboard</h1>
+      <p class="dash-sub">
+        {{ greeting() }}, <strong>{{ currentUser()?.name?.split(' ')?.[0] || 'there' }}</strong>
+        — LHDN MyInvois submission overview
+      </p>
+    </div>
+    <button class="btn-create" (click)="nav('/invoices/new')">
+      <span class="material-icons">add</span> New Invoice
+    </button>
+  </div>
+
+  <!-- ── 4 Stat cards ──────────────────────────────────────────── -->
+  <div class="stats-grid">
+    @for (s of stats; track s.label) {
+      <div class="stat-card">
+        <div class="stat-top">
+          <div class="stat-icon" [style.background]="s.bg">
+            <span class="material-icons" [style.color]="s.clr">{{ s.icon }}</span>
+          </div>
+        </div>
+        <div class="stat-val">{{ s.value }}</div>
+        <div class="stat-lbl">{{ s.label }}</div>
+        <div class="stat-sub">{{ s.sub }}</div>
+      </div>
+    }
+  </div>
+
+  <!-- ── KPI summary strip ─────────────────────────────────────── -->
+  <div class="kpi-strip">
+
+    <!-- Pass rate with visual gauge -->
+    <div class="kpi-tile kpi-main">
+      <div class="kpi-left">
+        <div class="kpi-label">LHDN Validation Pass Rate</div>
+        <div class="kpi-big" style="color:#16A34A">{{ passRate }}%</div>
+        <div class="kpi-hint">{{ passRate >= 90 ? '✓ Excellent compliance' : passRate >= 75 ? '⚠ Room for improvement' : '✗ Needs attention' }}</div>
+      </div>
+      <div class="gauge-wrap">
+        <svg viewBox="0 0 120 70" class="gauge-svg">
+          <!-- Background arc -->
+          <path d="M10,60 A50,50 0 0,1 110,60" fill="none" stroke="#E5E7EB" stroke-width="12" stroke-linecap="round"/>
+          <!-- Fill arc — passRate maps 0–100 to 0–180° of the semicircle -->
+          <path d="M10,60 A50,50 0 0,1 110,60" fill="none"
+                stroke="#16A34A" stroke-width="12" stroke-linecap="round"
+                stroke-dasharray="{{ passRate * 1.57 }} 200"
+                [attr.stroke-dasharray]="(passRate * 1.57) + ' 200'"/>
+          <text x="60" y="58" text-anchor="middle" font-size="14" font-weight="700" fill="#111">{{ passRate }}%</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="kpi-tile">
+      <span class="material-icons kpi-ico" style="color:#6366F1">receipt_long</span>
+      <div class="kpi-label">Total Invoice Value Submitted</div>
+      <div class="kpi-val">{{ totalValue }}</div>
+      <div class="kpi-hint">Face value of all invoices sent to LHDN</div>
+    </div>
+
+    <div class="kpi-tile">
+      <span class="material-icons kpi-ico" style="color:#CA8A04">account_balance</span>
+      <div class="kpi-label">Total Tax Amount</div>
+      <div class="kpi-val">{{ totalTax }}</div>
+      <div class="kpi-hint">SST / Service tax across all invoices</div>
+    </div>
+
+    <div class="kpi-tile">
+      <span class="material-icons kpi-ico" style="color:#DC2626">block</span>
+      <div class="kpi-label">Cancelled This Month</div>
+      <div class="kpi-val">{{ cancelled }}</div>
+      <div class="kpi-hint">Within 72h cancellation window</div>
+    </div>
+
+  </div>
+
+  <!-- ── Charts row 1 ──────────────────────────────────────────── -->
+  <div class="charts-row-main">
+
+    <!-- Submission trend line chart -->
+    <div class="chart-card span2">
+      <div class="chart-hdr">
+        <div>
+          <div class="chart-title">Monthly Submissions</div>
+          <div class="chart-sub">Submitted vs Validated · 2026</div>
+        </div>
+        <div class="legend-row">
+          <span class="leg-dot" style="background:#6366F1"></span><span class="leg-txt">Submitted</span>
+          <span class="leg-dot" style="background:#22C55E;margin-left:12px"></span><span class="leg-txt">Valid</span>
+        </div>
+      </div>
+      <svg viewBox="0 0 420 130" preserveAspectRatio="none" class="spark">
+        <defs>
+          <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#6366F1" stop-opacity=".15"/>
+            <stop offset="100%" stop-color="#6366F1" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="g2" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#22C55E" stop-opacity=".12"/>
+            <stop offset="100%" stop-color="#22C55E" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <path [attr.d]="fill(submittedData)" fill="url(#g1)"/>
+        <path [attr.d]="fill(validData)" fill="url(#g2)"/>
+        <path [attr.d]="line(submittedData)" fill="none" stroke="#6366F1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path [attr.d]="line(validData)" fill="none" stroke="#22C55E" stroke-width="2"   stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 3"/>
+      </svg>
+      <div class="month-row">
+        @for (m of months; track m+$index) { <span>{{ m }}</span> }
+      </div>
+    </div>
+
+    <!-- LHDN status donut -->
+    <div class="chart-card">
+      <div class="chart-hdr">
+        <div>
+          <div class="chart-title">LHDN Status</div>
+          <div class="chart-sub">Validation breakdown</div>
+        </div>
+        <span class="material-icons chart-ico" style="color:#6366F1">donut_large</span>
+      </div>
+      <div class="donut-mid">
+        <div class="donut-pos">
+          <svg viewBox="0 0 200 200" class="donut-svg">
+            <g [innerHTML]="donutPaths(statusDonut)"></g>
+          </svg>
+          <div class="donut-center">
+            <div class="d-num">1,234</div>
+            <div class="d-lbl">Total</div>
+          </div>
+        </div>
+      </div>
+      <div class="donut-leg">
+        @for (s of statusDonut; track s.label) {
+          <div class="leg-item">
+            <span class="leg-dot" [style.background]="s.color"></span>
+            <span style="flex:1">{{ s.label }}</span>
+            <span style="font-weight:600;color:#111">{{ s.count }}</span>
+          </div>
+        }
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── Charts row 2 ──────────────────────────────────────────── -->
+  <div class="charts-row-3">
+
+    <!-- Invoice type breakdown -->
+    <div class="chart-card">
+      <div class="chart-hdr">
+        <div>
+          <div class="chart-title">By Invoice Type</div>
+          <div class="chart-sub">LHDN document type codes</div>
+        </div>
+      </div>
+      <div class="bar-list">
+        @for (t of typeBreakdown; track t.code) {
+          <div class="bar-row">
+            <div class="bar-meta">
+              <span class="type-badge" [style.background]="t.color+'22'" [style.color]="t.color">{{ t.code }}</span>
+              <span class="bar-lbl">{{ t.label }}</span>
+              <span class="bar-count">{{ t.count }}</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" [style.width]="t.pct+'%'" [style.background]="t.color"></div>
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+
+    <!-- Classification code breakdown -->
+    <div class="chart-card">
+      <div class="chart-hdr">
+        <div>
+          <div class="chart-title">Classification Codes</div>
+          <div class="chart-sub">LHDN CLASS code distribution</div>
+        </div>
+      </div>
+      <div class="class-wrap">
+        <svg viewBox="0 0 240 240" width="130" height="130" style="flex-shrink:0">
+          <g [innerHTML]="donutPaths(classBreakdown,120,120,100,58)"></g>
+        </svg>
+        <div class="code-list">
+          @for (c of classBreakdown; track c.code) {
+            <div class="code-row">
+              <span class="code-sq" [style.background]="c.color"></span>
+              <span class="code-txt">{{ c.code }} — {{ c.label }}</span>
+              <span class="code-pct">{{ c.pct }}%</span>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+
+    <!-- Top clients by invoice count -->
+    <div class="chart-card">
+      <div class="chart-hdr">
+        <div>
+          <div class="chart-title">Top Clients</div>
+          <div class="chart-sub">By invoices submitted</div>
+        </div>
+        <button class="btn-link" (click)="nav('/clients')">View all</button>
+      </div>
+      <div class="client-list">
+        @for (c of topClients; track c.name; let i = $index) {
+          <div class="cl-row">
+            <span class="cl-rank">{{ i+1 }}</span>
+            <div class="cl-av" [style.background]="c.clr+'22'" [style.color]="c.clr">{{ c.init }}</div>
+            <div class="cl-info">
+              <div class="cl-name">{{ c.name }}</div>
+              <div class="cl-bar-wrap">
+                <div class="cl-bar" [style.width]="c.pct+'%'" [style.background]="c.clr"></div>
+              </div>
+            </div>
+            <span class="cl-count">{{ c.count }}</span>
+          </div>
+        }
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── Attention needed + Recent ─────────────────────────────── -->
+  <div class="charts-row-2">
+
+    <!-- Needs attention — Invalid / Pending -->
+    <div class="chart-card">
+      <div class="chart-hdr">
+        <div>
+          <div class="chart-title">Needs Attention</div>
+          <div class="chart-sub">Invalid, rejected, or pending LHDN response</div>
+        </div>
+        <span class="badge-red">{{ attention.length }}</span>
+      </div>
+      <div class="attn-list">
+        @for (a of attention; track a.id) {
+          <div class="attn-row">
+            <div>
+              <div class="attn-id">{{ a.id }}</div>
+              <div class="attn-client">{{ a.client }}</div>
+            </div>
+            <div class="attn-mid">
+              <span class="attn-badge" [class]="attnCls(a.status)">{{ a.status }}</span>
+              <div class="attn-reason">{{ a.reason }}</div>
+            </div>
+            <button class="btn-fix" (click)="nav('/invoices/'+a.id+'/edit')">Fix →</button>
+          </div>
+        }
+      </div>
+    </div>
+
+    <!-- Recent submissions -->
+    <div class="chart-card">
+      <div class="chart-hdr">
+        <div>
+          <div class="chart-title">Recent Submissions</div>
+          <div class="chart-sub">Latest invoices sent to LHDN</div>
+        </div>
+        <button class="btn-link" (click)="nav('/invoices')">View all</button>
+      </div>
+      <table class="rec-table">
+        <thead>
+          <tr><th>Invoice ID</th><th>Client</th><th>Amount</th><th>LHDN Status</th></tr>
+        </thead>
+        <tbody>
+          @for (inv of recent; track inv.id) {
+            <tr>
+              <td><a class="inv-lnk" (click)="nav('/invoices/'+inv.id)">{{ inv.id }}</a></td>
+              <td>
+                <div class="rc-cell">
+                  <div class="rc-av" [style.background]="inv.clr+'22'" [style.color]="inv.clr">{{ inv.init }}</div>
+                  {{ inv.client }}
+                </div>
+              </td>
+              <td class="td-amt">{{ fmt(inv.amount) }}</td>
+              <td><span class="sbadge" [class]="stCls(inv.status)">{{ inv.status }}</span></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+  </div>
+
+</div>

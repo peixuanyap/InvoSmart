@@ -21,9 +21,16 @@ export const sendOTPEmail = async (email, name, otp, type) => {
     const subject = isReset ? 'InvoSmart - Password Reset OTP' : 'InvoSmart - Email Verification OTP';
     const heading = isReset ? 'Password Reset Request' : 'Email Verification';
     const body = isReset
-        ? `Hello ${name},\n\nYou requested a password reset. Your OTP is: ${otp}`
-        : `Hello ${name},\n\nThank you for registering. Your OTP for email verification is: ${otp}\n\nPlease enter this OTP to verify your email address.`;
-
+    ? `
+        <p>Hello ${name},</p>
+        <p>You requested a password reset. Your OTP is:</p>
+      `
+    : `
+        <p>Hello ${name},</p>
+        <p>Thank you for registering. Your OTP is:</p>
+        <p>Please enter this OTP to verify your email address.</p>
+      `;
+      
     await transporter.sendMail({
         from: process.env.EMAIL_USER,
         to: email,

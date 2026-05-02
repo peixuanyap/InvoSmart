@@ -1,4 +1,4 @@
-import { Component, signal } from "@angular/core";
+import { Component, OnInit, signal } from "@angular/core";
 import { CommonModule } from "@angular/common";
 import { ReactiveFormsModule, FormBuilder, Validators, AbstractControl, ValidationErrors, FormGroup } from "@angular/forms";
 import { Router, RouterModule } from '@angular/router'
@@ -27,7 +27,7 @@ function passwordMatch(group: AbstractControl): ValidationErrors | null {
     templateUrl: './register.component.html',
     styleUrls: ['./register.component.css']
 })
-export class RegisterComponent {
+export class RegisterComponent implements OnInit {
     currentStep = 1;
     loading = signal(false);
     error = signal('');
@@ -74,6 +74,15 @@ export class RegisterComponent {
             postcode: ['', [Validators.required, Validators.pattern(/^\d{5}$/)]],
             country: [''],
         });
+    }
+
+    ngOnInit() {
+        const nav   = this.router.getCurrentNavigation();
+        const state = nav?.extras?.state as any;
+        if (state?.userId && state?.nextStep === 'company') {
+        this.userId      = state.userId;
+        this.currentStep = 2;
+        }
     }
 
     adminFormSubmit() {
@@ -143,15 +152,14 @@ export class RegisterComponent {
         });
     }
 
-    prevStep() {
-        this.currentStep = 1;
-        this.error.set('');
+    skip() {
+        this.router.navigate(['/dashboard']);
     }
 
-    f1(name: string) { return this.adminForm.get(name); }
-    f2(name: string) { return this.companyForm.get(name); }
-    inv1(name: string) { const c = this.f1(name); return c?.invalid && c?.touched; }
-    inv2(name: string) { const c = this.f2(name); return c?.invalid && c?.touched; }
+    f1(n: string) { return this.adminForm.get(n); }
+    f2(n: string) { return this.companyForm.get(n); }
+    inv1(n: string) { const c = this.f1(n); return c?.invalid && c?.touched; }
+    inv2(n: string) { const c = this.f2(n); return c?.invalid && c?.touched; }
     
     // Password strength hints
     get pwValue() { return this.f1('password')?.value || ''; }
@@ -160,14 +168,4 @@ export class RegisterComponent {
     get pwHasNumber() { return /\d/.test(this.pwValue); }
     get pwHasSpecial() { return /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(this.pwValue); }
     get pwLongEnough() { return this.pwValue.length >= 8; }
-
-    ngOnInit() {
-        const nav = this.router.getCurrentNavigation();
-        const state = nav?.extras?.state as { userId?: number; nextStep?: string } | undefined;
- 
-        if (state?.userId && state?.nextStep === 'company') {
-            this.userId = state.userId;
-            this.currentStep = 2;
-        }
-    }
 }

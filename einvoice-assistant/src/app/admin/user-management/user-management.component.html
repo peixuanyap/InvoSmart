@@ -1,0 +1,277 @@
+<!-- user-management.component.html -->
+<div class="page-wrap">
+
+  <!-- ── Page header ────────────────────────────────────────── -->
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Admin Dashboard</h1>
+      <p class="page-sub">User management and system administration</p>
+    </div>
+  </div>
+
+  <!-- Success / Error banners -->
+  @if (successMsg()) {
+    <div class="banner banner-success">{{ successMsg() }}</div>
+  }
+  @if (errorMsg() && !showModal()) {
+    <div class="banner banner-error">{{ errorMsg() }}</div>
+  }
+
+  <!-- ── Stat cards ──────────────────────────────────────────── -->
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="stat-icon stat-icon-blue">
+        <span class="material-icons">group</span>
+      </div>
+      <div class="stat-value">{{ stats().totalUsers }}</div>
+      <div class="stat-label">Total Users</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon stat-icon-purple">
+        <span class="material-icons">manage_accounts</span>
+      </div>
+      <div class="stat-value">{{ stats().admins }}</div>
+      <div class="stat-label">Admins</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon stat-icon-indigo">
+        <span class="material-icons">person_outline</span>
+      </div>
+      <div class="stat-value">{{ stats().staffOfficers }}</div>
+      <div class="stat-label">Staff Officers</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon stat-icon-amber">
+        <span class="material-icons">email</span>
+      </div>
+      <div class="stat-value">{{ stats().pendingInvites }}</div>
+      <div class="stat-label">Pending Invites</div>
+    </div>
+  </div>
+
+  <!-- ── All accounts table ─────────────────────────────────── -->
+  <div class="table-card">
+    <div class="table-header">
+      <span class="table-title">All Accounts</span>
+      <button class="btn-invite" (click)="openModal()">
+        <span class="material-icons">add</span>
+        Invite Staff
+      </button>
+    </div>
+
+    @if (loading()) {
+      <div class="loading-msg">Loading users…</div>
+    } @else {
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>User</th>
+            <th>Role</th>
+            <th>Status</th>
+            <th>Last Login</th>
+            <th>Created By</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+
+          <!-- Active users -->
+          @for (user of users(); track user.id) {
+            <tr>
+              <td>
+                <div class="user-cell">
+                  <div class="avatar" [class]="avatarColor(user.role)">{{ initials(user.name) }}</div>
+                  <div>
+                    <div class="user-name">{{ user.name }}</div>
+                    <div class="user-email">{{ user.email }}</div>
+                  </div>
+                </div>
+              </td>
+              <td><span class="badge" [class]="roleBadge(user.role)">{{ roleLabel(user.role) }}</span></td>
+              <td>
+                @if (user.is_active) {
+                  <span class="badge badge-active">Active</span>
+                } @else {
+                  <span class="badge badge-inactive">Inactive</span>
+                }
+              </td>
+              <td class="text-muted">{{ user.last_login ? formatDate(user.last_login) : '—' }}</td>
+              <td class="text-muted">{{ user.created_by_name || 'System' }}</td>
+              <td>
+                @if (user.role !== 'super_admin') {
+                  <div class="action-btns">
+                    @if (user.is_active) {
+                      <button class="btn-action btn-deactivate" (click)="deactivate(user)">Deactivate</button>
+                    } @else {
+                      <button class="btn-action btn-activate" (click)="activate(user)">Reactivate</button>
+                    }
+                  </div>
+                }
+              </td>
+            </tr>
+          }
+
+          <!-- Pending invitations -->
+          @for (inv of invitations(); track inv.id) {
+            @if (inv.status === 'pending') {
+              <tr>
+                <td>
+                  <div class="user-cell">
+                    <div class="avatar avatar-amber">{{ initials(inv.name) }}</div>
+                    <div>
+                      <div class="user-name">{{ inv.name }}</div>
+                      <div class="user-email">{{ inv.email }}</div>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="badge badge-staff">{{ roleLabel(inv.role) }}</span></td>
+                <td>
+                  @if (isExpired(inv)) {
+                    <span class="badge badge-expired">Invite Expired</span>
+                  } @else {
+                    <span class="badge badge-pending">Invite Pending</span>
+                  }
+                </td>
+                <td class="text-muted">Not yet accepted</td>
+                <td class="text-muted">{{ inv.invited_by_name }}</td>
+                <td>
+                  <div class="action-btns">
+                    <button class="btn-action btn-resend" (click)="resendInvite(inv)">
+                      {{ isExpired(inv) ? 'Re-invite' : 'Resend' }}
+                    </button>
+                    <button class="btn-action btn-revoke" (click)="revokeInvite(inv)">Revoke</button>
+                  </div>
+                </td>
+              </tr>
+            }
+          }
+
+        </tbody>
+      </table>
+    }
+  </div>
+</div>
+
+<!-- ══ INVITE MODAL ══════════════════════════════════════════ -->
+@if (showModal()) {
+  <div class="modal-backdrop" (click)="closeModal()">
+    <div class="modal" (click)="$event.stopPropagation()">
+
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title">Invite new staff officer</h2>
+          <p class="modal-sub">Send a secure invitation to join your organization</p>
+        </div>
+        <button class="modal-close" (click)="closeModal()">
+          <span class="material-icons">close</span>
+        </button>
+      </div>
+
+      <div class="modal-body">
+
+        @if (errorMsg()) {
+          <div class="banner banner-error" style="margin-bottom:16px">{{ errorMsg() }}</div>
+        }
+
+        <form [formGroup]="inviteForm" (ngSubmit)="submitInvite()" novalidate>
+
+          <div class="form-section">Invitation Details</div>
+
+          <!-- Full Name -->
+          <div class="field-group">
+            <label class="field-label">Full Name <span class="req">*</span></label>
+            <input formControlName="name" type="text"
+                   placeholder="e.g. Lee Kai Xin"
+                   class="field-input" [class.field-input-err]="inv('name')">
+            @if (inv('name')) {
+              <span class="field-hint-err">Full name is required</span>
+            }
+          </div>
+
+          <!-- Email -->
+          <div class="field-group">
+            <label class="field-label">Email Address <span class="req">*</span></label>
+            <input formControlName="email" type="email"
+                   placeholder="e.g. lee.kai@company.com"
+                   class="field-input" [class.field-input-err]="inv('email')">
+            @if (inv('email')) {
+              <span class="field-hint-err">Valid email is required</span>
+            }
+            <span class="field-hint">Invitation link will be sent to this address</span>
+          </div>
+
+          <!-- Role -->
+          <div class="field-group">
+            <label class="field-label">Role to Assign <span class="req">*</span></label>
+            <select formControlName="role" class="field-input field-select">
+              <option value="staff">Staff Officer</option>
+              @if (isSuperAdmin()) {
+                <option value="admin">Admin</option>
+              }
+            </select>
+          </div>
+
+          <!-- Department -->
+          <div class="field-group">
+            <label class="field-label">Department / Branch</label>
+            <input formControlName="department" type="text"
+                   placeholder="e.g. KL Sentral Branch"
+                   class="field-input">
+          </div>
+
+          <!-- Access Permissions -->
+          <div class="field-group">
+            <label class="field-label">Access Permissions</label>
+            <div class="perms-box">
+              <div class="perm-row">
+                <span>Upload &amp; process invoices</span>
+                <button type="button" class="toggle" [class.on]="f('canUpload')?.value"
+                        (click)="f('canUpload')?.setValue(!f('canUpload')?.value)"></button>
+              </div>
+              <div class="perm-row">
+                <span>View invoice history</span>
+                <button type="button" class="toggle" [class.on]="f('canViewHistory')?.value"
+                        (click)="f('canViewHistory')?.setValue(!f('canViewHistory')?.value)"></button>
+              </div>
+              <div class="perm-row">
+                <span>Export documents</span>
+                <button type="button" class="toggle" [class.on]="f('canExport')?.value"
+                        (click)="f('canExport')?.setValue(!f('canExport')?.value)"></button>
+              </div>
+              <div class="perm-row">
+                <span>Approve invoices</span>
+                <button type="button" class="toggle" [class.on]="f('canApprove')?.value"
+                        (click)="f('canApprove')?.setValue(!f('canApprove')?.value)"></button>
+              </div>
+              <div class="perm-row">
+                <span>Manage users</span>
+                <button type="button" class="toggle" [class.on]="f('canManageUsers')?.value"
+                        (click)="f('canManageUsers')?.setValue(!f('canManageUsers')?.value)"></button>
+              </div>
+            </div>
+            <span class="field-hint">Default permissions for the selected role</span>
+          </div>
+
+          <!-- Personal message -->
+          <div class="field-group">
+            <label class="field-label">Personal Message (optional)</label>
+            <textarea formControlName="personalMessage" rows="3"
+                      class="field-input field-textarea"
+                      placeholder="Add a personal message to the invitation email…"></textarea>
+          </div>
+
+          <!-- Footer buttons -->
+          <div class="modal-footer">
+            <button type="submit" class="btn-send" [disabled]="saving()">
+              @if (saving()) { <span class="btn-spinner"></span> }
+              Send Invitation
+            </button>
+            <button type="button" class="btn-cancel" (click)="closeModal()">Cancel</button>
+          </div>
+
+        </form>
+      </div>
+
+    </div>
+  </div>
+}

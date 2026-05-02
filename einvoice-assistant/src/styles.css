@@ -5,6 +5,12 @@
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+.logo-img {
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+}
+
 html, body {
   height: 100%;
   font-family: 'DM Sans', 'Inter', 'Segoe UI', system-ui, sans-serif;

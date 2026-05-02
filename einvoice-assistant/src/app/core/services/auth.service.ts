@@ -1,4 +1,4 @@
-import { Injectable, signal, PLATFORM_ID, Inject, inject } from "@angular/core";
+import { Injectable, signal, PLATFORM_ID, inject } from "@angular/core";
 import { HttpClient } from "@angular/common/http";
 import { Router } from "@angular/router";
 import { Observable, tap } from "rxjs";
@@ -30,7 +30,6 @@ export class AuthService {
     private router: Router
   ) {}
 
-  // Create admin account
   createAdminAccount(adminData: {
     name: string;
     email: string;
@@ -41,17 +40,18 @@ export class AuthService {
     return this.http.post(`${this.apiUrl}/register/admin`, adminData);
   }
 
-  // Verify OTP
   verifyEmail(userId: number, otp: string): Observable<any> {
     return this.http.post(`${this.apiUrl}/verify-email`, { userId, otp });
   }
-  
-  // Resend OTP
+
+  verifyPasswordResetOtp(userId: number, otp: string): Observable<any> {
+    return this.http.post(`${this.apiUrl}/verify-reset-otp`, { userId, otp });
+  }
+
   resendOTP(email: string, type: string): Observable<any> {
     return this.http.post(`${this.apiUrl}/resend-otp`, { email, type });
   }
 
-  // Create company account
   createCompanyAccount(companyData: {
     userId: number;
     companyName: string;
@@ -71,19 +71,16 @@ export class AuthService {
     return this.http.post(`${this.apiUrl}/register/company`, companyData);
   }
 
-  // Login
   login(email: string, password: string): Observable<any> {
     return this.http.post(`${this.apiUrl}/login`, { email, password }).pipe(
       tap((response: any) => { if (response.data?.token) this.storeSession(response.data); })
     );
   }
 
-  // Forgot password
   forgotPassword(email: string): Observable<any> {
     return this.http.post(`${this.apiUrl}/forgot-password`, { email });
   }
 
-  // Reset password
   resetPassword(data: {
     email: string;
     otp: string;
@@ -121,13 +118,13 @@ export class AuthService {
     role: string;
     department?: string; 
     personalMessage?: string;
-    can_upload?: boolean; 
-    can_view_history?: boolean; 
-    can_export?: boolean;
-    can_invite_users?: boolean; 
-    can_manage_users?: boolean;
-    can_manage_companies?: boolean;
-    can_approve_invoices?: boolean;
+    can_upload: boolean; 
+    can_view_history: boolean; 
+    can_export: boolean;
+    can_invite_users: boolean; 
+    can_manage_users: boolean;
+    can_manage_companies: boolean;
+    can_approve_invoices: boolean;
   }): Observable<any> {
     return this.http.post(`${this.adminUrl}/invite`, data);
   }

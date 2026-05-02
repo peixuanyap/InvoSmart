@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, signal } from '@angular/core';
+import { Component, OnInit, OnDestroy, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { AuthService } from '../../core/services/auth.service';
@@ -18,10 +18,23 @@ export class VerifyEmailComponent implements OnInit, OnDestroy {
     success = signal('');
     countdown = signal(60);
     nextStep = '';
-
     userId!: number;
     email = '';
 
+    isPasswordReset = computed(() => this.nextStep === 'reset');
+
+    heading = computed(() =>
+        this.isPasswordReset() ? 'Check your email' : 'Verify your email'
+    );
+    subtext = computed(() =>
+        this.isPasswordReset()
+        ? 'Enter the 6-digit reset code sent to'
+        : 'We\'ve sent a verification code to'
+    );
+    btnLabel = computed(() =>
+        this.isPasswordReset() ? 'Confirm code' : 'Verify & Continue'
+    );
+    
     private timer: any;
 
     form: any;
@@ -38,15 +51,15 @@ export class VerifyEmailComponent implements OnInit, OnDestroy {
         const nav = this.router.getCurrentNavigation();
         const state = nav?.extras?.state as any;
         if (state) {
-            this.userId   = state.userId;
-            this.email    = state.email;
+            this.userId = state.userId;
+            this.email = state.email;
             this.nextStep = state.nextStep || '';
         }
     }
 
     ngOnInit() {
         if (!this.userId) {
-            this.router.navigate(['/login']);
+            this.router.navigate([this.nextStep === 'reset' ? '/forgot-password' : '/login']);
             return;
         }
         this.startCountdown();
@@ -73,34 +86,55 @@ export class VerifyEmailComponent implements OnInit, OnDestroy {
         this.loading.set(true);
         this.error.set('');
     
-        const code = this.form.value.code!;
+        const code = this.form.value.code!.trim();
     
-        this.authService.verifyEmail(this.userId, code).subscribe({
-            next: () => {
-                this.loading.set(false);
-                if (this.nextStep === 'company') {
-                    this.router.navigate(['/register/company'], {
-                        state: { userId: this.userId }
+        if (this.nextStep === 'reset') {
+
+            this.authService.verifyPasswordResetOtp(this.userId, code).subscribe({
+                next: () => {
+                    this.loading.set(false);
+                    this.router.navigate(['/reset-password'], {
+                        state: { email: this.email, userId: this.userId, confirmedOtp: code }
                     });
-                } else {
-                    // Verified from login flow — go to login
-                    this.success.set('Email verified! You can now log in.');
-                    setTimeout(() => this.router.navigate(['/login']), 1500);
+                },
+                error: (err: any) => {
+                    this.loading.set(false);
+                    this.error.set(err.error?.message || 'Invalid or expired code. Please try again.');
                 }
-            },
-            error: (err) => {
-                this.loading.set(false);
-                this.error.set(err.error?.message || 'Invalid code. Please try again.');
-            }
-        });
+            });
+    
+        } else {
+        
+            this.authService.verifyEmail(this.userId, code).subscribe({
+                next: () => {
+                    this.loading.set(false);
+                    if (this.nextStep === 'company') {
+                        this.router.navigate(['/register'], {
+                            state: { userId: this.userId, nextStep: 'company'  }
+                        });
+                    } else {
+                        // Verified from login flow — go to login
+                        this.success.set('Email verified! You can now log in.');
+                        setTimeout(() => this.router.navigate(['/login']), 1500);
+                    }
+                },
+                error: (err) => {
+                    this.loading.set(false);
+                    this.error.set(err.error?.message || 'Invalid code. Please try again.');
+                }
+            });
+        }
     }
 
     resend() {
-        if (this.countdown() > 0) return;
+        if (this.countdown() > 0) 
+            return;
         this.resending.set(true);
         this.error.set('');
 
-        this.authService.resendOTP(this.email, "email_verification").subscribe({
+        const type = this.nextStep === 'reset' ? 'password_reset' : 'email_verification';
+
+        this.authService.resendOTP(this.email, type).subscribe({
             next: () => {
                 this.resending.set(false);
                 this.success.set('New OTP sent to your email')

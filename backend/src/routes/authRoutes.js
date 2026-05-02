@@ -8,7 +8,8 @@ import {
   login,
   forgotPassword,
   resetPassword,
-  getMe
+  getMe,
+  verifyResetOtp,
 } from '../controllers/authController.js';
 
 import { requireAuth } from '../middlewares/authMiddleware.js'
@@ -17,6 +18,7 @@ const router = express.Router();
 
 router.post("/register/admin", registerAdmin);
 router.post("/verify-email", verifyEmail);
+router.post('/verify-reset-otp', verifyResetOtp); 
 router.post("/resend-otp", resendOTP);
 router.post("/register/company", registerCompany);
 router.post("/login", login);

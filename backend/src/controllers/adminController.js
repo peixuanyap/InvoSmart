@@ -22,7 +22,7 @@ import {
     findInvitationById,
 } from '../models/userModel.js';
 
-import { generateToken, sendInvitationEmail } from '../services/emailService';
+import { generateToken, sendInvitationEmail } from '../services/emailService.js';
 
 // Standardized response function
 const handleResponse = (res, statusCode, message, data = null) => {
