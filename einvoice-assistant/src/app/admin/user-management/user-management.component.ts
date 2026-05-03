@@ -17,17 +17,20 @@ export class UserManagementComponent implements OnInit {
     loading = signal(true);
     saving = signal(false);
     showModal = signal(false);
+    showEdit   = signal(false);
     successMsg = signal('');
     errorMsg = signal('');
 
     users = signal<any[]>([]);
     invitations = signal<any[]>([]);
     stats = signal({ totalUsers: 0, admins: 0, staffOfficers: 0, pendingInvites: 0 });
+    editingUser = signal<any>(null);
 
     currentUser = computed(() => this.auth.currentUser());
     isSuperAdmin = computed(() => this.currentUser()?.role === 'super_admin');
 
     inviteForm: any;
+    editForm: any;
 
     private staffPerms = {
         can_upload: true,
@@ -63,6 +66,17 @@ export class UserManagementComponent implements OnInit {
             can_manage_companies: [false],
             can_approve_invoices: [false],
         });
+
+        this.editForm = this.fb.group({
+            role: ['staff', Validators.required],
+            can_upload: [false],
+            can_view_history: [false],
+            can_export: [false],
+            can_invite_users: [false],
+            can_manage_users: [false],
+            can_manage_companies: [false],
+            can_approve_invoices: [false],
+        });
     }
 
     ngOnInit() {
@@ -72,6 +86,11 @@ export class UserManagementComponent implements OnInit {
         this.inviteForm.get('role')?.valueChanges.subscribe((role: Role) => {
             const perms = role === 'admin' ? this.adminPerms : this.staffPerms;
             this.inviteForm.patchValue(perms, { emitEvent: false });
+        });
+
+        this.editForm.get('role')?.valueChanges.subscribe((role: Role) => {
+            const perms = role === 'admin' ? this.adminPerms : this.staffPerms;
+            this.editForm.patchValue(perms, { emitEvent: false });
         });
     }
     
@@ -98,6 +117,13 @@ export class UserManagementComponent implements OnInit {
         this.showModal.set(false); this.errorMsg.set(''); 
     }
 
+    togglePerm(name: string) {
+        if (this.inviteForm.get('role')?.value === 'admin') return;
+
+        const control = this.f(name);
+        control?.setValue(!control.value);
+    }
+
     submitInvite() {
         this.inviteForm.markAllAsTouched();
         if (this.inviteForm.invalid) return;
@@ -114,8 +140,57 @@ export class UserManagementComponent implements OnInit {
                 setTimeout(() => this.successMsg.set(''), 4000);
             },
             error: (err: any) => {
+                console.log('INVITE ERROR:', err.status, err.error);
                 this.saving.set(false);
-                this.errorMsg.set(err.error?.message || 'Failed to send invitation.');
+                this.errorMsg.set(err.error?.message || err.error?.error || 'Failed to send invitation.');
+            }
+        });
+    }
+
+    openEdit(user: any) {
+        this.editingUser.set(user);
+        this.errorMsg.set('');
+    
+        // Pre-fill form with current user values
+        this.editForm.patchValue({
+            role: user.role,
+            can_upload: user.can_upload ?? true,
+            can_view_history: user.can_view_history ?? true,
+            can_export: user.can_export ?? true,
+            can_invite_users: user.can_invite_users ?? false,
+            can_manage_users: user.can_manage_users ?? false,
+            can_manage_companies: user.can_manage_companies ?? false,
+            can_approve_invoices: user.can_approve_invoices ?? false,
+        }, { emitEvent: false });  // emitEvent: false prevents role change triggering permission reset
+    
+        this.showEdit.set(true);
+    }
+    
+    closeEdit() { 
+        this.showEdit.set(false); 
+        this.editingUser.set(null); 
+        this.errorMsg.set(''); 
+    }
+    
+    submitEdit() {
+        this.editForm.markAllAsTouched();
+        if (this.editForm.invalid) return;
+ 
+        this.saving.set(true);
+        this.errorMsg.set('');
+ 
+        this.auth.updateUser(this.editingUser()?.id, this.editForm.value).subscribe({
+            next: () => {
+                this.saving.set(false);
+                this.showEdit.set(false);
+                this.editingUser.set(null);
+                this.successMsg.set('User updated successfully.');
+                this.loadUsers();
+                setTimeout(() => this.successMsg.set(''), 3000);
+            },
+            error: (err: any) => {
+                this.saving.set(false);
+                this.errorMsg.set(err.error?.message || 'Failed to update user.');
             }
         });
     }
@@ -154,6 +229,10 @@ export class UserManagementComponent implements OnInit {
         });
     }
 
+    isCurrentUser(user: any): boolean {
+        return user.id === this.currentUser()?.id;
+    }
+
     initials(name: string): string {
         return (name || '?').split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
     }
@@ -181,6 +260,10 @@ export class UserManagementComponent implements OnInit {
     
     f(name: string) { 
         return this.inviteForm.get(name); 
+    }
+
+    ef(n: string) { 
+        return this.editForm.get(n); 
     }
 
     inv(name: string) { 

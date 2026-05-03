@@ -1,0 +1,238 @@
+<!-- add-client.component.html — vertical single column layout -->
+<div class="page-wrap">
+
+  <!-- ── Header ─────────────────────────────────────────────── -->
+  <div class="page-header">
+    <button class="back-btn" (click)="cancel()">
+      <span class="material-icons">arrow_back</span>
+    </button>
+    <div>
+      <h1 class="page-title">{{ editMode ? 'Edit Client' : 'Add New Client' }}</h1>
+      <p class="page-sub">{{ editMode ? 'Update client information' : 'Add a client to your database for use in e-invoices' }}</p>
+    </div>
+  </div>
+
+  @if (error()) {
+    <div class="banner-error">{{ error() }}</div>
+  }
+
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <div class="form-stack">
+
+      <!-- ── 1. Client Category ────────────────────────────────── -->
+      <div class="form-card">
+        <div class="card-title">Client Category <span class="req">*</span></div>
+        <p class="card-hint">Choose the category that matches your client type. This determines which fields are required for LHDN compliance.</p>
+        <div class="category-grid">
+          @for (cat of categories; track cat.value) {
+            <div class="cat-option"
+                 [class.selected]="f('category')?.value === cat.value"
+                 (click)="selectCategory(cat.value)">
+              <span class="material-icons cat-icon">{{ cat.icon }}</span>
+              <div>
+                <div class="cat-label">{{ cat.label }}</div>
+                <div class="cat-desc">{{ cat.desc }}</div>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- ── 2. Client Information ─────────────────────────────── -->
+      <div class="form-card">
+        <div class="card-title">Client Information</div>
+
+        <!-- Name -->
+        <div class="field-group">
+          <label class="field-label">
+            {{ selectedCat().value === 'individual' || selectedCat().value === 'foreign_individual'
+                ? 'Full Name' : 'Company Name' }}
+            <span class="req">*</span>
+          </label>
+          <input formControlName="name" type="text"
+                 [placeholder]="selectedCat().value === 'general_public'
+                   ? 'General Public (leave as is or customise)'
+                   : 'Enter full name or company name'"
+                 class="field-input" [class.field-input-err]="inv('name')">
+          @if (inv('name')) {
+            <span class="field-hint-err">Name is required</span>
+          }
+        </div>
+
+        <!-- TIN -->
+        @if (showTIN()) {
+          <div class="field-group">
+            <label class="field-label">TIN — Tax Identification Number <span class="req">*</span></label>
+            <input formControlName="tin" type="text"
+                   placeholder="e.g. C1234567890 or SG1234567890"
+                   class="field-input" [class.field-input-err]="inv('tin')">
+            @if (inv('tin')) {
+              <span class="field-hint-err">TIN is required</span>
+            }
+            <span class="field-hint">Format: C (company), SG/OG (individual), D (partnership)</span>
+          </div>
+        } @else {
+          <div class="info-box info-blue">
+            <span class="material-icons" style="font-size:16px;margin-right:6px">info</span>
+            TIN will be auto-set to <strong>EI00000000010</strong> for this category as per LHDN guidelines.
+          </div>
+        }
+
+        <!-- Registration type + number -->
+        @if (showRegForm()) {
+          <div class="field-row-2">
+            <div class="field-group">
+              <label class="field-label">ID Type <span class="req">*</span></label>
+              <select formControlName="registrationType" class="field-input field-select">
+                @for (t of idTypes(); track t) {
+                  <option [value]="t">{{ t }}</option>
+                }
+                <option value="NA">NA</option>
+              </select>
+              <span class="field-hint">
+                @if (f('registrationType')?.value === 'BRN') { Business Registration No. (SSM) }
+                @else if (f('registrationType')?.value === 'NRIC') { MyKad / IC Number }
+                @else if (f('registrationType')?.value === 'PASSPORT') { Passport Number }
+                @else if (f('registrationType')?.value === 'ARMY') { Army / Police Number }
+              </span>
+            </div>
+            <div class="field-group">
+              <label class="field-label">ID Number <span class="req">*</span></label>
+              <input formControlName="registrationNo" type="text"
+                     [placeholder]="f('registrationType')?.value === 'BRN' ? 'e.g. 202201034567'
+                                  : f('registrationType')?.value === 'NRIC' ? 'e.g. 901231-14-5678'
+                                  : f('registrationType')?.value === 'PASSPORT' ? 'e.g. A12345678'
+                                  : 'Enter ID number'"
+                     class="field-input" [class.field-input-err]="inv('registrationNo')">
+              @if (inv('registrationNo')) {
+                <span class="field-hint-err">ID number is required</span>
+              }
+            </div>
+          </div>
+        }
+
+        <!-- SST + MSIC in a row -->
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="field-label">SST Registration No.</label>
+            <input formControlName="sst" type="text"
+                   placeholder="e.g. W10-1812-32000001 (or NA)" class="field-input">
+          </div>
+          <div class="field-group">
+            <label class="field-label">MSIC Code</label>
+            <input formControlName="msicCode" type="text" maxlength="5"
+                   placeholder="e.g. 46510" class="field-input">
+            <span class="field-hint">5-digit Malaysian Standard Industrial Classification code</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── 3. Contact Details ─────────────────────────────────── -->
+      <div class="form-card">
+        <div class="card-title">Contact Details</div>
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="field-label">Phone Number <span class="req">*</span></label>
+            <input formControlName="phone" type="tel"
+                   placeholder="+60 3-1234 5678"
+                   class="field-input" [class.field-input-err]="inv('phone')">
+            @if (inv('phone')) { <span class="field-hint-err">Phone number is required</span> }
+          </div>
+          <div class="field-group">
+            <label class="field-label">Email Address</label>
+            <input formControlName="email" type="email"
+                   placeholder="contact@company.com"
+                   class="field-input" [class.field-input-err]="inv('email')">
+            @if (inv('email')) {
+              <span class="field-hint-err">Enter a valid email address</span>
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- ── 4. Address ────────────────────────────────────────── -->
+      <div class="form-card">
+        <div class="card-title">Address</div>
+
+        <div class="field-group">
+          <label class="field-label">Address Line 1 <span class="req">*</span></label>
+          <input formControlName="addLine1" type="text"
+                 placeholder="e.g. No. 123, Jalan Ampang"
+                 class="field-input" [class.field-input-err]="inv('addLine1')">
+          @if (inv('addLine1')) { <span class="field-hint-err">Street address is required</span> }
+        </div>
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="field-label">Address Line 2</label>
+            <input formControlName="addLine2" type="text"
+                   placeholder="Unit, floor, building (optional)" class="field-input">
+          </div>
+          <div class="field-group">
+            <label class="field-label">Address Line 3</label>
+            <input formControlName="addLine3" type="text"
+                   placeholder="Optional" class="field-input">
+          </div>
+        </div>
+        <div class="field-row-3">
+          <div class="field-group">
+            <label class="field-label">City <span class="req">*</span></label>
+            <input formControlName="city" type="text"
+                   placeholder="e.g. Kuala Lumpur"
+                   class="field-input" [class.field-input-err]="inv('city')">
+            @if (inv('city')) { <span class="field-hint-err">City is required</span> }
+          </div>
+          <div class="field-group">
+            <label class="field-label">State <span class="req">*</span></label>
+            @if (!isForeign()) {
+              <select formControlName="state" class="field-input field-select"
+                      [class.field-input-err]="inv('state')">
+                <option value="">Select state</option>
+                @for (s of malaysianStates; track s) {
+                  <option [value]="s">{{ s }}</option>
+                }
+              </select>
+            } @else {
+              <input formControlName="state" type="text"
+                     placeholder="State / Province"
+                     class="field-input" [class.field-input-err]="inv('state')">
+            }
+            @if (inv('state')) { <span class="field-hint-err">State is required</span> }
+          </div>
+          <div class="field-group">
+            <label class="field-label">Postcode <span class="req">*</span></label>
+            <input formControlName="postcode" type="text"
+                   placeholder="e.g. 50450" maxlength="10"
+                   class="field-input" [class.field-input-err]="inv('postcode')">
+            @if (inv('postcode')) { <span class="field-hint-err">Postcode is required</span> }
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label">Country</label>
+          <input formControlName="country" type="text"
+                 placeholder="Malaysia" class="field-input">
+        </div>
+      </div>
+
+      <!-- ── 5. Internal Notes ─────────────────────────────────── -->
+      <div class="form-card">
+        <div class="card-title">Internal Notes <span class="optional">(optional)</span></div>
+        <div class="field-group">
+          <textarea formControlName="notes" rows="3"
+                    class="field-input field-textarea"
+                    placeholder="Any internal notes about this client…"></textarea>
+        </div>
+      </div>
+
+      <!-- ── Action buttons ─────────────────────────────────────── -->
+      <div class="action-row">
+        <button type="button" class="btn-cancel" (click)="cancel()">Cancel</button>
+        <button type="submit" class="btn-save" [disabled]="loading()">
+          @if (loading()) { <span class="btn-spinner"></span> }
+          {{ editMode ? 'Save Changes' : 'Add Client' }}
+        </button>
+      </div>
+
+    </div>
+  </form>
+
+</div>

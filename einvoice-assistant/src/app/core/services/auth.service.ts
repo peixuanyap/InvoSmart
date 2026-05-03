@@ -68,12 +68,24 @@ export class AuthService {
     postcode: string;
     country: string;
   }): Observable<any> {
-    return this.http.post(`${this.apiUrl}/register/company`, companyData);
+    return this.http.post(`${this.apiUrl}/register/company`, companyData).pipe(
+      tap((res: any) => {
+        if (res.data?.token && res.data?.user) {
+          localStorage.setItem('token', res.data.token);
+          localStorage.setItem('user', JSON.stringify(res.data.user));
+          this.currentUser.set(res.data.user);
+        }
+      })
+    );
   }
 
   login(email: string, password: string): Observable<any> {
     return this.http.post(`${this.apiUrl}/login`, { email, password }).pipe(
-      tap((response: any) => { if (response.data?.token) this.storeSession(response.data); })
+      tap((response: any) => { 
+        if (response.data?.token) {
+          this.storeSession(response.data)
+        }
+      })
     );
   }
 
@@ -83,7 +95,6 @@ export class AuthService {
 
   resetPassword(data: {
     email: string;
-    otp: string;
     newPassword: string;
     confirmNewPassword: string;
   }): Observable<any> {
@@ -155,11 +166,26 @@ export class AuthService {
     return this.http.patch(`${this.adminUrl}/users/${id}/activate`, {});
   }
 
+  updateUser(id: number, data: {
+    role?: string;
+    can_upload?: boolean; can_view_history?: boolean; can_export?: boolean;
+    can_invite_users?: boolean; can_manage_users?: boolean;
+    can_manage_companies?: boolean; can_approve_invoices?: boolean;
+  }): Observable<any> {
+    return this.http.patch(`${this.adminUrl}/users/${id}`, data);
+  }
+ 
+  removeUser(id: number): Observable<any> {
+    return this.http.delete(`${this.adminUrl}/users/${id}`);
+  }
+  
   private storeSession(response: any) {
     if (response.token && this.isBrowser) {
+      const { token, ...user } = response;
+
       localStorage.setItem("token", response.token);
-      localStorage.setItem("user", JSON.stringify(response.user));
-      this.currentUser.set(response.user);
+      localStorage.setItem("user", JSON.stringify(user));
+      this.currentUser.set(user);
     }
   }
 

@@ -27,7 +27,7 @@ export const sendOTPEmail = async (email, name, otp, type) => {
       `
     : `
         <p>Hello ${name},</p>
-        <p>Thank you for registering. Your OTP is:</p>
+        <p>Thank you for registering. Your OTP is: ${otp}</p>
         <p>Please enter this OTP to verify your email address.</p>
       `;
       
@@ -55,7 +55,7 @@ export const sendOTPEmail = async (email, name, otp, type) => {
 };
 
 export const sendInvitationEmail = async (email, name, inviterName, companyName, role, token, personalMessage) => {
-    const invitationLink = `${process.env.FRONTEND_URL}/accept-invitation?token=${token}`;
+    const invitationLink = `${process.env.FRONTEND_URL}/accept-invite?token=${token}`;
     const subject = `Invitation to join ${companyName} on InvoSmart`;
     
     await transporter.sendMail({

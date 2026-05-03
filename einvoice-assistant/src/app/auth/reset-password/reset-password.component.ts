@@ -79,7 +79,6 @@ export class ResetPasswordComponent implements OnInit {
     
         this.auth.resetPassword({
             email: this.email,
-            otp: this.confirmedOtp,
             newPassword: this.form.value.newPassword!,
             confirmNewPassword:this.form.value.confirmPassword!,
         }).subscribe({

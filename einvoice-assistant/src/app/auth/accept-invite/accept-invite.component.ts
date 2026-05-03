@@ -48,6 +48,7 @@ export class AcceptInviteComponent implements OnInit {
         this.form = this.fb.group({
             password: ['', [Validators.required, passwordStrength]],
             confirmPassword: ['', Validators.required],
+            agreeTerms: [false, Validators.requiredTrue],
         }, { validators: passwordMatch });
     }
 
@@ -95,8 +96,8 @@ export class AcceptInviteComponent implements OnInit {
         });
     }
  
-    goToDashboard() { 
-        this.router.navigate(['/dashboard']); 
+    goToLogin() { 
+        this.router.navigate(['/login']); 
     }
  
     initials(name?: string) {

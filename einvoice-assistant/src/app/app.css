@@ -10,7 +10,7 @@
 
 /* ══ SIDEBAR ══════════════════════════════════════════════════════ */
 .sidebar {
-  width: 230px;
+  width: 240px;
   background: white;
   border-right: 1px solid #EBEBF0;
   display: flex;
@@ -29,7 +29,7 @@
 .sidebar-logo {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 15px;
   padding: 18px 16px;
   cursor: pointer;
   border-bottom: 1px solid #EBEBF0;
@@ -38,7 +38,6 @@
 
 .sidebar-logo-icon {
   width: 36px; height: 36px;
-  background: linear-gradient(135deg, #6B5CE7, #8B5CF6);
   border-radius: 10px;
   display: flex; align-items: center; justify-content: center;
   flex-shrink: 0;

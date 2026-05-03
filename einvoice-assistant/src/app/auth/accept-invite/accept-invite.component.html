@@ -19,29 +19,30 @@
         <h2 class="result-title">Invalid invitation</h2>
         <p class="result-sub">{{ error() || 'This invitation link is no longer valid. Please contact your administrator.' }}</p>
         <a routerLink="/login" class="btn-primary" style="display:inline-flex;text-decoration:none;margin-top:24px">
-          Go to login
+          Go to Login
         </a>
       </div>
     }
 
     <!-- ── Accept form ────────────────────────────────────── -->
     @if (step() === 'form') {
-      <!-- Logo -->
-      <div class="auth-logo-wrap">
-        <div class="auth-logo-icon">
-          <span class="material-icons">description</span>
-        </div>
-        <h1 class="auth-app-name">InvoSmart</h1>
-        <p class="auth-app-description">You've been invited to join</p>
-      </div>
 
       <div class="auth-card">
 
+        <!-- Logo -->
+        <div class="auth-logo-wrap">
+          <div class="auth-logo-icon">
+            <img src="favicon.ico" alt="InvoSmart Logo" class="logo-img" />
+          </div>
+          <h1 class="auth-app-name">InvoSmart</h1>
+          <p class="auth-app-description">You've been invited to join</p>
+        </div>
         <!-- Invite info banner -->
         <div class="invite-info">
           <div class="invite-avatar">{{ initials(inviteInfo()?.name) }}</div>
           <div>
             <div class="invite-name">{{ inviteInfo()?.name }}</div>
+            <div class="invite-meta">{{ inviteInfo()?.email }}</div>
             <div class="invite-meta">
               Invited by <strong>{{ inviteInfo()?.invitedBy }}</strong> to join
               <strong>{{ inviteInfo()?.companyName }}</strong> as
@@ -54,13 +55,11 @@
           <div class="error-banner">{{ error() }}</div>
         }
 
-        <div class="section-label">Create your password</div>
-
         <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
 
           <!-- Password -->
           <div class="field-group">
-            <label class="field-label">Password <span class="req">*</span></label>
+            <label class="field-label">Create Password <span class="req">*</span></label>
             <div class="pw-wrap">
               <input formControlName="password"
                      [type]="showPw() ? 'text' : 'password'"
@@ -122,6 +121,22 @@
             }
           </div>
 
+          <div class="terms-group">
+            <label class="terms-row">
+              <input type="checkbox" formControlName="agreeTerms">
+              <span>
+                I agree to the terms of use and acknowledge that this account is for authorised personnel only.
+                Unauthorised use is prohibited.
+              </span>
+            </label>
+
+            @if (inv('agreeTerms')) {
+              <div class="terms-error">
+                You must agree before activating your account.
+              </div>
+            }
+          </div>
+
           <button type="submit" class="btn-primary" [disabled]="loading()">
             @if (loading()) { <span class="btn-spinner"></span> }
             Activate my account
@@ -147,8 +162,8 @@
           Welcome to <strong>{{ inviteInfo()?.companyName }}</strong>.<br>
           Your account is ready — you're now signed in.
         </p>
-        <button class="btn-primary" style="margin-top:24px;display:inline-flex" (click)="goToDashboard()">
-          Go to dashboard
+        <button class="btn-primary" style="margin-top:24px;display:inline-flex" (click)="goToLogin()">
+          Go to Login
         </button>
       </div>
     }

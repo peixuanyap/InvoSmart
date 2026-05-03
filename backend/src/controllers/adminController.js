@@ -35,11 +35,11 @@ const handleResponse = (res, statusCode, message, data = null) => {
 
 const SALT_ROUNDS = 12;
 const hashPassword = async (password) => {
-  return await bycrpt.hash(password, SALT_ROUNDS);
+  return await bcrypt.hash(password, SALT_ROUNDS);
 };
 
 const comparePasswords = async (password, hashedPassword) => {
-  return await bycrpt.compare(password, hashedPassword);
+  return await bcrypt.compare(password, hashedPassword);
 };
 
 const generateJWT = (user) => {
@@ -65,14 +65,14 @@ export const getCompanyUsers = async (req, res, next) => {
         const invitations = await getInvitationByCompanyService(companyId);
 
         const totalUsers = users.length;
-        const admins = user.filter(u => u.role === 'admin' || u.role === 'super_admin').length;
+        const admins = users.filter(u => u.role === 'admin' || u.role === 'super_admin').length;
         const staffOfficers = users.filter(u => u.role === 'staff').length;
         const pendingInvites = invitations.filter(i => i.status === 'pending').length;
 
         handleResponse(res, 200,'Users retrieved successfully', {
             users,
             invitations,
-            status: { totalUsers, admins, staffOfficers, pendingInvites },
+            stats: { totalUsers, admins, staffOfficers, pendingInvites },
         });
     } catch (error) {
         next(error);
@@ -83,7 +83,7 @@ export const inviteStaff = async (req, res, next) => {
     try {
         const {
             name, email, role = 'staff', department, personalMessage,
-            can_uplaod, can_view_history, can_export,
+            can_upload, can_view_history, can_export,
             can_invite_users, can_manage_users, can_manage_companies, can_approve_invoices,
         } = req.body;
     
@@ -116,7 +116,7 @@ export const inviteStaff = async (req, res, next) => {
             can_approve_invoices
         })
     
-        const token     = generateToken();
+        const token = generateToken();
         const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000); // 48 hours
     
         const invitation = await createInvitationService(
@@ -190,6 +190,11 @@ export const acceptInvite = async (req, res, next) => {
         if (!token || !password || !confirmPassword) {
             return handleResponse(res, 400, 'All fields are required');
         }
+
+        if (password !== confirmPassword) {
+            return handleResponse(res, 400, 'Passwords do not match');
+        }
+
         if (password.length < 8) {
             return handleResponse(res, 400, 'Password must be at least 8 characters');
         }
@@ -214,12 +219,20 @@ export const acceptInvite = async (req, res, next) => {
         // Create the staff user
         const hash = await bcrypt.hash(password, SALT_ROUNDS);
         const user = await createUserService(
-            inv.name, inv.email, hash, inv.role, inv.company_id
+            inv.name, inv.email, hash, inv.role, inv.company_id, inv.invited_by
         );
     
         // Mark verified immediately (arrived via email link)
         await markUserVerifiedService(user.id);
     
+        if (inv.permissions_id) {
+            const { default: pool } = await import('../config/db.js');
+            await pool.query(
+                'UPDATE users SET permissions_id = $1 WHERE id = $2',
+                [inv.permissions_id, user.id]
+            );
+        }
+
         // Mark invitation accepted
         await markInvitationAcceptedService(inv.id);
     
@@ -248,7 +261,7 @@ export const resendInvite = async (req, res, next) => {
     try {
         const { id } = req.params;
 
-        const inv = findInvitationById(id);
+        const inv = await findInvitationById(id);
         if (!inv) {
             return handleResponse(res, 404, 'Invitation not found');
         }
@@ -299,5 +312,88 @@ export const activateUser = async (req, res, next) => {
         handleResponse(res, 200, 'User reactivated');
     } catch (error) {
         next(error);
+    }
+};
+
+export const updateUserRoleAndPermissions = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const {
+            role,
+            can_upload, can_view_history, can_export,
+            can_invite_users, can_manage_users, can_manage_companies, can_approve_invoices,
+        } = req.body;
+
+        const targetId = parseInt(id);
+        if (targetId === req.user.id)
+            return handleResponse(res, 400, 'You cannot edit your own role or permissions');
+
+        if (role && !['admin', 'staff'].includes(role))
+            return handleResponse(res, 400, 'Role must be admin or staff');
+
+        const { default: pool } = await import('../config/db.js');
+        
+        const existing = await getUserByIdService(targetId);
+        if (!existing) 
+            return handleResponse(res, 404, 'User not found');
+        if (existing.company_id !== req.user.company_id)
+            return handleResponse(res, 403, 'Cannot edit users from another company');
+
+        if (role) {
+            await pool.query(
+                'UPDATE users SET role = $1, updated_at = NOW() WHERE id = $2',
+                [role, targetId]
+            );
+        }
+
+        const hasPermChanges = [
+            can_upload, can_view_history, can_export,
+            can_invite_users, can_manage_users, can_manage_companies, can_approve_invoices
+        ].some(v => v !== undefined);
+ 
+        if (hasPermChanges) {
+            if (existing.permissions_id) {
+                // Update existing permissions row
+                await pool.query(
+                `UPDATE permissions SET
+                can_upload = COALESCE($1, can_upload),
+                can_view_history = COALESCE($2, can_view_history),
+                can_export = COALESCE($3, can_export),
+                can_invite_users = COALESCE($4, can_invite_users),
+                can_manage_users = COALESCE($5, can_manage_users),
+                can_manage_companies = COALESCE($6, can_manage_companies),
+                can_approve_invoices = COALESCE($7, can_approve_invoices)
+                WHERE id = $8`,
+                [
+                    can_upload ?? null, can_view_history ?? null, can_export ?? null,
+                    can_invite_users ?? null, can_manage_users ?? null,
+                    can_manage_companies ?? null, can_approve_invoices ?? null,
+                    existing.permissions_id,
+                ]
+                );
+            } else {
+                const perm = await createPermissionService({
+                    can_upload: can_upload ?? false,
+                    can_view_history: can_view_history ?? false,
+                    can_export: can_export ?? false,
+                    can_invite_users: can_invite_users ?? false,
+                    can_manage_users: can_manage_users ?? false,
+                    can_manage_companies: can_manage_companies ?? false,
+                    can_approve_invoices: can_approve_invoices ?? false,
+                });
+                await pool.query(
+                'UPDATE users SET permissions_id = $1 WHERE id = $2',
+                [perm.id, targetId]
+                );
+            }
+        
+            // Invalidate permission cache so next request picks up new values
+            const { invalidatePermissionCache } = await import('../middlewares/permissionMiddleware.js');
+            invalidatePermissionCache(targetId);
+        }
+    
+        handleResponse(res, 200, 'User updated successfully');
+    } catch (error) {
+        next(error); 
     }
 };

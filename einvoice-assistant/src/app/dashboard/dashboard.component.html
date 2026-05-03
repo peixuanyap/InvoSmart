@@ -48,7 +48,6 @@
           <!-- Fill arc — passRate maps 0–100 to 0–180° of the semicircle -->
           <path d="M10,60 A50,50 0 0,1 110,60" fill="none"
                 stroke="#16A34A" stroke-width="12" stroke-linecap="round"
-                stroke-dasharray="{{ passRate * 1.57 }} 200"
                 [attr.stroke-dasharray]="(passRate * 1.57) + ' 200'"/>
           <text x="60" y="58" text-anchor="middle" font-size="14" font-weight="700" fill="#111">{{ passRate }}%</text>
         </svg>

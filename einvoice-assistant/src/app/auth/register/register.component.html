@@ -144,7 +144,7 @@
     @if (currentStep === 2) {
       <div class="auth-card">
         <h2 class="step-title">Step 2: Company Details</h2>
-        <p class="step-note">
+        <p class="step-note" style="margin-bottom: 20px;">
           This information is required for LHDN e-invoice submission.
           You can complete or update it later in <strong>Profile → Company</strong>.
         </p>
@@ -200,13 +200,13 @@
 
           <div class="field-row-2">
             <div class="field-group">
-              <label class="field-label">Company Phone</label>
+              <label class="field-label">Company Phone <span class="req">*</span></label>
               <input formControlName="phone" type="tel"
                      placeholder="+60 3-1234 5678"
                      class="field-input-plain">
             </div>
             <div class="field-group">
-              <label class="field-label">Company Email</label>
+              <label class="field-label">Company Email <span class="req">*</span></label>
               <input formControlName="email" type="email"
                      placeholder="info@company.com"
                      class="field-input-plain" [class.input-error-plain]="inv2('email')">

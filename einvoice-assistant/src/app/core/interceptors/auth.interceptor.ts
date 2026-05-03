@@ -12,9 +12,15 @@ export class AuthInterceptor implements HttpInterceptor {
     intercept(req: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
         const publicRoutes = [
             '/auth/login',
-            '/auth/register',
+            '/auth/register/admin',
+            '/auth/register/company',
             '/auth/verify-email',
-            '/auth/resend-otp'
+            '/auth/verify-reset-otp',
+            '/auth/resend-otp',
+            '/auth/forgot-password',
+            '/auth/reset-password',
+            '/admin/invite/validate',
+            '/admin/invite/accept',
         ];
 
         if (publicRoutes.some(url => req.url.includes(url))) {

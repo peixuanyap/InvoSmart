@@ -1,7 +1,7 @@
 // User model and company model services
 import pool from '../config/db.js';
 
-export const createUserService = async (name, email, password, role, companyId) => {
+export const createUserService = async (name, email, password, role, companyId, createdBy = null) => {
   const client = await pool.connect();
   try {
     const existingUser = await client.query(
@@ -12,10 +12,10 @@ export const createUserService = async (name, email, password, role, companyId) 
       throw new Error('A user with this email already exists');
     }
     const result = await client.query(
-      `INSERT INTO users(name, email, password, role, company_id, is_verified) 
-      VALUES($1, $2, $3, $4, $5, FALSE) 
+      `INSERT INTO users(name, email, password, role, company_id, created_by, is_verified) 
+      VALUES($1, $2, $3, $4, $5, $6, FALSE) 
       RETURNING id, name, email, role, is_verified, created_at`,
-      [name, email, password, role, companyId]
+      [name, email, password, role, companyId, createdBy]
     );
     return result.rows[0];
   } finally {
@@ -43,10 +43,14 @@ export const getUserByIdService = async (id) => {
   const client = await pool.connect();
   try {
     const result = await client.query(
-      `SELECT u.*, c.name AS company_name
-      FROM users u
-      LEFT JOIN companies c ON u.company_id = c.id
-      WHERE u.id = $1`,
+      `SELECT u.*, c.name AS company_name,
+              p.can_upload, p.can_view_history, p.can_export,
+              p.can_invite_users, p.can_manage_users,
+              p.can_manage_companies, p.can_approve_invoices
+       FROM users u
+       LEFT JOIN companies c ON u.company_id = c.id
+       LEFT JOIN permissions p ON u.permissions_id = p.id
+       WHERE u.id = $1`,
       [id]
     );
     return result.rows[0];
@@ -60,12 +64,16 @@ export const getAllUsersByCompanyService = async (companyId) => {
   try {
     const result = await client.query(
       `SELECT u.id, u.name, u.email, u.role, u.is_active, u.is_verified,
-            u.last_login, u.created_at,
-            cb.name AS created_by_name
-      FROM users u
-      LEFT JOIN users cb ON u.created_by = cb.id
-      WHERE u.company_id = $1
-      ORDER BY u.role, u.name`,
+              u.last_login, u.created_at, u.company_id, u.permissions_id,
+              cb.name AS created_by_name,
+              p.can_upload, p.can_view_history, p.can_export,
+              p.can_invite_users, p.can_manage_users,
+              p.can_manage_companies, p.can_approve_invoices
+       FROM users u
+       LEFT JOIN users cb ON u.created_by = cb.id
+       LEFT JOIN permissions p ON u.permissions_id = p.id
+       WHERE u.company_id = $1
+       ORDER BY u.role, u.name`,
       [companyId]
     );
     return result.rows;
@@ -156,6 +164,29 @@ export const createAddressService = async (add_line1, add_line2, add_line3, city
        VALUES($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
       [add_line1, add_line2, add_line3, city, state, postcode, country]
     );
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+};
+
+export const updateAddressService = async (id, add_line1, add_line2, add_line3, city, state, postcode, country) => {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      `UPDATE addresses SET
+        add_line1 = $1,
+        add_line2 = $2,
+        add_line3 = $3,
+        city = $4,
+        state = $5,
+        postcode = $6,
+        country = $7
+      WHERE id = $8
+      RETURNING *`,
+      [add_line1, add_line2, add_line3, city, state, postcode, country, id]
+    );
+
     return result.rows[0];
   } finally {
     client.release();
@@ -406,22 +437,26 @@ export const updateInvitationTokenService = async (id, newToken, expiresAt) => {
 };
 
 // Permissions
-export const createPermissionService = async (can_upload, can_view_history, can_export, can_invite_users, can_manage_users, can_manage_companies, can_approve_invoices) => {
+export const createPermissionService = async ({
+  can_upload = false,
+  can_view_history = false,
+  can_export = false,
+  can_invite_users = false,
+  can_manage_users = false,
+  can_manage_companies = false,
+  can_approve_invoices = false,
+}) => {
   const client = await pool.connect();
   try {
     const result = await client.query(
-      `INSERT INTO permissions 
-      (can_uplaod, can_view_history, can_export, can_invite_users, can_manage_users, can_manage_companies, can_approve_invoices)
-      VALUES ($1,$2,$3,$4,$5,$6,$7)
-      RETURNING id`,
+      `INSERT INTO permissions
+       (can_upload, can_view_history, can_export,
+        can_invite_users, can_manage_users, can_manage_companies, can_approve_invoices)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
+       RETURNING *`,
       [
-        can_upload,
-        can_view_history,
-        can_export,
-        can_invite_users,
-        can_manage_users,
-        can_manage_companies,
-        can_approve_invoices
+        can_upload, can_view_history, can_export,
+        can_invite_users, can_manage_users, can_manage_companies, can_approve_invoices
       ]
     );
     return result.rows[0];

@@ -1,0 +1,410 @@
+<!-- profile.component.html -->
+<div class="page-wrap">
+
+  <!-- ── Page title ─────────────────────────────────────────── -->
+  <div class="page-header">
+    <h1 class="page-title">Profile</h1>
+    <p class="page-sub">Manage your account and company information</p>
+  </div>
+
+  <!-- Success / Error banners -->
+  @if (successMsg()) {
+    <div class="banner-success">
+      <span class="material-icons" style="font-size:16px">check_circle</span>
+      {{ successMsg() }}
+    </div>
+  }
+  @if (errorMsg()) {
+    <div class="banner-error">
+      <span class="material-icons" style="font-size:16px">error_outline</span>
+      {{ errorMsg() }}
+    </div>
+  }
+
+  <div class="profile-layout">
+
+    <!-- ══ LEFT: Sticky nav ══════════════════════════════════ -->
+    <aside class="profile-nav">
+      <nav>
+        <button class="nav-item" [class.active]="activeSection() === 'profile'"
+                (click)="scrollTo('profile')">
+          <span class="material-icons nav-icon">person</span>
+          Profile
+        </button>
+        <button class="nav-item" [class.active]="activeSection() === 'company'"
+                (click)="scrollTo('company')">
+          <span class="material-icons nav-icon">business</span>
+          Company
+        </button>
+        <button class="nav-item" [class.active]="activeSection() === 'invoice'"
+                (click)="scrollTo('invoice')">
+          <span class="material-icons nav-icon">receipt_long</span>
+          Invoice Templates
+        </button>
+      </nav>
+    </aside>
+
+    <!-- ══ RIGHT: Sections ══════════════════════════════════ -->
+    <div class="profile-content">
+
+      <!-- ════════════════════════════════════════════════════
+           SECTION 1 — User Profile
+      ════════════════════════════════════════════════════ -->
+      <div class="profile-card" id="section-profile">
+        <div class="section-title">User Profile</div>
+
+        <!-- Avatar + role badge -->
+        <div class="avatar-row">
+          <div class="avatar-circle">{{ initials() }}</div>
+          <div>
+            <div class="avatar-name">{{ currentUser()?.name }}</div>
+            <div class="avatar-email">{{ currentUser()?.email }}</div>
+            <span class="role-badge role-{{ currentUser()?.role }}">
+              {{ currentUser()?.role === 'super_admin' ? 'Super Admin'
+                : currentUser()?.role === 'admin' ? 'Admin'
+                : 'Staff Officer' }}
+            </span>
+          </div>
+        </div>
+
+        <form [formGroup]="profileForm" (ngSubmit)="saveProfile()" novalidate>
+
+          <div class="field-row-2">
+            <div class="field-group">
+              <label class="field-label">First Name <span class="req">*</span></label>
+              <input formControlName="firstName" type="text"
+                     placeholder="e.g. John" class="field-input"
+                     [class.field-input-err]="inv1('firstName')">
+              @if (inv1('firstName')) {
+                <span class="field-hint-err">First name is required</span>
+              }
+            </div>
+            <div class="field-group">
+              <label class="field-label">Last Name</label>
+              <input formControlName="lastName" type="text"
+                     placeholder="e.g. Doe" class="field-input">
+            </div>
+          </div>
+
+          <!-- Email — read-only, cannot be changed -->
+          <div class="field-group">
+            <label class="field-label">Email Address</label>
+            <div class="field-readonly">
+              <span class="material-icons readonly-icon">lock</span>
+              {{ currentUser()?.email }}
+              <span class="readonly-tag">Cannot be changed</span>
+            </div>
+          </div>
+
+          <!-- Phone -->
+          <div class="field-group">
+            <label class="field-label">Phone Number</label>
+            <input formControlName="phone" type="tel"
+                   placeholder="+60 12-345 6789" class="field-input">
+          </div>
+
+          <div class="form-footer">
+            <button type="submit" class="btn-save" [disabled]="savingProfile()">
+              @if (savingProfile()) { <span class="btn-spinner"></span> }
+              Save Profile
+            </button>
+          </div>
+
+        </form>
+      </div>
+
+      <!-- ════════════════════════════════════════════════════
+           SECTION 2 — Company Information
+      ════════════════════════════════════════════════════ -->
+      <div class="profile-card" id="section-company">
+        <div class="section-title">Company Information</div>
+
+        @if (!canEditCompany()) {
+          <div class="info-box info-amber">
+            <span class="material-icons" style="font-size:16px;margin-right:6px">info</span>
+            You can view company details but only admins can edit them.
+          </div>
+        }
+
+        <form [formGroup]="companyForm" (ngSubmit)="saveCompany()" novalidate>
+          <div class="field-group">
+            <label class="field-label">Company Name <span class="req">*</span></label>
+            <input formControlName="name" type="text"
+                   placeholder="e.g. My Company Sdn Bhd"
+                   class="field-input" [class.field-input-err]="inv2('name')"
+                   [attr.readonly]="!canEditCompany() || null">
+            @if (inv2('name')) { <span class="field-hint-err">Company name is required</span> }
+          </div>
+
+          <div class="field-row-2">
+            <div class="field-group">
+              <label class="field-label">TIN <span class="req">*</span></label>
+              <input formControlName="tin" type="text"
+                     placeholder="e.g. C2345678901"
+                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+              <span class="field-hint">Tax Identification Number from LHDN</span>
+            </div>
+            <div class="field-group">
+              <label class="field-label">ID Type <span class="req">*</span></label>
+              <select formControlName="registrationType"
+                      class="field-input field-select"
+                      [attr.disabled]="!canEditCompany() || null">
+                @for (t of registrationTypes; track t.value) {
+                  <option [value]="t.value">{{ t.label }}</option>
+                }
+              </select>
+            </div>
+          </div>
+
+          <div class="field-row-2">
+            <div class="field-group">
+              <label class="field-label">ID Number <span class="req">*</span></label>
+              <input formControlName="registrationNo" type="text"
+                     placeholder="e.g. 201234567890"
+                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+            </div>
+            <div class="field-group">
+              <label class="field-label">SST Reg No.</label>
+              <input formControlName="sst" type="text"
+                     placeholder="e.g. W10-1812-32000001 (or NA)"
+                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+            </div>
+          </div>
+
+          <div class="field-row-2">
+            <div class="field-group">
+              <label class="field-label">MSIC Code</label>
+              <input formControlName="msicCode" type="text" maxlength="5"
+                     placeholder="e.g. 56101"
+                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+              <span class="field-hint">5-digit industry classification code</span>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Tourism Tax No.</label>
+              <input formControlName="tourismTaxRegNo" type="text"
+                     placeholder="NA if not applicable"
+                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+            </div>
+          </div>
+
+          <div class="field-row-2">
+            <div class="field-group">
+              <label class="field-label">Phone</label>
+              <input formControlName="phone" type="tel"
+                     placeholder="+60 3-1234 5678"
+                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+            </div>
+            <div class="field-group">
+              <label class="field-label">Email</label>
+              <input formControlName="email" type="email"
+                     placeholder="info@company.com"
+                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+            </div>
+          </div>
+
+          <div class="subsection-label">Address</div>
+
+          <div class="field-group">
+            <label class="field-label">Address Line 1</label>
+            <input formControlName="addLine1" type="text"
+                   placeholder="123 Business Street"
+                   class="field-input" [attr.readonly]="!canEditCompany() || null">
+          </div>
+          <div class="field-group">
+            <label class="field-label">Address Line 2</label>
+            <input formControlName="addLine2" type="text"
+                   placeholder="Unit / Floor / Building (optional)"
+                   class="field-input" [attr.readonly]="!canEditCompany() || null">
+          </div>
+
+          <div class="field-row-4">
+            <div class="field-group">
+              <label class="field-label">City</label>
+              <input formControlName="city" type="text" placeholder="Kuala Lumpur"
+                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+            </div>
+            <div class="field-group">
+              <label class="field-label">Postcode</label>
+              <input formControlName="postcode" type="text" placeholder="50000"
+                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+            </div>
+            <div class="field-group">
+              <label class="field-label">State</label>
+              <select formControlName="state" class="field-input field-select"
+                      [attr.disabled]="!canEditCompany() || null">
+                <option value="">Select state</option>
+                @for (s of malaysianStates; track s) {
+                  <option [value]="s">{{ s }}</option>
+                }
+              </select>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Country</label>
+              <input formControlName="country" type="text" placeholder="Malaysia"
+                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+            </div>
+          </div>
+
+          @if (canEditCompany()) {
+            <div class="form-footer">
+              <button type="submit" class="btn-save" [disabled]="savingCompany()">
+                @if (savingCompany()) { <span class="btn-spinner"></span> }
+                Save Company Details
+              </button>
+            </div>
+          }
+
+        </form>
+      </div>
+
+      <!-- ════════════════════════════════════════════════════
+           SECTION 3 — Invoice Settings
+      ════════════════════════════════════════════════════ -->
+      <div class="profile-card" id="section-invoice">
+        <div class="section-title">Invoice Settings</div>
+
+        @if (!isAdmin()) {
+          <div class="info-box info-amber">
+            <span class="material-icons" style="font-size:16px;margin-right:6px">info</span>
+            Invoice settings can only be changed by admins.
+          </div>
+        }
+
+        <form [formGroup]="invoiceForm" (ngSubmit)="saveInvoice()" novalidate>
+
+          <div class="subsection-label">Currency &amp; Numbering</div>
+
+          <div class="field-row-2">
+            <div class="field-group">
+              <label class="field-label">Default Currency</label>
+              <select formControlName="defaultCurrency" class="field-input field-select"
+                      [attr.disabled]="!isAdmin() || null">
+                <option value="MYR">MYR — Malaysian Ringgit</option>
+                <option value="USD">USD — US Dollar</option>
+                <option value="SGD">SGD — Singapore Dollar</option>
+                <option value="EUR">EUR — Euro</option>
+                <option value="GBP">GBP — British Pound</option>
+                <option value="CNY">CNY — Chinese Yuan</option>
+              </select>
+              <span class="field-hint">Non-MYR invoices require an exchange rate</span>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Invoice Prefix</label>
+              <input formControlName="invoicePrefix" type="text"
+                     placeholder="e.g. INV" maxlength="10"
+                     class="field-input" [attr.readonly]="!isAdmin() || null">
+              <span class="field-hint">Short code prepended to invoice numbers</span>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">Invoice Number Format</label>
+            <select formControlName="invoiceNumberFormat" class="field-input field-select"
+                    [attr.disabled]="!isAdmin() || null">
+              @for (f of numberFormats; track f.value) {
+                <option [value]="f.value">{{ f.label }}</option>
+              }
+            </select>
+            <span class="field-hint">
+              Preview:
+              <strong>{{ f3('invoicePrefix')?.value || 'INV' }}-2024-0001</strong>
+            </span>
+          </div>
+
+          <div class="subsection-label">Tax Defaults (LHDN)</div>
+
+          <div class="field-row-2">
+            <div class="field-group">
+              <label class="field-label">Default Tax Type</label>
+              <select formControlName="defaultTaxType" class="field-input field-select"
+                      [attr.disabled]="!isAdmin() || null">
+                @for (t of taxTypes; track t.value) {
+                  <option [value]="t.value">{{ t.label }}</option>
+                }
+              </select>
+              <span class="field-hint">LHDN tax category code on new invoice lines</span>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Default Tax Rate (%)</label>
+              <input formControlName="defaultTaxRate" type="number" min="0" max="100"
+                     placeholder="e.g. 6" class="field-input"
+                     [attr.readonly]="!isAdmin() || null">
+              <span class="field-hint">Applied to new invoice lines automatically</span>
+            </div>
+          </div>
+
+          <div class="subsection-label">Payment Defaults</div>
+
+          <div class="field-row-2">
+            <div class="field-group">
+              <label class="field-label">Default Payment Mode</label>
+              <select formControlName="defaultPaymentMode" class="field-input field-select"
+                      [attr.disabled]="!isAdmin() || null">
+                @for (m of paymentModes; track m.value) {
+                  <option [value]="m.value">{{ m.label }}</option>
+                }
+              </select>
+              <span class="field-hint">LHDN PaymentMeansCode default</span>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Payment Terms (days)</label>
+              <input formControlName="defaultPaymentTerms" type="number" min="0"
+                     placeholder="e.g. 30" class="field-input"
+                     [attr.readonly]="!isAdmin() || null">
+              <span class="field-hint">Net payment due in X days</span>
+            </div>
+          </div>
+
+          <div class="subsection-label">Submission Settings</div>
+
+          <div class="toggles-box">
+            <div class="toggle-row">
+              <div>
+                <div class="toggle-label">Auto-validate with LHDN</div>
+                <div class="toggle-desc">Automatically submit invoices to MyInvois after approval</div>
+              </div>
+              <button type="button" class="toggle-btn"
+                      [class.on]="f3('autoValidateLhdn')?.value"
+                      [disabled]="!isAdmin()"
+                      (click)="isAdmin() && f3('autoValidateLhdn')?.setValue(!f3('autoValidateLhdn')?.value)">
+              </button>
+            </div>
+            <div class="toggle-row">
+              <div>
+                <div class="toggle-label">Consolidated invoice mode</div>
+                <div class="toggle-desc">Allow creating consolidated invoices for multiple B2C receipts</div>
+              </div>
+              <button type="button" class="toggle-btn"
+                      [class.on]="f3('consolidatedInvoice')?.value"
+                      [disabled]="!isAdmin()"
+                      (click)="isAdmin() && f3('consolidatedInvoice')?.setValue(!f3('consolidatedInvoice')?.value)">
+              </button>
+            </div>
+            <div class="toggle-row">
+              <div>
+                <div class="toggle-label">Digital signature (v1.1)</div>
+                <div class="toggle-desc">Enable LHDN digital signature validation (UBL v1.1 required)</div>
+              </div>
+              <button type="button" class="toggle-btn"
+                      [class.on]="f3('digitalSignature')?.value"
+                      [disabled]="!isAdmin()"
+                      (click)="isAdmin() && f3('digitalSignature')?.setValue(!f3('digitalSignature')?.value)">
+              </button>
+            </div>
+          </div>
+
+          @if (isAdmin()) {
+            <div class="form-footer">
+              <button type="submit" class="btn-save" [disabled]="savingInvoice()">
+                @if (savingInvoice()) { <span class="btn-spinner"></span> }
+                Save Changes
+              </button>
+            </div>
+          }
+
+        </form>
+      </div>
+
+    </div>
+  </div>
+</div>

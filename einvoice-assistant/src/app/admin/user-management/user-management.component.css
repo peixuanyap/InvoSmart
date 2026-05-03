@@ -63,7 +63,7 @@
   background: var(--white);
   border: 1px solid var(--gray-200);
   border-radius: 12px;
-  overflow: hidden;
+  overflow-x: auto;
 }
 
 .table-header {
@@ -288,4 +288,17 @@
   .page-wrap  { padding: 16px; }
   .modal-backdrop { padding: 0; align-items: flex-end; }
   .modal { border-radius: 16px 16px 0 0; max-width: 100%; }
+}
+
+/* Edit / Remove buttons */
+.btn-edit   { background:#EEF2FF; color:#6366F1; border:1px solid #C7D2FE; }
+.btn-edit:hover { background:#E0E7FF; }
+.btn-remove { background:#FEE2E2; color:#DC2626; border:1px solid #FECACA; }
+.btn-remove:hover { background:#FEE2E2; opacity:.85; }
+
+/* Edit user info summary in modal */
+.edit-user-info {
+  display:flex; align-items:center; gap:12px;
+  padding:12px 14px; background:#F9FAFB; border-radius:10px;
+  margin-bottom:18px;
 }

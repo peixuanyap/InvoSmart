@@ -3,6 +3,9 @@ import { CommonModule } from "@angular/common";
 import { ReactiveFormsModule, FormBuilder, Validators, AbstractControl, ValidationErrors, FormGroup } from "@angular/forms";
 import { Router, RouterModule } from '@angular/router'
 import { AuthService } from '../../core/services/auth.service';
+import { PermissionsService } from '../../core/services/permissions.service';
+import { PLATFORM_ID, Inject } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 
 function passwordStrength(control: AbstractControl): ValidationErrors | null {
     const v = control.value as string;
@@ -40,6 +43,8 @@ export class RegisterComponent implements OnInit {
     adminForm: any;
     companyForm: any;
 
+    private isBrowser = false;
+
     registrationTypes = [
         { value: 'BRN', label: 'Business Registration Number (BRN)' },
         { value: 'NRIC', label: 'NRIC (Individual / Sole Proprietor)' },
@@ -50,8 +55,12 @@ export class RegisterComponent implements OnInit {
     constructor(
         private fb: FormBuilder,
         private auth: AuthService,
-        private router: Router
+        private perms:  PermissionsService,
+        private router: Router,
+        @Inject(PLATFORM_ID) platformId: object
     ) {
+        this.isBrowser = isPlatformBrowser(platformId);
+
         this.adminForm = this.fb.group({
             name: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(30)]],
             email: ['', [Validators.required, Validators.email]],
@@ -64,8 +73,8 @@ export class RegisterComponent implements OnInit {
             tin: ['', Validators.required],
             reg_type: ['', Validators.required],
             reg_no: ['', Validators.required],
-            phone: ['', [Validators.required, Validators.pattern(/^\+?[0-9\s\-]{8,15}$/)]],
-            email: ['', [Validators.required, Validators.email]],
+            phone: ['', [ Validators.required, Validators.pattern(/^\+?[0-9\s\-]{8,15}$/)]],
+            email: ['', [ Validators.required, Validators.email]],
             add_line1: ['', Validators.required],
             add_line2: [''],
             add_line3: [''],
@@ -77,11 +86,13 @@ export class RegisterComponent implements OnInit {
     }
 
     ngOnInit() {
-        const nav   = this.router.getCurrentNavigation();
-        const state = nav?.extras?.state as any;
-        if (state?.userId && state?.nextStep === 'company') {
-        this.userId      = state.userId;
-        this.currentStep = 2;
+        if (!this.isBrowser) return;
+
+        const userId = sessionStorage.getItem('pendingCompanyUserId');
+
+        if (userId) {
+            this.userId = Number(userId);
+            this.currentStep = 2;
         }
     }
 
@@ -105,6 +116,11 @@ export class RegisterComponent implements OnInit {
                 this.userId = res.data.userId;
                 this.userEmail = res.data.email;
 
+                if (typeof window !== 'undefined') {
+                    sessionStorage.setItem('pendingCompanyUserId', String(res.data.userId));
+                    sessionStorage.setItem('pendingCompanyEmail', res.data.email);
+                }
+
                 this.router.navigate(['/verify-email'], {
                     state: { userId: res.data.userId, email: res.data.email, nextStep: 'company'}
                 });
@@ -126,23 +142,31 @@ export class RegisterComponent implements OnInit {
         const v = this.companyForm.value;
 
         this.auth.createCompanyAccount({
-            userId:this.userId,
+            userId: this.userId,
             companyName: v.companyName,
             tin: v.tin,
             reg_type: v.reg_type,
             reg_no: v.reg_no,
-            phone: v.phone,
-            email: v.email,
+            phone: v.phone ?? '',
+            email: v.email ?? '',
             add_line1: v.add_line1,
-            add_line2: v.add_line2  ?? '',
-            add_line3: v.add_line3  ?? '',
+            add_line2: v.add_line2 ?? '',
+            add_line3: v.add_line3 ?? '',
             city: v.city,
             state: v.state,
             postcode: v.postcode,
             country: v.country,
         }).subscribe({
-            next: () => {
+            next: (res) => {
                 this.loading.set(false);
+                const role = res.data?.user?.role ?? 'super_admin';
+                this.perms.loadFromRole(role);
+
+                if (this.isBrowser) {
+                    sessionStorage.removeItem('pendingCompanyUserId');
+                    sessionStorage.removeItem('pendingCompanyEmail');
+                }
+
                 this.router.navigate(['/dashboard']);
             },
             error: (err) => {
@@ -153,6 +177,7 @@ export class RegisterComponent implements OnInit {
     }
 
     skip() {
+        this.perms.loadFromRole('super_admin');
         this.router.navigate(['/dashboard']);
     }
 

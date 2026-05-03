@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { AuthService } from '../../core/services/auth.service';
 import { Router, RouterModule } from '@angular/router';
+import { PermissionsService } from '../../core/services/permissions.service';
 
 @Component({
     selector: 'app-login',
@@ -20,7 +21,8 @@ export class LoginComponent {
     
     constructor(
         private fb: FormBuilder, 
-        private authService: AuthService, 
+        private authService: AuthService,
+        private perms: PermissionsService,
         private router: Router
     ) {
         this.loginForm = this.fb.group({
@@ -30,7 +32,7 @@ export class LoginComponent {
 
         // Already logged in, redirect to dashboard
         if (this.authService.isLoggedIn()) {
-        this.router.navigate(['/dashboard']);
+            this.router.navigate(['/dashboard']);
         }
     }
 
@@ -46,11 +48,17 @@ export class LoginComponent {
         const { email, password } = this.loginForm.value;
 
         this.authService.login(email!, password!).subscribe({
-            next: () => {
+            next: (res: any) => {
                 this.loading.set(false);
+
+                const role = res.data?.role ?? this.authService.currentUser()?.role;
+                if (role) {
+                    this.perms.loadFromRole(role);
+                }
+
                 this.router.navigate(['/dashboard']);
             },
-            error: (err) => {
+            error: (err: any) => {
                 this.loading.set(false);
                 const body = err.error;
 

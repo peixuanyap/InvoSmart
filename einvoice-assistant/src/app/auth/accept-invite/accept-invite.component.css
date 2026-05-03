@@ -43,10 +43,9 @@
   border-radius: 14px;
   display: flex; align-items: center; justify-content: center;
   margin: 0 auto 12px;
-  box-shadow: 0 8px 20px rgba(124, 58, 237, 0.28);
 }
 .auth-logo-icon .material-icons { color: var(--white); font-size: 26px; }
-.auth-app-name { font-size: 1.55rem; font-weight: 700; color: var(--gray-900); margin: 0 0 4px; }
+.auth-app-name { font-size: 1.55rem; font-weight: 700; color: var(--purple-600); margin: 0 0 4px; }
 .auth-app-description { font-size: 0.82rem; color: var(--gray-500); margin: 0; }
 
 /* ── Card ── */
@@ -79,6 +78,36 @@
 }
 .invite-name { font-weight: 700; color: var(--gray-900); font-size: 0.875rem; }
 .invite-meta { font-size: 0.78rem; color: var(--gray-500); margin-top: 2px; line-height: 1.5; }
+
+.terms-row input {
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--purple-500);
+  flex-shrink: 0;
+}
+
+.terms-group {
+  margin: 14px 0 18px;
+}
+
+.terms-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.78rem;
+  color: var(--gray-700);
+  line-height: 1.45;
+  margin: 0; /* important */
+}
+
+.terms-error {
+  font-size: 0.73rem;
+  color: var(--red-500);
+  font-weight: 500;
+  margin-top: 6px;
+  margin-left: 0; /* same start as password error */
+}
 
 /* ── Section label ── */
 .section-label {

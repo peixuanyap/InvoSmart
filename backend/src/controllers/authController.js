@@ -1,4 +1,4 @@
-import bycrpt from 'bcrypt';
+import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 
 import {
@@ -58,11 +58,11 @@ const validatePassword = (password) => {
 
 const SALT_ROUNDS = 12;
 const hashPassword = async (password) => {
-  return await bycrpt.hash(password, SALT_ROUNDS);
+  return await bcrypt.hash(password, SALT_ROUNDS);
 };
 
 const comparePasswords = async (password, hashedPassword) => {
-  return await bycrpt.compare(password, hashedPassword);
+  return await bcrypt.compare(password, hashedPassword);
 };
 
 const generateJWT = (user) => {

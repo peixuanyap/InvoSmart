@@ -110,7 +110,7 @@ export class VerifyEmailComponent implements OnInit, OnDestroy {
                     this.loading.set(false);
                     if (this.nextStep === 'company') {
                         this.router.navigate(['/register'], {
-                            state: { userId: this.userId, nextStep: 'company'  }
+                            queryParams: { step: 'company' }
                         });
                     } else {
                         // Verified from login flow — go to login

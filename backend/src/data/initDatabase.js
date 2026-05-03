@@ -27,6 +27,7 @@ const initDatabase = async () => {
             tourism_tax_registration_no VARCHAR(100),
             msic_code VARCHAR(100),
             business_description TEXT,
+            invoice_settings JSONB,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
@@ -92,10 +93,41 @@ const initDatabase = async () => {
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
 
+        CREATE TABLE IF NOT EXISTS clients (
+            id SERIAL PRIMARY KEY,
+            company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+            category VARCHAR(30) NOT NULL DEFAULT 'company' CHECK (category IN (
+                'company', 'individual', 'general_public',
+                'foreign_company', 'foreign_individual', 'exempted')),
+            name VARCHAR(255) NOT NULL,
+            tin VARCHAR(100),
+            registration_type VARCHAR(20) CHECK (registration_type IN ('BRN','NRIC','PASSPORT','ARMY','NA')),
+            registration_no VARCHAR(100),
+            sst VARCHAR(100),
+            msic_code VARCHAR(10),
+            phone VARCHAR(20),
+            email VARCHAR(255),
+            address_id INTEGER REFERENCES addresses(id),
+            notes TEXT,
+            is_active BOOLEAN NOT NULL DEFAULT TRUE,
+            total_invoices INTEGER NOT NULL DEFAULT 0,
+            created_by INTEGER REFERENCES users(id),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
         CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
         CREATE INDEX IF NOT EXISTS idx_users_company ON users(company_id);
+        CREATE INDEX IF NOT EXISTS idx_users_permissions ON users(permissions_id);
         CREATE INDEX IF NOT EXISTS idx_otp_user_type ON otp_codes(user_id, type);
+        CREATE INDEX IF NOT EXISTS idx_otp_code ON otp_codes(code);
         CREATE INDEX IF NOT EXISTS idx_invitations_token ON invitations(token);
+        CREATE INDEX IF NOT EXISTS idx_invitations_company ON invitations(company_id);
+        CREATE INDEX IF NOT EXISTS idx_invitations_email ON invitations(email);
+        CREATE INDEX IF NOT EXISTS idx_clients_company ON clients(company_id);
+        CREATE INDEX IF NOT EXISTS idx_clients_tin ON clients(tin);
+        CREATE INDEX IF NOT EXISTS idx_clients_email ON clients(email);
+        CREATE INDEX IF NOT EXISTS idx_clients_category ON clients(category);
     `;
     try {
         await pool.query(queryText);

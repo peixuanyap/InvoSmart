@@ -13,7 +13,7 @@
   @if (successMsg()) {
     <div class="banner banner-success">{{ successMsg() }}</div>
   }
-  @if (errorMsg() && !showModal()) {
+  @if (errorMsg() && !showModal() && !showEdit()) {
     <div class="banner banner-error">{{ errorMsg() }}</div>
   }
 
@@ -98,14 +98,18 @@
               <td class="text-muted">{{ user.last_login ? formatDate(user.last_login) : '—' }}</td>
               <td class="text-muted">{{ user.created_by_name || 'System' }}</td>
               <td>
-                @if (user.role !== 'super_admin') {
+                @if (user.role !== 'super_admin' && !isCurrentUser(user)) {
                   <div class="action-btns">
+                    <button class="btn-action btn-edit" (click)="openEdit(user)">Edit</button>
                     @if (user.is_active) {
                       <button class="btn-action btn-deactivate" (click)="deactivate(user)">Deactivate</button>
                     } @else {
                       <button class="btn-action btn-activate" (click)="activate(user)">Reactivate</button>
                     }
                   </div>
+                }
+                @if (isCurrentUser(user)) {
+                  <span class="text-muted" style="font-size:0.75rem">You</span>
                 }
               </td>
             </tr>
@@ -225,28 +229,66 @@
             <div class="perms-box">
               <div class="perm-row">
                 <span>Upload &amp; process invoices</span>
-                <button type="button" class="toggle" [class.on]="f('canUpload')?.value"
-                        (click)="f('canUpload')?.setValue(!f('canUpload')?.value)"></button>
+                <button type="button"
+                        class="toggle"
+                        [class.on]="f('can_upload')?.value"
+                        [disabled]="inviteForm.get('role')?.value === 'admin'"
+                        (click)="togglePerm('can_upload')">
+                </button>
               </div>
               <div class="perm-row">
                 <span>View invoice history</span>
-                <button type="button" class="toggle" [class.on]="f('canViewHistory')?.value"
-                        (click)="f('canViewHistory')?.setValue(!f('canViewHistory')?.value)"></button>
+                <button type="button"
+                        class="toggle"
+                        [class.on]="f('can_view_history')?.value"
+                        [disabled]="inviteForm.get('role')?.value === 'admin'"
+                        (click)="togglePerm('can_view_history')">
+                </button>
               </div>
               <div class="perm-row">
                 <span>Export documents</span>
-                <button type="button" class="toggle" [class.on]="f('canExport')?.value"
-                        (click)="f('canExport')?.setValue(!f('canExport')?.value)"></button>
+                <button type="button"
+                        class="toggle"
+                        [class.on]="f('can_export')?.value"
+                        [disabled]="inviteForm.get('role')?.value === 'admin'"
+                        (click)="togglePerm('can_export')">
+                </button>
               </div>
               <div class="perm-row">
-                <span>Approve invoices</span>
-                <button type="button" class="toggle" [class.on]="f('canApprove')?.value"
-                        (click)="f('canApprove')?.setValue(!f('canApprove')?.value)"></button>
+                <span>Invite users</span>
+                <button type="button"
+                        class="toggle"
+                        [class.on]="f('can_invite_users')?.value"
+                        [disabled]="inviteForm.get('role')?.value === 'admin'"
+                        (click)="togglePerm('can_invite_users')">
+                </button>
               </div>
               <div class="perm-row">
                 <span>Manage users</span>
-                <button type="button" class="toggle" [class.on]="f('canManageUsers')?.value"
-                        (click)="f('canManageUsers')?.setValue(!f('canManageUsers')?.value)"></button>
+                <button type="button"
+                        class="toggle"
+                        [class.on]="f('can_manage_users')?.value"
+                        [disabled]="inviteForm.get('role')?.value === 'admin'"
+                        (click)="togglePerm('can_manage_users')">
+                </button>
+              </div>
+              <div class="perm-row">
+                <span>Manage company settings</span>
+                <button type="button"
+                        class="toggle"
+                        [class.on]="f('can_manage_companies')?.value"
+                        [disabled]="inviteForm.get('role')?.value === 'admin'"
+                        (click)="togglePerm('can_manage_companies')">
+                </button>
+              </div>
+              <div class="perm-row">
+                <span>Approve invoices</span>
+                <button type="button"
+                        class="toggle"
+                        [class.on]="f('can_approve_invoices')?.value"
+                        [disabled]="inviteForm.get('role')?.value === 'admin'"
+                        (click)="togglePerm('can_approve_invoices')">
+                </button>
               </div>
             </div>
             <span class="field-hint">Default permissions for the selected role</span>
@@ -270,6 +312,107 @@
           </div>
 
         </form>
+      </div>
+
+    </div>
+  </div>
+}
+
+<!-- ══ Edit User Modal ══════════════════════════════════════ -->
+@if (showEdit()) {
+  <div class="modal-backdrop" (click)="closeEdit()">
+    <div class="modal" (click)="$event.stopPropagation()">
+
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title">Edit User</h2>
+          <p class="modal-sub">Update role and access permissions</p>
+        </div>
+        <button class="modal-close" (click)="closeEdit()">
+          <span class="material-icons">close</span>
+        </button>
+      </div>
+
+      <div class="modal-body">
+
+      <!-- User info summary -->
+      @if (editingUser()) {
+        <div class="edit-user-info">
+          <div class="avatar" [class]="avatarColor(editingUser().role)">{{ initials(editingUser().name) }}</div>
+          <div>
+            <div style="font-weight:700;color:#111">{{ editingUser().name }}</div>
+            <div style="font-size:0.8rem;color:#6b7280">{{ editingUser().email }}</div>
+          </div>
+        </div>
+      }
+
+      @if (errorMsg()) {
+        <div class="banner banner-error" style="margin-bottom:16px">{{ errorMsg() }}</div>
+      }
+
+      <form [formGroup]="editForm" (ngSubmit)="submitEdit()" novalidate>
+
+        <!-- Role -->
+        <div class="field-group">
+          <label class="field-label">Role</label>
+          <select formControlName="role" class="field-input field-select">
+            <option value="staff">Staff Officer</option>
+            <option value="admin">Admin</option>
+          </select>
+          <span class="field-hint">Changing to Admin grants all permissions automatically</span>
+        </div>
+
+        <!-- Permissions -->
+        <div class="field-group">
+          <label class="field-label">Permissions</label>
+          <div class="perms-box">
+            <div class="perm-row">
+              <span>Upload &amp; process invoices</span>
+              <button type="button" class="toggle" [class.on]="ef('can_upload')?.value"
+                      (click)="ef('can_upload')?.setValue(!ef('can_upload')?.value)"></button>
+            </div>
+            <div class="perm-row">
+              <span>View invoice history</span>
+              <button type="button" class="toggle" [class.on]="ef('can_view_history')?.value"
+                      (click)="ef('can_view_history')?.setValue(!ef('can_view_history')?.value)"></button>
+            </div>
+            <div class="perm-row">
+              <span>Export documents</span>
+              <button type="button" class="toggle" [class.on]="ef('can_export')?.value"
+                      (click)="ef('can_export')?.setValue(!ef('can_export')?.value)"></button>
+            </div>
+            <div class="perm-row">
+              <span>Invite users</span>
+              <button type="button" class="toggle" [class.on]="ef('can_invite_users')?.value"
+                      (click)="ef('can_invite_users')?.setValue(!ef('can_invite_users')?.value)"></button>
+            </div>
+            <div class="perm-row">
+              <span>Manage users</span>
+              <button type="button" class="toggle" [class.on]="ef('can_manage_users')?.value"
+                      (click)="ef('can_manage_users')?.setValue(!ef('can_manage_users')?.value)"></button>
+            </div>
+            <div class="perm-row">
+              <span>Manage company settings</span>
+              <button type="button" class="toggle" [class.on]="ef('can_manage_companies')?.value"
+                      (click)="ef('can_manage_companies')?.setValue(!ef('can_manage_companies')?.value)"></button>
+            </div>
+            <div class="perm-row">
+              <span>Approve invoices</span>
+              <button type="button" class="toggle" [class.on]="ef('can_approve_invoices')?.value"
+                      (click)="ef('can_approve_invoices')?.setValue(!ef('can_approve_invoices')?.value)"></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="submit" class="btn-send" [disabled]="saving()">
+            @if (saving()) { <span class="btn-spinner"></span> }
+            Save Changes
+          </button>
+          <button type="button" class="btn-cancel" (click)="closeEdit()">Cancel</button>
+        </div>
+
+      </form>
       </div>
 
     </div>

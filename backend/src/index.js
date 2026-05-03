@@ -4,9 +4,10 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import pool from './config/db.js';
-import userRoutes from './routes/userRoutes.js';
+import profileRoutes from './routes/profileRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import adminRotes from './routes/adminRoutes.js';
+import clientRoutes from './routes/clientRoutes.js';
 import errorHandling from './middlewares/errorHandler.js';
 import initDatabase from './data/initDatabase.js';
 
@@ -30,9 +31,10 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Routes
-app.use('/api', userRoutes);
+app.use('/api', profileRoutes);
 app.use('/api/auth', authRoutes);
-app.use('api/admin', adminRotes);
+app.use('/api/admin', adminRotes);
+app.use('/api/clients', clientRoutes);
 
 // Create user table if it doesn't exist
 initDatabase();

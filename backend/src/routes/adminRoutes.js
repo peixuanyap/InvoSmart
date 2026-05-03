@@ -9,9 +9,11 @@ import {
   revokeInvite,
   deactivateUser,
   activateUser,
+  updateUserRoleAndPermissions,
 } from '../controllers/adminController.js';
 
 import { requireAuth, requireAdmin } from '../middlewares/authMiddleware.js'
+import { can } from '../middlewares/permissionMiddleware.js';
 
 const router = express.Router();
 
@@ -20,10 +22,13 @@ router.post('/invite/accept', acceptInvite);
 
 // Protected
 router.get('/users', requireAuth, requireAdmin, getCompanyUsers);
-router.post('/invite', requireAuth, requireAdmin, inviteStaff);
-router.post('/invite/:id/resend', requireAuth, requireAdmin, resendInvite);
-router.delete('/invite/:id', requireAuth, requireAdmin, revokeInvite);
-router.patch('/users/:id/deactivate', requireAuth, requireAdmin, deactivateUser);
-router.patch('/users/:id/activate', requireAuth, requireAdmin, activateUser);
+
+router.post('/invite', requireAuth, can('can_invite_users'), inviteStaff);
+router.post('/invite/:id/resend', requireAuth, can('can_invite_users'), resendInvite);
+router.delete('/invite/:id', requireAuth, can('can_manage_users'), revokeInvite);
+
+router.patch('/users/:id/deactivate', requireAuth, can('can_manage_users'), deactivateUser);
+router.patch('/users/:id/activate', requireAuth, can('can_manage_users'), activateUser);
+router.patch('/users/:id', requireAuth, can('can_manage_users'), updateUserRoleAndPermissions);
 
 export default router;
