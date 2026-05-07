@@ -17,7 +17,18 @@ export const getClientsByCompanyService = async (companyId, search = '', categor
  
     if (search) {
         params.push(`%${search}%`);
-        query += ` AND (c.name ILIKE $${params.length} OR c.email ILIKE $${params.length} OR c.tin ILIKE $${params.length})`;
+        query += `
+            AND (
+                c.name ILIKE $${params.length} OR
+                c.email ILIKE $${params.length} OR
+                c.tin ILIKE $${params.length} OR
+                c.phone ILIKE $${params.length} OR
+                c.registration_no ILIKE $${params.length} OR
+                a.city ILIKE $${params.length} OR
+                a.country ILIKE $${params.length} OR
+                c.sst ILIKE $${params.length}
+            )
+        `;
     }
     if (category) {
         params.push(category);
@@ -114,7 +125,7 @@ export const updateClientService = async (id, companyId, fields) => {
                     [
                         fields.addLine1, fields.addLine2 || '', fields.addLine3 || '',
                         fields.city, fields.state || '', fields.postcode || '',
-                        fields.country || 'Malaysia', currentAddressId,
+                        fields.country, currentAddressId,
                     ]
                 );
                 newAddressId = currentAddressId;
@@ -126,7 +137,7 @@ export const updateClientService = async (id, companyId, fields) => {
                     [
                         fields.addLine1, fields.addLine2 || '', fields.addLine3 || '',
                         fields.city, fields.state || '', fields.postcode || '',
-                        fields.country || 'Malaysia',
+                        fields.country,
                     ]
                 );
                 newAddressId = addrResult.rows[0].id;
@@ -178,7 +189,8 @@ export const getClientStatsService = async (companyId) => {
             COUNT(*) FILTER (WHERE is_active = TRUE) AS total,
             COUNT(*) FILTER (WHERE category = 'company' AND is_active = TRUE) AS companies,
             COUNT(*) FILTER (WHERE category = 'individual' AND is_active = TRUE) AS individuals,
-            COUNT(*) FILTER (WHERE category IN ('foreign_company','foreign_individual') AND is_active = TRUE) AS foreign_clients
+            COUNT(*) FILTER (WHERE category = 'foreign_company' AND is_active = TRUE) AS foreign_companies,
+            COUNT(*) FILTER (WHERE category = 'foreign_individual' AND is_active = TRUE) AS foreign_individuals
          FROM clients WHERE company_id = $1`,
         [companyId]
     );

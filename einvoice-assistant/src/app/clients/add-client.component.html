@@ -120,8 +120,52 @@
           </div>
           <div class="field-group">
             <label class="field-label">MSIC Code</label>
-            <input formControlName="msicCode" type="text" maxlength="5"
-                   placeholder="e.g. 46510" class="field-input">
+            <div class="msic-dropdown" [class.open]="msicOpen">
+ 
+              <!-- Trigger button showing selected value -->
+              <button type="button" class="msic-trigger field-input"
+                      [class.field-input-err]="inv('msicCode')"
+                      (click)="msicOpen = !msicOpen">
+                <span [class.msic-placeholder]="!f('msicCode')?.value">
+                  {{ selectedMsicLabel }}
+                </span>
+                <span class="material-icons msic-chevron">
+                  {{ msicOpen ? 'expand_less' : 'expand_more' }}
+                </span>
+              </button>
+
+              @if (msicOpen) {
+                <!-- Dropdown panel -->
+                <div class="msic-panel">
+                  <!-- Search box inside dropdown -->
+                  <div class="msic-search-wrap">
+                    <span class="material-icons msic-search-icon">search</span>
+                    <input type="text" [(ngModel)]="msicSearch" [ngModelOptions]="{standalone:true}"
+                            class="msic-search-input" placeholder="Search code or description…"
+                            (click)="$event.stopPropagation()" autofocus>
+                  </div>
+
+                  <!-- Options list -->
+                  <div class="msic-options">
+                    @if (filteredMsic.length === 0) {
+                      <div class="msic-empty">No results found</div>
+                    }
+                    @for (m of filteredMsic; track m.Code) {
+                      <div class="msic-option"
+                            [class.msic-selected]="f('msicCode')?.value === m.Code"
+                            (click)="selectMsic(m.Code)">
+                        <span class="msic-code">{{ m.Code }}</span>
+                        <span class="msic-desc">{{ m.Description }}</span>
+                        <span class="msic-cat">({{ m['MSIC Category Reference'] }})</span>
+                      </div>
+                    }
+                  </div>
+                </div>
+
+                <!-- Click outside to close -->
+                <div class="msic-backdrop" (click)="msicOpen = false"></div>
+              }
+            </div>
             <span class="field-hint">5-digit Malaysian Standard Industrial Classification code</span>
           </div>
         </div>
@@ -134,7 +178,7 @@
           <div class="field-group">
             <label class="field-label">Phone Number <span class="req">*</span></label>
             <input formControlName="phone" type="tel"
-                   placeholder="+60 3-1234 5678"
+                   placeholder="60312345678"
                    class="field-input" [class.field-input-err]="inv('phone')">
             @if (inv('phone')) { <span class="field-hint-err">Phone number is required</span> }
           </div>
@@ -183,19 +227,13 @@
           </div>
           <div class="field-group">
             <label class="field-label">State <span class="req">*</span></label>
-            @if (!isForeign()) {
-              <select formControlName="state" class="field-input field-select"
-                      [class.field-input-err]="inv('state')">
-                <option value="">Select state</option>
-                @for (s of malaysianStates; track s) {
-                  <option [value]="s">{{ s }}</option>
-                }
-              </select>
-            } @else {
-              <input formControlName="state" type="text"
-                     placeholder="State / Province"
-                     class="field-input" [class.field-input-err]="inv('state')">
-            }
+            <select formControlName="state" class="field-input field-select"
+                    [class.field-input-err]="inv('state')">
+              <option value="">Select state</option>
+              @for (s of lhdn.stateCodes; track s.Code) {
+                <option [value]="s.Code">{{ s.Description }}</option>
+              }
+            </select>
             @if (inv('state')) { <span class="field-hint-err">State is required</span> }
           </div>
           <div class="field-group">
@@ -208,8 +246,12 @@
         </div>
         <div class="field-group">
           <label class="field-label">Country</label>
-          <input formControlName="country" type="text"
-                 placeholder="Malaysia" class="field-input">
+          <select formControlName="country" class="field-input field-select">
+            <option value="">Select country</option>
+            @for (c of lhdn.countryCodes; track c.Code) {
+              <option [value]="c.Code">{{ c.Description }}</option>
+            }
+          </select>
         </div>
       </div>
 

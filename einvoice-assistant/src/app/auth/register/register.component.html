@@ -118,7 +118,7 @@
               </div>
               <div class="pw-rule" [class.ok]="pwHasNumber">
                 <span class="material-icons pw-icon">{{ pwHasNumber ? 'check_circle' : 'radio_button_unchecked' }}</span>
-                Number (0–9)
+                Number (0-9)
               </div>
               <div class="pw-rule" [class.ok]="pwHasSpecial">
                 <span class="material-icons pw-icon">{{ pwHasSpecial ? 'check_circle' : 'radio_button_unchecked' }}</span>
@@ -202,7 +202,7 @@
             <div class="field-group">
               <label class="field-label">Company Phone <span class="req">*</span></label>
               <input formControlName="phone" type="tel"
-                     placeholder="+60 3-1234 5678"
+                     placeholder="60312345678"
                      class="field-input-plain">
             </div>
             <div class="field-group">
@@ -217,13 +217,26 @@
           </div>
 
           <div class="field-group">
-            <label class="field-label">Street Address <span class="req">*</span></label>
+            <label class="field-label">Address Line 1 <span class="req">*</span></label>
             <input formControlName="add_line1" type="text"
                    placeholder="e.g. No. 123, Jalan Ampang"
                    class="field-input-plain" [class.input-error-plain]="inv2('add_line1')">
             @if (inv2('add_line1')) {
               <span class="field-hint-err">Street address is required</span>
             }
+          </div>
+
+          <div class="field-row-2">
+            <div class="field-group">
+              <label class="field-label">Address Line 2</label>
+              <input formControlName="add_line2" type="text"
+                    placeholder="Unit, floor, building (optional)" class="field-input-plain">
+            </div>
+            <div class="field-group">
+              <label class="field-label">Address Line 3</label>
+              <input formControlName="add_line3" type="text"
+                    placeholder="Optional" class="field-input-plain">
+            </div>
           </div>
 
           <div class="field-row-2">
@@ -250,26 +263,12 @@
           <div class="field-row-2">
             <div class="field-group">
               <label class="field-label">State <span class="req">*</span></label>
-              <select formControlName="state"
-                      class="field-input-plain field-select"
+              <select formControlName="state" class="field-input-plain field-select"
                       [class.input-error-plain]="inv2('state')">
                 <option value="">Select state</option>
-                <option value="Johor">Johor</option>
-                <option value="Kedah">Kedah</option>
-                <option value="Kelantan">Kelantan</option>
-                <option value="Melaka">Melaka</option>
-                <option value="Negeri Sembilan">Negeri Sembilan</option>
-                <option value="Pahang">Pahang</option>
-                <option value="Perak">Perak</option>
-                <option value="Perlis">Perlis</option>
-                <option value="Pulau Pinang">Pulau Pinang</option>
-                <option value="Sabah">Sabah</option>
-                <option value="Sarawak">Sarawak</option>
-                <option value="Selangor">Selangor</option>
-                <option value="Terengganu">Terengganu</option>
-                <option value="Kuala Lumpur">W.P. Kuala Lumpur</option>
-                <option value="Labuan">W.P. Labuan</option>
-                <option value="Putrajaya">W.P. Putrajaya</option>
+                @for (s of lhdn.stateCodes; track s.Code) {
+                  <option [value]="s.Code">{{ s.Description }}</option>
+                }
               </select>
               @if (inv2('state')) {
                 <span class="field-hint-err">State is required</span>
@@ -277,21 +276,18 @@
             </div>
             <div class="field-group">
               <label class="field-label">Country</label>
-              <input formControlName="country" type="text"
-                     class="field-input-plain" placeholder="Malaysia">
+              <select formControlName="country" class="field-input-plain field-select">
+                @for (c of lhdn.countryCodes; track c.Code) {
+                  <option [value]="c.Code">{{ c.Description }}</option>
+                }
+              </select>
             </div>
           </div>
 
-          <div class="btn-row-2" style="margin-top:24px">
-            <!-- Skip — navigates to dashboard, company can be filled in Profile later -->
-            <button type="button" class="btn-back" (click)="skip()">
-              Skip for now
-            </button>
-            <button type="submit" class="btn-primary btn-flex" [disabled]="loading()">
-              @if (loading()) { <span class="btn-spinner"></span> }
-              Complete Registration
-            </button>
-          </div>
+          <button type="submit" class="btn-primary" [disabled]="loading()">
+            @if (loading()) { <span class="btn-spinner"></span> }
+            Complete Registration
+          </button>
 
         </form>
       </div>

@@ -1,11 +1,12 @@
-import { Component, OnInit, signal } from "@angular/core";
+import { Component, OnInit, signal, Inject } from "@angular/core";
 import { CommonModule } from "@angular/common";
-import { ReactiveFormsModule, FormBuilder, Validators, AbstractControl, ValidationErrors, FormGroup } from "@angular/forms";
+import { ReactiveFormsModule, FormBuilder, Validators, AbstractControl, ValidationErrors } from "@angular/forms";
 import { Router, RouterModule } from '@angular/router'
 import { AuthService } from '../../core/services/auth.service';
 import { PermissionsService } from '../../core/services/permissions.service';
-import { PLATFORM_ID, Inject } from '@angular/core';
+import { PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
 
 function passwordStrength(control: AbstractControl): ValidationErrors | null {
     const v = control.value as string;
@@ -45,17 +46,11 @@ export class RegisterComponent implements OnInit {
 
     private isBrowser = false;
 
-    registrationTypes = [
-        { value: 'BRN', label: 'Business Registration Number (BRN)' },
-        { value: 'NRIC', label: 'NRIC (Individual / Sole Proprietor)' },
-        { value: 'PASSPORT', label: 'Passport Number' },
-        { value: 'ARMY', label: 'Army / Police Number' },
-    ];
-
     constructor(
         private fb: FormBuilder,
         private auth: AuthService,
         private perms:  PermissionsService,
+        readonly lhdn: LhdnLookupService,
         private router: Router,
         @Inject(PLATFORM_ID) platformId: object
     ) {
@@ -80,8 +75,8 @@ export class RegisterComponent implements OnInit {
             add_line3: [''],
             city: ['', Validators.required],
             state: ['', Validators.required],
-            postcode: ['', [Validators.required, Validators.pattern(/^\d{5}$/)]],
-            country: [''],
+            postcode: ['', [ Validators.required, Validators.pattern(/^\d{5}$/)]],
+            country: ['MYS'],
         });
     }
 
@@ -167,18 +162,13 @@ export class RegisterComponent implements OnInit {
                     sessionStorage.removeItem('pendingCompanyEmail');
                 }
 
-                this.router.navigate(['/dashboard']);
+                this.router.navigate(['/login']);
             },
             error: (err) => {
                 this.loading.set(false);
                 this.error.set(err.error?.message || 'Company setup failed')
             }
         });
-    }
-
-    skip() {
-        this.perms.loadFromRole('super_admin');
-        this.router.navigate(['/dashboard']);
     }
 
     f1(n: string) { return this.adminForm.get(n); }

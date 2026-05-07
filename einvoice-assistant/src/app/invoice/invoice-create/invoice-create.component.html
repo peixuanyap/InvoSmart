@@ -1,0 +1,766 @@
+<!-- new-invoice.component.html -->
+
+<!-- ══════════════════════════════════════════════════════════
+     STEP 1 — CHOOSE METHOD
+════════════════════════════════════════════════════════════ -->
+@if (pageStep() === 'choose') {
+  <div class="page-wrap">
+    <div class="page-header">
+      <h1 class="page-title">Create Invoice</h1>
+      <p class="page-sub">Choose how you want to create your invoice</p>
+    </div>
+
+    <div class="choose-grid">
+      <div class="choose-card" (click)="chooseMethod('camera')">
+        <div class="choose-icon choose-icon-purple">
+          <span class="material-icons">photo_camera</span>
+        </div>
+        <div class="choose-label">Camera Capture</div>
+        <div class="choose-desc">Take a photo of your invoice</div>
+      </div>
+
+      <div class="choose-card" (click)="chooseMethod('file')">
+        <div class="choose-icon choose-icon-pink">
+          <span class="material-icons">upload_file</span>
+        </div>
+        <div class="choose-label">File Upload</div>
+        <div class="choose-desc">Upload PDF, JPG, or PNG</div>
+      </div>
+
+      <div class="choose-card" (click)="chooseMethod('manual')">
+        <div class="choose-icon choose-icon-gray">
+          <span class="material-icons">edit_note</span>
+        </div>
+        <div class="choose-label">Skip</div>
+        <div class="choose-desc">Enter details manually</div>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ══════════════════════════════════════════════════════════
+     STEP 2 — UPLOAD
+════════════════════════════════════════════════════════════ -->
+@if (pageStep() === 'upload') {
+  <div class="page-wrap">
+    <div class="page-header">
+      <h1 class="page-title">Upload &amp; Extract</h1>
+      <p class="page-sub">Step 1 — Upload a receipt or invoice. AI will extract all fields.</p>
+    </div>
+
+    <!-- Stepper -->
+    <div class="stepper">
+      <div class="step step-active"><span class="step-num">1</span><span class="step-label">Upload</span></div>
+      <div class="step-line"></div>
+      <div class="step step-inactive"><span class="step-num">2</span><span class="step-label">Review &amp; edit</span></div>
+      <div class="step-line"></div>
+      <div class="step step-inactive"><span class="step-num">3</span><span class="step-label">Invoice Details</span></div>
+      <div class="step-line"></div>
+      <div class="step step-inactive"><span class="step-num">4</span><span class="step-label">Complete</span></div>
+    </div>
+
+    <div class="upload-layout">
+      <!-- Left: drop zone -->
+      <div class="upload-preview-card">
+        <div class="upload-card-title">Document preview</div>
+        <div class="dropzone" (click)="fileInput.click()" (drop)="onDrop($event)" (dragover)="onDragOver($event)">
+          @if (uploadedPreview()) {
+            <img [src]="uploadedPreview()" class="preview-img" alt="Uploaded document">
+          } @else {
+            <div class="dropzone-empty">
+              <div class="dropzone-icon">
+                <span class="material-icons">upload</span>
+              </div>
+              <div class="dropzone-text">Click to upload</div>
+              <div class="dropzone-hint">Supports PDF, JPG, PNG &bull; Max 10 MB</div>
+              <button type="button" class="btn-choose-file" (click)="fileInput.click(); $event.stopPropagation()">
+                Choose file
+              </button>
+            </div>
+          }
+        </div>
+        <input #fileInput type="file" accept=".pdf,.jpg,.jpeg,.png" style="display:none"
+               (change)="onFileSelected($event)">
+      </div>
+
+      <!-- Right: extracted fields waiting -->
+      <div class="extract-card">
+        <div class="upload-card-title">Extracted fields — preview</div>
+        @if (extracting()) {
+          <div class="extract-waiting">
+            <span class="material-icons spin" style="font-size:28px;color:#7c3aed">autorenew</span>
+            <div class="extract-wait-title">Extracting fields…</div>
+            <div class="extract-wait-sub">AI is reading your document</div>
+          </div>
+        } @else {
+          <div class="extract-waiting">
+            <span style="font-size:28px">⏳</span>
+            <div class="extract-wait-title">Waiting for document upload...</div>
+            <div class="extract-wait-sub">OCR and AI extraction will process automatically</div>
+          </div>
+        }
+      </div>
+    </div>
+
+    <div class="step-actions">
+      <button type="button" class="btn-back" (click)="pageStep.set('choose')">Back</button>
+    </div>
+  </div>
+}
+
+<!-- ══════════════════════════════════════════════════════════
+     STEP 3 — REVIEW EXTRACTED FIELDS
+════════════════════════════════════════════════════════════ -->
+@if (pageStep() === 'review') {
+  <div class="page-wrap">
+    <div class="page-header">
+      <h1 class="page-title">Review &amp; Edit</h1>
+      <p class="page-sub">Step 2 — Review and correct extracted information</p>
+    </div>
+
+    <!-- Stepper -->
+    <div class="stepper">
+      <div class="step step-done"><span class="material-icons" style="font-size:16px">check</span><span class="step-label">Upload</span></div>
+      <div class="step-line step-line-done"></div>
+      <div class="step step-active"><span class="step-num">2</span><span class="step-label">Review &amp; edit</span></div>
+      <div class="step-line"></div>
+      <div class="step step-inactive"><span class="step-num">3</span><span class="step-label">Invoice Details</span></div>
+      <div class="step-line"></div>
+      <div class="step step-inactive"><span class="step-num">4</span><span class="step-label">Complete</span></div>
+    </div>
+
+    <div class="upload-layout">
+      <!-- Left: document preview -->
+      <div class="upload-preview-card">
+        <div class="upload-card-hdr">
+          <div class="upload-card-title">Document preview</div>
+          <button type="button" class="btn-change" (click)="changeFile()">Change</button>
+        </div>
+        @if (uploadedPreview()) {
+          <img [src]="uploadedPreview()" class="preview-img" alt="Uploaded document" style="border-radius:8px">
+        }
+      </div>
+
+      <!-- Right: extracted fields to review/correct -->
+      <div class="extract-card">
+        <div class="upload-card-title">Extracted fields — review &amp; correct</div>
+
+        @for (field of extractedFields(); track field.key; let i = $index) {
+          <div class="extracted-field">
+            <div class="field-header-row">
+              <label class="field-label">{{ field.label }} <span class="req">*</span></label>
+              <span class="confidence-badge" [class]="confidenceClass(field.confidence)">
+                {{ confidenceLabel(field.confidence) }}
+              </span>
+            </div>
+            <select class="field-input extract-select" [class]="confidenceClass(field.confidence) + '-border'"
+                    [value]="field.value"
+                    (change)="updateExtracted(i, $any($event.target).value)">
+              @for (opt of field.options; track opt) {
+                <option [value]="opt" [selected]="opt === field.value">{{ opt }}</option>
+              }
+              <option value="__custom__">Enter manually…</option>
+            </select>
+            <input class="field-input extract-input" type="text"
+                   [value]="field.value"
+                   (input)="updateExtracted(i, $any($event.target).value)"
+                   placeholder="Correct value if needed">
+          </div>
+        }
+
+        <div class="review-actions">
+          <button type="button" class="btn-back" (click)="changeFile()">Back</button>
+          <button type="button" class="btn-continue" (click)="applyExtracted()">
+            Continue
+            <span class="material-icons" style="font-size:18px">arrow_forward</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ══════════════════════════════════════════════════════════
+     STEP 4 — INVOICE FORM
+════════════════════════════════════════════════════════════ -->
+@if (pageStep() === 'form') {
+  <div class="page-wrap form-page">
+
+    <div class="form-page-header">
+      <div>
+        <h1 class="page-title">Invoice Details</h1>
+        <p class="page-sub">{{ uploadMethod() === 'manual' ? 'Enter invoice details manually' : 'Step 3 — Complete invoice details' }}</p>
+      </div>
+      <div class="form-header-actions">
+        <button type="button" class="btn-cancel" (click)="cancel()">Cancel</button>
+        <button type="button" class="btn-save-draft">Save Draft</button>
+        <button type="button" class="btn-submit" [disabled]="saving()" (click)="submit()">
+          @if (saving()) { <span class="btn-spinner"></span> }
+          Create Invoice
+        </button>
+      </div>
+    </div>
+
+    <!-- Stepper (only for upload flow) -->
+    @if (uploadMethod() !== 'manual') {
+      <div class="stepper">
+        <div class="step step-done"><span class="material-icons" style="font-size:16px">check</span><span class="step-label">Upload</span></div>
+        <div class="step-line step-line-done"></div>
+        <div class="step step-done"><span class="material-icons" style="font-size:16px">check</span><span class="step-label">Review &amp; edit</span></div>
+        <div class="step-line step-line-done"></div>
+        <div class="step step-active"><span class="step-num">3</span><span class="step-label">Invoice Details</span></div>
+        <div class="step-line"></div>
+        <div class="step step-inactive"><span class="step-num">4</span><span class="step-label">Complete</span></div>
+      </div>
+    }
+
+    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <div class="invoice-layout">
+
+        <!-- ── LEFT: Sticky nav ─────────────────────────────── -->
+        <aside class="invoice-nav">
+          <nav>
+            <button type="button" class="inv-nav-item" [class.active]="activeSection()==='billing'"    (click)="scrollTo('billing')">
+              <span class="material-icons inv-nav-icon">person</span> Billing &amp; Shipping
+            </button>
+            <button type="button" class="inv-nav-item" [class.active]="activeSection()==='general'"    (click)="scrollTo('general')">
+              <span class="material-icons inv-nav-icon">info</span> General Info
+            </button>
+            <button type="button" class="inv-nav-item" [class.active]="activeSection()==='items'"      (click)="scrollTo('items')">
+              <span class="material-icons inv-nav-icon">list_alt</span> Items
+            </button>
+            <button type="button" class="inv-nav-item" [class.active]="activeSection()==='payment'"    (click)="scrollTo('payment')">
+              <span class="material-icons inv-nav-icon">schedule</span> Payment Terms
+            </button>
+            <button type="button" class="inv-nav-item" [class.active]="activeSection()==='additional'" (click)="scrollTo('additional')">
+              <span class="material-icons inv-nav-icon">notes</span> Additional Info
+            </button>
+            <button type="button" class="inv-nav-item" [class.active]="activeSection()==='attachments'"(click)="scrollTo('attachments')">
+              <span class="material-icons inv-nav-icon">attach_file</span> Attachments
+            </button>
+          </nav>
+        </aside>
+
+        <!-- ── RIGHT: Sections ─────────────────────────────── -->
+        <div class="invoice-content">
+
+          <!-- ════════════════════════════════════════════
+               SECTION 1 — BILLING & SHIPPING
+          ════════════════════════════════════════════ -->
+          <div class="inv-card" id="sec-billing">
+            <div class="inv-card-title">
+              <span class="material-icons" style="font-size:18px">person</span>
+              Billing &amp; Shipping
+            </div>
+
+            <!-- Customer dropdown -->
+            <div class="field-group">
+              <label class="field-label">Customer <span class="req">*</span></label>
+              <select formControlName="clientId" class="field-input field-select"
+                      (change)="onClientChange($event)">
+                <option value="">Select a client…</option>
+                @for (c of clients(); track c.id) {
+                  <option [value]="c.id">{{ c.name }}</option>
+                }
+                <option value="__add__" (click)="goAddClient()">➕ Add new client</option>
+              </select>
+            </div>
+
+            <!-- Auto-filled client fields — read-only -->
+            <div class="field-row-3">
+              <div class="field-group">
+                <label class="field-label">TIN</label>
+                <input formControlName="clientTin" type="text" class="field-input field-readonly" readonly>
+              </div>
+              <div class="field-group">
+                <label class="field-label">ID Type</label>
+                <input formControlName="clientIdType" type="text" class="field-input field-readonly" readonly>
+              </div>
+              <div class="field-group">
+                <label class="field-label">ID Number</label>
+                <input formControlName="clientIdNo" type="text" class="field-input field-readonly" readonly>
+              </div>
+            </div>
+            <div class="field-row-3">
+              <div class="field-group">
+                <label class="field-label">SST</label>
+                <input formControlName="clientSst" type="text" class="field-input field-readonly" readonly>
+              </div>
+              <div class="field-group">
+                <label class="field-label">Phone</label>
+                <input formControlName="clientPhone" type="text" class="field-input field-readonly" readonly>
+              </div>
+              <div class="field-group">
+                <label class="field-label">Email</label>
+                <input formControlName="clientEmail" type="text" class="field-input field-readonly" readonly>
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Address</label>
+              <input formControlName="clientAddress" type="text" class="field-input field-readonly" readonly>
+            </div>
+
+            <div class="readonly-note">
+              <span class="material-icons" style="font-size:14px">info</span>
+              Client details are auto-filled from your client database and cannot be edited here.
+              <a class="inline-link" [routerLink]="['/clients']">Manage clients</a>
+            </div>
+
+            <!-- Shipping toggle -->
+            <div class="toggle-check-row">
+              <label class="toggle-check">
+                <input type="checkbox" formControlName="showShipping">
+                <span class="toggle-check-label">Show shipping information</span>
+              </label>
+            </div>
+
+            @if (fv('showShipping')) {
+              <div class="sub-section">
+                <div class="field-row-2">
+                  <div class="field-group">
+                    <label class="field-label">Recipient Name</label>
+                    <input formControlName="recipientName" type="text"
+                           placeholder="e.g. John Doe" class="field-input">
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">Shipment ID</label>
+                    <input formControlName="shipmentId" type="text"
+                           placeholder="e.g. SHP-20240001" class="field-input">
+                  </div>
+                </div>
+                <div class="field-row-2">
+                  <div class="field-group">
+                    <label class="field-label">Freight Charge (RM)</label>
+                    <input formControlName="freightCharge" type="number" min="0"
+                           placeholder="0.00" class="field-input">
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Shipping Address</label>
+                  <textarea formControlName="shippingAddress" rows="2"
+                            class="field-input field-textarea"
+                            placeholder="Full shipping address…"></textarea>
+                </div>
+              </div>
+            }
+
+            <!-- Payment info toggle -->
+            <div class="toggle-check-row">
+              <label class="toggle-check">
+                <input type="checkbox" formControlName="showPaymentInfo">
+                <span class="toggle-check-label">Show payment information</span>
+              </label>
+            </div>
+
+            @if (fv('showPaymentInfo')) {
+              <div class="sub-section">
+                <div class="field-row-2">
+                  <div class="field-group">
+                    <label class="field-label">Payment Mode</label>
+                    <select formControlName="paymentMode" class="field-input field-select">
+                      @for (m of paymentModes; track m.value) {
+                        <option [value]="m.value">{{ m.label }}</option>
+                      }
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">Payee Account No.</label>
+                    <input formControlName="payeeAccountNo" type="text"
+                           placeholder="e.g. 1234567890" class="field-input">
+                  </div>
+                </div>
+                <div class="field-row-3">
+                  <div class="field-group">
+                    <label class="field-label">Payment Terms</label>
+                    <select formControlName="paymentTermType" class="field-input field-select">
+                      @for (t of paymentTerms; track t.value) {
+                        <option [value]="t.value">{{ t.label }}</option>
+                      }
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">Days</label>
+                    <input formControlName="paymentDays" type="number" min="0"
+                           placeholder="30" class="field-input">
+                  </div>
+                </div>
+                <div class="field-row-3">
+                  <div class="field-group">
+                    <label class="field-label">Prepayment Ref ID</label>
+                    <input formControlName="prepaymentRefId" type="text"
+                           placeholder="e.g. PRE-20240001" class="field-input">
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">Prepaid Amount (RM)</label>
+                    <input formControlName="prepaidAmount" type="number" min="0"
+                           placeholder="0.00" class="field-input">
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">Prepaid Date</label>
+                    <input formControlName="prepaidDate" type="date" class="field-input">
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- ════════════════════════════════════════════
+               SECTION 2 — GENERAL INFO
+          ════════════════════════════════════════════ -->
+          <div class="inv-card" id="sec-general">
+            <div class="inv-card-title">
+              <span class="material-icons" style="font-size:18px">info</span>
+              General Information
+            </div>
+
+            <div class="field-row-2">
+              <div class="field-group">
+                <label class="field-label">Invoice Number <span class="req">*</span></label>
+                <div class="field-with-btn">
+                  <input formControlName="invoiceNumber" type="text"
+                         class="field-input" placeholder="INV-YYYYMM-0001">
+                  <button type="button" class="btn-regen" (click)="generateInvoiceNumber()" title="Generate new number">
+                    <span class="material-icons" style="font-size: 13px;">refresh</span>
+                  </button>
+                </div>
+              </div>
+              <div class="field-group">
+                <label class="field-label">Reference No.</label>
+                <input formControlName="referenceNo" type="text"
+                       placeholder="e.g. PO-20240001" class="field-input">
+              </div>
+            </div>
+            <div class="field-row-3">
+              <div class="field-group">
+                <label class="field-label">Invoice Date <span class="req">*</span></label>
+                <input formControlName="invoiceDate" type="date" class="field-input">
+              </div>
+              <div class="field-group">
+                <label class="field-label">Currency</label>
+                <select formControlName="currency" class="field-input field-select">
+                  @for (c of currencies; track c) {
+                    <option [value]="c">{{ c }}</option>
+                  }
+                </select>
+              </div>
+              <div class="field-group">
+                <label class="field-label">Exchange Rate</label>
+                <input formControlName="exchangeRate" type="number" min="0" step="0.0001"
+                       class="field-input" placeholder="1.0000">
+                <span class="field-hint">1 MYR if currency is MYR</span>
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Description</label>
+              <textarea formControlName="description" rows="2"
+                        class="field-input field-textarea"
+                        placeholder="Brief description of goods or services…"></textarea>
+            </div>
+          </div>
+
+          <!-- ════════════════════════════════════════════
+               SECTION 3 — ITEMS
+          ════════════════════════════════════════════ -->
+          <div class="inv-card" id="sec-items">
+            <div class="inv-card-title">
+              <span class="material-icons" style="font-size:18px">list_alt</span>
+              Items
+              <div class="tax-option-row">
+                <label class="field-label" style="margin:0">Tax option</label>
+                <select formControlName="taxOption" class="field-input field-select" style="width:auto;min-width:160px">
+                  <option value="exclusive">Tax exclusive</option>
+                  <option value="inclusive">Tax inclusive</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Items table -->
+            <div class="items-table-wrap">
+              <table class="items-table">
+                <thead>
+                  <tr>
+                    <th><div class="tbl-wide">Item Name</div></th>
+                    <th><div class="tbl-mid">Classification</div></th>
+                    <th><div class="tbl-num">Unit Price (RM)</div></th>
+                    <th><div class="tbl-sm">UoM</div></th>
+                    <th><div class="tbl-sm">Qty</div></th>
+                    <th><div class="tbl-num">Amount (RM)</div></th>
+                    <th><div class="tbl-num">Discount (RM)</div></th>
+                    <th><div class="tbl-mid">Tax Type</div></th>
+                    <th><div class="tbl-sm">Tax %</div></th>
+                    <th><div class="tbl-num">Line Total (RM)</div></th>
+                    <th style="width:36px"></th>
+                  </tr>
+                </thead>
+                <tbody formArrayName="items">
+                  @for (item of items.controls; track $index; let i = $index) {
+                    <tr [formGroupName]="i">
+                      <td><input formControlName="itemName" type="text" class="tbl-input tbl-wide" placeholder="Item name"></td>
+                      <td>
+                        <select formControlName="classifCode" class="tbl-input tbl-select tbl-mid">
+                          @for (c of classifCodes; track c.value) {
+                            <option [value]="c.value">{{ c.value }}</option>
+                          }
+                        </select>
+                      </td>
+                      <td><input formControlName="unitPrice" type="number" min="0" step="0.01" class="tbl-input tbl-num"></td>
+                      <td>
+                        <select formControlName="uom" class="tbl-input tbl-select tbl-sm">
+                          @for (u of uomOptions; track u) {
+                            <option [value]="u">{{ u }}</option>
+                          }
+                        </select>
+                      </td>
+                      <td><input formControlName="quantity" type="number" min="1" class="tbl-input tbl-sm"></td>
+                      <td><input formControlName="amount" type="text" class="tbl-input tbl-num tbl-computed" readonly></td>
+                      <td><input formControlName="discount" type="number" min="0" step="0.01" class="tbl-input tbl-num"></td>
+                      <td>
+                        <select formControlName="taxType" class="tbl-input tbl-select tbl-mid">
+                          @for (t of taxTypes; track t.value) {
+                            <option [value]="t.value">{{ t.value }}</option>
+                          }
+                        </select>
+                      </td>
+                      <td><input formControlName="taxPercent" type="number" min="0" max="100" class="tbl-input tbl-sm"></td>
+                      <td><input formControlName="lineTotal" type="text" class="tbl-input tbl-num tbl-computed" readonly></td>
+                      <td>
+                        <button type="button" class="btn-del-row" (click)="removeItem(i)" [disabled]="items.length === 1">
+                          <span class="material-icons" style="font-size:16px">delete_outline</span>
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <button type="button" class="btn-add-line" (click)="addItem()">
+              <span class="material-icons">add</span> Add line item
+            </button>
+
+            <!-- Charge / discount toggle -->
+            <div class="toggle-check-row" style="margin-top:16px">
+              <label class="toggle-check">
+                <input type="checkbox" formControlName="showChargeDiscount">
+                <span class="toggle-check-label">Add service charge or discount</span>
+              </label>
+            </div>
+
+            @if (fv('showChargeDiscount')) {
+              <div class="sub-section">
+                <div class="field-row-2">
+                  <div class="field-group">
+                    <label class="field-label">Charge Amount (RM)</label>
+                    <input formControlName="chargeAmount" type="number" min="0" step="0.01"
+                           placeholder="0.00" class="field-input">
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">Charge Reason</label>
+                    <input formControlName="chargeReason" type="text"
+                           placeholder="e.g. Service charge" class="field-input">
+                  </div>
+                </div>
+                <div class="field-row-2">
+                  <div class="field-group">
+                    <label class="field-label">Discount Amount (RM)</label>
+                    <input formControlName="discountAmount" type="number" min="0" step="0.01"
+                           placeholder="0.00" class="field-input">
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">Discount Reason</label>
+                    <input formControlName="discountReason" type="text"
+                           placeholder="e.g. Loyalty discount" class="field-input">
+                  </div>
+                </div>
+              </div>
+            }
+
+            <!-- Totals -->
+            <div class="totals-box">
+              <div class="total-row"><span>Subtotal</span><span>RM {{ subtotal().toFixed(2) }}</span></div>
+              <div class="total-row"><span>Tax exclusive amount</span><span>RM {{ taxExclusiveAmount().toFixed(2) }}</span></div>
+              @if (discountGiven() > 0) {
+                <div class="total-row total-discount"><span>Discount given</span><span>– RM {{ discountGiven().toFixed(2) }}</span></div>
+              }
+              @if (chargeTotal() > 0) {
+                <div class="total-row"><span>Charge total</span><span>RM {{ chargeTotal().toFixed(2) }}</span></div>
+              }
+              <div class="total-row"><span>Tax inclusive amount</span><span>RM {{ taxInclusiveAmount().toFixed(2) }}</span></div>
+              <div class="total-row total-rounding">
+                <span>Rounding adjustment</span>
+                <div class="rounding-right">
+                  <label class="switch-label">
+                    <input type="checkbox" formControlName="roundingEnabled" class="switch-input">
+                    <span class="switch-track"></span>
+                  </label>
+                  <span>RM {{ rounding().toFixed(2) }}</span>
+                </div>
+              </div>
+              <div class="total-row total-grand"><span>Total</span><span>RM {{ grandTotal().toFixed(2) }}</span></div>
+            </div>
+          </div>
+
+          <!-- ════════════════════════════════════════════
+               SECTION 4 — PAYMENT TERMS
+          ════════════════════════════════════════════ -->
+          <div class="inv-card" id="sec-payment">
+            <div class="inv-card-title">
+              <span class="material-icons" style="font-size:18px">schedule</span>
+              Payment Terms
+            </div>
+
+            @if (terms.length === 0) {
+              <div class="empty-hint">No payment terms added yet.</div>
+            }
+
+            <div formArrayName="terms">
+              @for (term of terms.controls; track $index; let i = $index) {
+                <div [formGroupName]="i" class="term-row">
+                  <div class="field-row-3" style="flex:1">
+                    <div class="field-group">
+                      <label class="field-label">Term</label>
+                      <select formControlName="termType" class="field-input field-select">
+                        @for (t of paymentTerms; track t.value) {
+                          <option [value]="t.value">{{ t.label }}</option>
+                        }
+                      </select>
+                    </div>
+                    <div class="field-group">
+                      <label class="field-label">Days</label>
+                      <input formControlName="days" type="number" min="0" class="field-input">
+                    </div>
+                    <div class="field-group">
+                      <label class="field-label">Due On</label>
+                      <input formControlName="dueOn" type="date" class="field-input">
+                    </div>
+                  </div>
+                  <div class="field-row-2" style="flex:1">
+                    <div class="field-group">
+                      <label class="field-label">Amount (RM)</label>
+                      <input formControlName="amount" type="number" min="0" step="0.01"
+                             class="field-input" placeholder="0.00">
+                    </div>
+                    <div class="field-group">
+                      <label class="field-label">Description</label>
+                      <input formControlName="description" type="text"
+                             class="field-input" placeholder="e.g. First instalment">
+                    </div>
+                  </div>
+                  <button type="button" class="btn-del-term" (click)="removeTerm(i)">
+                    <span class="material-icons">close</span>
+                  </button>
+                </div>
+                @if (i < terms.length - 1) { <hr class="term-divider"> }
+              }
+            </div>
+
+            <button type="button" class="btn-add-term" (click)="addTerm()">
+              <span class="material-icons">add</span> Add term
+            </button>
+          </div>
+
+          <!-- ════════════════════════════════════════════
+               SECTION 5 — ADDITIONAL INFORMATION
+          ════════════════════════════════════════════ -->
+          <div class="inv-card" id="sec-additional">
+            <div class="inv-card-title">
+              <span class="material-icons" style="font-size:18px">notes</span>
+              Additional Information
+            </div>
+
+            <div class="field-group">
+              <label class="field-label">Remarks</label>
+              <textarea formControlName="additionalInfo" rows="3"
+                        class="field-input field-textarea"
+                        placeholder="Any remarks or notes for this invoice…"></textarea>
+            </div>
+
+            <div class="field-row-2">
+              <div class="field-group">
+                <label class="field-label">Custom Form No.</label>
+                <input formControlName="customFormNo" type="text"
+                       class="field-input"
+                       placeholder="e.g. CF-2024-0001">
+                <span class="field-hint">Customs form number (if applicable)</span>
+              </div>
+              <div class="field-group">
+                <label class="field-label">Custom K2 Form No.</label>
+                <input formControlName="customK2FormNo" type="text"
+                       class="field-input"
+                       placeholder="e.g. K2-2024-0001">
+                <span class="field-hint">K2 form number for customs declaration</span>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label">Incoterms</label>
+              <select formControlName="incoterms" class="field-input field-select">
+                <option value="">Not applicable</option>
+                <option value="EXW">EXW — Ex Works</option>
+                <option value="FCA">FCA — Free Carrier</option>
+                <option value="FAS">FAS — Free Alongside Ship</option>
+                <option value="FOB">FOB — Free On Board</option>
+                <option value="CFR">CFR — Cost and Freight</option>
+                <option value="CIF">CIF — Cost, Insurance and Freight</option>
+                <option value="CPT">CPT — Carriage Paid To</option>
+                <option value="CIP">CIP — Carriage and Insurance Paid To</option>
+                <option value="DAP">DAP — Delivered At Place</option>
+                <option value="DPU">DPU — Delivered at Place Unloaded</option>
+                <option value="DDP">DDP — Delivered Duty Paid</option>
+              </select>
+              <span class="field-hint">International Commercial Terms for the shipment</span>
+            </div>
+          </div>
+
+          <!-- ════════════════════════════════════════════
+               SECTION 6 — ATTACHMENTS
+          ════════════════════════════════════════════ -->
+          <div class="inv-card" id="sec-attachments">
+            <div class="inv-card-title">
+              <span class="material-icons" style="font-size:18px">attach_file</span>
+              Attachments
+            </div>
+
+            <div class="attach-dropzone" (click)="attInput.click()">
+              <span class="material-icons" style="font-size:32px;color:#7c3aed">cloud_upload</span>
+              <div class="attach-hint">Click to attach files or drag &amp; drop</div>
+              <div class="attach-hint-sub">PDF, JPG, PNG, XLSX — Max 10 MB each</div>
+            </div>
+            <input #attInput type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.xlsx"
+                   style="display:none" (change)="onAttachment($event)">
+
+            @if (attachments.length > 0) {
+              <div class="attach-list">
+                <div formArrayName="attachments">
+                  @for (att of attachments.controls; track $index; let i = $index) {
+                    <div [formGroupName]="i" class="attach-item">
+                      <span class="material-icons attach-file-icon">insert_drive_file</span>
+                      <div class="attach-info">
+                        <div class="attach-name">{{ att.get('name')?.value }}</div>
+                        <div class="attach-size">{{ formatBytes(att.get('size')?.value) }}</div>
+                      </div>
+                      <button type="button" class="btn-del-attach" (click)="removeAttachment(i)">
+                        <span class="material-icons">close</span>
+                      </button>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- Bottom action bar -->
+          <div class="bottom-actions">
+            <button type="button" class="btn-cancel" (click)="cancel()">Cancel</button>
+            <button type="button" class="btn-save-draft">Save as Draft</button>
+            <button type="submit" class="btn-submit" [disabled]="saving()">
+              @if (saving()) { <span class="btn-spinner"></span> }
+              Create Invoice
+            </button>
+          </div>
+
+        </div><!-- /invoice-content -->
+      </div><!-- /invoice-layout -->
+    </form>
+  </div><!-- /page-wrap -->
+}

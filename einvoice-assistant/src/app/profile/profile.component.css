@@ -31,6 +31,11 @@
   display: flex; align-items: center; gap: 8px;
   padding: 10px 14px; border-radius: 8px;
   font-size: 0.82rem; font-weight: 500; margin-bottom: 16px;
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
 }
 .banner-success { background: var(--green-l); border: 1px solid #bbf7d0; color: var(--green); }
 .banner-error   { background: var(--red-l);   border: 1px solid #fecaca; color: var(--red); }
@@ -46,7 +51,7 @@
 /* ══ LEFT — Sticky nav ══ */
 .profile-nav {
   position: sticky;
-  top: 80px;                    /* below topbar */
+  top: 0px;
   background: var(--white);
   border: 1px solid var(--gray-200);
   border-radius: 14px;
@@ -227,6 +232,95 @@
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* ══ MSIC SEARCHABLE DROPDOWN ═══════════════════════════════ */
+.msic-dropdown { position: relative; }
+ 
+/* The trigger looks like a regular field-input but is a button */
+.msic-trigger {
+  display: flex; align-items: center; justify-content: space-between;
+  cursor: pointer; text-align: left; gap: 8px;
+  /* height matches field-input */
+  min-height: 40px; padding: 9px 12px;
+}
+ 
+.msic-placeholder { color: var(--gray-400); font-size: 0.875rem; }
+.msic-chevron     { font-size: 18px !important; color: var(--gray-400); flex-shrink: 0; }
+ 
+/* The dropdown panel */
+.msic-panel {
+  position: absolute;
+  top: calc(100% + 4px); left: 0; right: 0;
+  background: var(--white);
+  border: 1.5px solid var(--purple);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.13);
+  z-index: 200;
+  overflow: hidden;
+}
+ 
+/* Search input inside panel */
+.msic-search-wrap {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--gray-200);
+  background: var(--gray-50);
+  position: sticky; top: 0;
+}
+.msic-search-icon  { font-size: 16px !important; color: var(--gray-400); flex-shrink: 0; }
+.msic-search-input {
+  flex: 1; border: none; outline: none;
+  background: transparent;
+  font-size: 0.82rem; font-family: inherit; color: var(--gray-900);
+}
+ 
+/* Options list */
+.msic-options {
+  max-height: 224px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* Scrollbar styling */
+.msic-options::-webkit-scrollbar       { width: 5px; }
+.msic-options::-webkit-scrollbar-thumb { background: var(--gray-300); border-radius: 3px; }
+ 
+/* Each option row */
+.msic-option {
+  display: flex; align-items: baseline; gap: 8px;
+  padding: 9px 14px;
+  cursor: pointer; font-size: 0.82rem;
+  border-bottom: 1px solid var(--gray-100);
+  transition: background 0.1s;
+}
+.msic-option:last-child { border-bottom: none; }
+.msic-option:hover      { background: var(--purple-light); }
+ 
+/* Currently selected option */
+.msic-selected {
+  background: var(--purple-light);
+  color: var(--purple);
+  font-weight: 600;
+}
+ 
+/* Parts of each option */
+.msic-code {
+  font-weight: 700; color: var(--purple);
+  flex-shrink: 0; font-size: 0.78rem;
+  min-width: 48px;
+}
+.msic-desc { flex: 1; color: var(--gray-700); }
+.msic-cat  { font-size: 0.68rem; color: var(--gray-400); flex-shrink: 0; }
+ 
+.msic-empty {
+  padding: 20px; text-align: center;
+  color: var(--gray-400); font-size: 0.82rem;
+}
+ 
+/* Invisible full-screen backdrop — clicking outside closes dropdown */
+.msic-backdrop {
+  position: fixed; inset: 0; z-index: 199;
+  background: transparent;
+}
+
 /* ── Responsive ── */
 @media (max-width: 900px) {
   .profile-layout { grid-template-columns: 1fr; }
@@ -237,4 +331,9 @@
   .profile-card { padding: 18px 16px; }
   .field-row-2 { grid-template-columns: 1fr; }
   .field-row-4 { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 560px) {
+  .field-row-2 { grid-template-columns: 1fr; }
+  .field-row-4 { grid-template-columns: 1fr; }
 }

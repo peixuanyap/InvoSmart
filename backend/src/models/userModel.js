@@ -199,7 +199,7 @@ export const createCompanyService = async (name, tin, registration_type, registr
     const result = await client.query(
       `INSERT INTO companies(name, tin, registration_type, registration_no, sst, phone, email, address_id, tourism_tax_registration_no, msic_code, business_description)
       VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
-      [name, tin, registration_type, registration_no, sst, phone, email, address_id, tourism_tax_registration_no, msic_code, business_description]
+      [name, tin, registration_type, registration_no, sst || null, phone, email, address_id, tourism_tax_registration_no, msic_code, business_description]
     );
     return result.rows[0];
   } finally {

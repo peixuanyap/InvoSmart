@@ -13,11 +13,11 @@ function passwordStrength(control: AbstractControl): ValidationErrors | null {
 
     const regex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).{8,}$/;
 
-    return regex.test(v) ? null : { weakPassword: true};
+    return regex.test(v) ? null : { weakPassword: true}; 
 }
 
 function passwordMatch(group: AbstractControl): ValidationErrors | null {
-    const pw = group.get('password')?.value;
+    const pw = group.get('newPassword')?.value;
     const cpw = group.get('confirmPassword')?.value;
 
     return pw && cpw && pw !== cpw ? { mismatch: true} : null;
@@ -101,7 +101,7 @@ export class ResetPasswordComponent implements OnInit {
     get pwHasUpper() { return /[A-Z]/.test(this.pwVal); }
     get pwHasLower() { return /[a-z]/.test(this.pwVal); }
     get pwHasNumber() { return /\d/.test(this.pwVal); }
-    get pwHasSpecial() { return /[!@#$%^&*()\-_=+]/.test(this.pwVal); }
+    get pwHasSpecial() { return /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(this.pwVal); }
     get pwLongEnough() { return this.pwVal.length >= 8; }
     
     f(n: string) { 

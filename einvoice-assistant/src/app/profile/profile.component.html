@@ -96,13 +96,6 @@
             </div>
           </div>
 
-          <!-- Phone -->
-          <div class="field-group">
-            <label class="field-label">Phone Number</label>
-            <input formControlName="phone" type="tel"
-                   placeholder="+60 12-345 6789" class="field-input">
-          </div>
-
           <div class="form-footer">
             <button type="submit" class="btn-save" [disabled]="savingProfile()">
               @if (savingProfile()) { <span class="btn-spinner"></span> }
@@ -173,25 +166,89 @@
 
           <div class="field-row-2">
             <div class="field-group">
-              <label class="field-label">MSIC Code</label>
-              <input formControlName="msicCode" type="text" maxlength="5"
-                     placeholder="e.g. 56101"
+              <label class="field-label">Tourism Tax No.</label>
+              <input formControlName="tourismTaxRegNo" type="text" placeholder="NA if not applicable"
                      class="field-input" [attr.readonly]="!canEditCompany() || null">
-              <span class="field-hint">5-digit industry classification code</span>
             </div>
             <div class="field-group">
-              <label class="field-label">Tourism Tax No.</label>
-              <input formControlName="tourismTaxRegNo" type="text"
-                     placeholder="NA if not applicable"
+              <label class="field-label">Business Description</label>
+              <input formControlName="businessDescription" type="text" placeholder="e.g. IT services"
                      class="field-input" [attr.readonly]="!canEditCompany() || null">
             </div>
+          </div>
+
+          <!-- ── MSIC Code — searchable dropdown ── -->
+          <div class="field-group">
+            <label class="field-label">MSIC Code <span class="req">*</span></label>
+ 
+            @if (canEditCompany()) {
+              <!-- Custom searchable dropdown -->
+              <div class="msic-dropdown" [class.open]="msicOpen">
+ 
+                <!-- Trigger button showing selected value -->
+                <button type="button" class="msic-trigger field-input"
+                        [class.field-input-err]="inv2('msicCode')"
+                        (click)="msicOpen = !msicOpen">
+                  <span [class.msic-placeholder]="!f2('msicCode')?.value">
+                    {{ selectedMsicLabel }}
+                  </span>
+                  <span class="material-icons msic-chevron">
+                    {{ msicOpen ? 'expand_less' : 'expand_more' }}
+                  </span>
+                </button>
+ 
+                @if (msicOpen) {
+                  <!-- Dropdown panel -->
+                  <div class="msic-panel">
+                    <!-- Search box inside dropdown -->
+                    <div class="msic-search-wrap">
+                      <span class="material-icons msic-search-icon">search</span>
+                      <input type="text" [(ngModel)]="msicSearch" [ngModelOptions]="{standalone:true}"
+                             class="msic-search-input" placeholder="Search code or description…"
+                             (click)="$event.stopPropagation()" autofocus>
+                    </div>
+ 
+                    <!-- Options list -->
+                    <div class="msic-options">
+                      @if (filteredMsic.length === 0) {
+                        <div class="msic-empty">No results found</div>
+                      }
+                      @for (m of filteredMsic; track m.Code) {
+                        <div class="msic-option"
+                             [class.msic-selected]="f2('msicCode')?.value === m.Code"
+                             (click)="selectMsic(m.Code)">
+                          <span class="msic-code">{{ m.Code }}</span>
+                          <span class="msic-desc">{{ m.Description }}</span>
+                          <span class="msic-cat">({{ m['MSIC Category Reference'] }})</span>
+                        </div>
+                      }
+                    </div>
+                  </div>
+ 
+                  <!-- Click outside to close -->
+                  <div class="msic-backdrop" (click)="msicOpen = false"></div>
+                }
+              </div>
+ 
+              @if (inv2('msicCode')) { <span class="field-hint-err">MSIC code is required</span> }
+              <span class="field-hint">Malaysia Standard Industrial Classification code</span>
+ 
+            } @else {
+              <!-- Read-only view: show code + description -->
+              <div class="field-readonly">
+                {{ f2('msicCode')?.value }}
+                @if (f2('msicCode')?.value) {
+                  — {{ f2('msicCode')?.value | lhdnCode:'msic' }}
+                }
+              </div>
+            }
           </div>
 
           <div class="field-row-2">
             <div class="field-group">
               <label class="field-label">Phone</label>
               <input formControlName="phone" type="tel"
-                     placeholder="+60 3-1234 5678"
+                     placeholder="60312345678"
                      class="field-input" [attr.readonly]="!canEditCompany() || null">
             </div>
             <div class="field-group">
@@ -210,11 +267,20 @@
                    placeholder="123 Business Street"
                    class="field-input" [attr.readonly]="!canEditCompany() || null">
           </div>
-          <div class="field-group">
-            <label class="field-label">Address Line 2</label>
-            <input formControlName="addLine2" type="text"
-                   placeholder="Unit / Floor / Building (optional)"
-                   class="field-input" [attr.readonly]="!canEditCompany() || null">
+          <div class="field-row-2">
+            <div class="field-group">
+              <label class="field-label">Address Line 2</label>
+              <input formControlName="addLine2" type="text"
+                    placeholder="Unit / Floor / Building (optional)"
+                    class="field-input" [attr.readonly]="!canEditCompany() || null">
+            </div>
+
+            <div class="field-group">
+              <label class="field-label">Address Line 3</label>
+              <input formControlName="addLine3" type="text"
+                    placeholder="Unit / Floor / Building (optional)"
+                    class="field-input" [attr.readonly]="!canEditCompany() || null">
+            </div>
           </div>
 
           <div class="field-row-4">
@@ -230,18 +296,29 @@
             </div>
             <div class="field-group">
               <label class="field-label">State</label>
-              <select formControlName="state" class="field-input field-select"
-                      [attr.disabled]="!canEditCompany() || null">
-                <option value="">Select state</option>
-                @for (s of malaysianStates; track s) {
-                  <option [value]="s">{{ s }}</option>
-                }
-              </select>
+              @if (canEditCompany()) {
+                <select formControlName="state" class="field-input field-select">
+                  <option value="">Select state</option>
+                  @for (s of lhdn.stateCodes; track s.Code) {
+                    <option [value]="s.Code">{{ s.Description }}</option>
+                  }
+                </select>
+              } @else {
+                <div class="field-readonly">{{ f2('state')?.value | lhdnCode:'state' }}</div>
+              }
             </div>
             <div class="field-group">
-              <label class="field-label">Country</label>
-              <input formControlName="country" type="text" placeholder="Malaysia"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+              <label class="field-label">Country <span class="req">*</span></label>
+              @if (canEditCompany()) {
+                <!-- Dropdown from lhdn.countryCodes — saves Code e.g. "MYS", displays "Malaysia" -->
+                <select formControlName="country" class="field-input field-select">
+                  @for (c of lhdn.countryCodes; track c.Code) {
+                    <option [value]="c.Code">{{ c.Description }}</option>
+                  }
+                </select>
+              } @else {
+                <div class="field-readonly">{{ f2('country')?.value | lhdnCode:'country' }}</div>
+              }
             </div>
           </div>
 
@@ -279,12 +356,9 @@
               <label class="field-label">Default Currency</label>
               <select formControlName="defaultCurrency" class="field-input field-select"
                       [attr.disabled]="!isAdmin() || null">
-                <option value="MYR">MYR — Malaysian Ringgit</option>
-                <option value="USD">USD — US Dollar</option>
-                <option value="SGD">SGD — Singapore Dollar</option>
-                <option value="EUR">EUR — Euro</option>
-                <option value="GBP">GBP — British Pound</option>
-                <option value="CNY">CNY — Chinese Yuan</option>
+                @for (c of lhdn.currencyCodes; track c.Code) {
+                  <option [value]="c.Code">{{ c.Code }} — {{ c.Description }}</option>
+                }
               </select>
               <span class="field-hint">Non-MYR invoices require an exchange rate</span>
             </div>
@@ -318,8 +392,8 @@
               <label class="field-label">Default Tax Type</label>
               <select formControlName="defaultTaxType" class="field-input field-select"
                       [attr.disabled]="!isAdmin() || null">
-                @for (t of taxTypes; track t.value) {
-                  <option [value]="t.value">{{ t.label }}</option>
+                @for (t of lhdn.taxTypes; track t.Code) {
+                  <option [value]="t.Code">{{ t.Code }} — {{ t.Description }}</option>
                 }
               </select>
               <span class="field-hint">LHDN tax category code on new invoice lines</span>
@@ -340,8 +414,8 @@
               <label class="field-label">Default Payment Mode</label>
               <select formControlName="defaultPaymentMode" class="field-input field-select"
                       [attr.disabled]="!isAdmin() || null">
-                @for (m of paymentModes; track m.value) {
-                  <option [value]="m.value">{{ m.label }}</option>
+                @for (m of lhdn.paymentModes; track m.Code) {
+                  <option [value]="m.Code">{{ m.Code }} — {{ m.Description }}</option>
                 }
               </select>
               <span class="field-hint">LHDN PaymentMeansCode default</span>

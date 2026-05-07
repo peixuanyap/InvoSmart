@@ -33,10 +33,11 @@
     <div class="stat-pill" [class.active]="activeCategory === 'individual'" (click)="setCategory('individual')">
       Individuals <span class="stat-num">{{ stats().individuals }}</span>
     </div>
-    <div class="stat-pill"
-         [class.active]="activeCategory === 'foreign_company' || activeCategory === 'foreign_individual'"
-         (click)="setCategory('foreign_company')">
-      Foreign <span class="stat-num">{{ stats().foreign_clients }}</span>
+    <div class="stat-pill" [class.active]="activeCategory === 'foreign_company'" (click)="setCategory('foreign_company')">
+      Foreign Companies <span class="stat-num">{{ stats().foreign_companies }}</span>
+    </div>
+    <div class="stat-pill" [class.active]="activeCategory === 'foreign_individual'" (click)="setCategory('foreign_individual')">
+      Foreign Individuals <span class="stat-num">{{ stats().foreign_individuals }}</span>
     </div>
   </div>
 
@@ -44,7 +45,7 @@
   <div class="search-bar">
     <span class="material-icons search-icon">search</span>
     <input [ngModel]="searchQuery" (ngModelChange)="onSearchChange($event)"
-           type="text" placeholder="Search by name, email or TIN…" class="search-input">
+           type="text" placeholder="Search by name, email, TIN, phone, reg no, city…" class="search-input">
     @if (searchQuery) {
       <button class="search-clear" (click)="onSearchChange('')" title="Clear search">
         <span class="material-icons" style="font-size:16px">close</span>
@@ -67,10 +68,10 @@
   } @else {
     <div class="client-grid">
       @for (client of filteredClients(); track client.id) {
-        <div class="client-card">
+        <div class="client-card" (click)="openView(client)" title="Click to view details">
 
           <!-- Edit icon — opens modal now -->
-          <button class="card-edit-btn" (click)="openEdit(client)" title="Edit client">
+          <button class="card-edit-btn" (click)="$event.stopPropagation(); openEdit(client)" title="Edit client">
             <span class="material-icons">edit_note</span>
           </button>
 
@@ -101,7 +102,15 @@
             @if (client.city) {
               <div class="meta-row">
                 <span class="material-icons meta-icon">location_on</span>
-                <span class="meta-val">{{ client.city }}{{ client.state ? ', ' + client.state : '' }}</span>
+                <span class="meta-val">
+                  {{ client.city }}{{ client.state ? ', ' + (client.state | lhdnCode:'state') : '' }}
+                </span>
+              </div>
+            }
+            @if (client.tin) {
+              <div class="meta-row">
+                <span class="material-icons meta-icon">badge</span>
+                <span class="meta-val">{{ client.tin }}</span>
               </div>
             }
           </div>
@@ -116,6 +125,173 @@
     </div>
   }
 </div>
+
+<!-- ══════════════════════════════════════════════════════════
+     VIEW CLIENT MODAL — read-only, full detail
+════════════════════════════════════════════════════════════ -->
+@if (showView() && viewingClient()) {
+  <div class="modal-backdrop" (click)="closeView()" style="align-items: anchor-center;">
+    <div class="modal modal-wide" (click)="$event.stopPropagation()">
+ 
+      <!-- Header -->
+      <div class="view-modal-hero">
+        <div class="view-header-left">
+          <div class="view-avatar" [class]="avatarColor(viewingClient()!.category)">
+            {{ initials(viewingClient()!.name) }}
+          </div>
+          <div>
+            <h2 class="modal-title">{{ viewingClient()!.name }}</h2>
+            <div class="view-hero-meta">
+              <span class="category-badge cat-{{ viewingClient()!.category }}">
+                {{ categoryLabel(viewingClient()!.category) }}
+              </span>
+              <span class="view-invoice-count">
+                <span class="material-icons" style="font-size:13px">receipt_long</span>
+                {{ viewingClient()!.total_invoices }} invoices
+              </span>
+            </div>
+          </div>
+        </div>
+        <div class="view-header-actions">
+          <button type="button" class="btn-edit-inline" (click)="openEditFromView()">
+            <span class="material-icons" style="font-size:14px">edit</span> Edit
+          </button>
+          <button class="modal-close" (click)="closeView()">
+            <span class="material-icons">close</span>
+          </button>
+        </div>
+      </div>
+ 
+      <div class="modal-body">
+
+        @if (viewLoading()) {
+          <div class="view-loading">Loading full details…</div>
+        }
+
+        <div class="view-grid">
+
+          <!-- Column 1: Identity + Contact -->
+          <div class="view-section">
+
+            <div class="view-section-title">Identity</div>
+            <div class="view-field">
+              <span class="view-label">TIN</span>
+              <span class="view-value">{{ viewingClient()!.tin || '—' }}</span>
+            </div>
+            <div class="view-field">
+              <span class="view-label">ID type</span>
+              <span class="view-value">{{ viewingClient()!.registration_type || '—' }}</span>
+            </div>
+            <div class="view-field">
+              <span class="view-label">ID number</span>
+              <span class="view-value">{{ viewingClient()!.registration_no || '—' }}</span>
+            </div>
+            <div class="view-field">
+              <span class="view-label">SST no.</span>
+              <span class="view-value">{{ viewingClient()!.sst || '—' }}</span>
+            </div>
+            <div class="view-field">
+              <span class="view-label">MSIC</span>
+              <span class="view-value">
+                @if (viewingClient()!.msic_code) {
+                  {{ viewingClient()!.msic_code | lhdnCode:'msic' }}
+                } @else { — }
+              </span>
+            </div>
+
+            <!-- Divider -->
+            <div class="view-section-divider"></div>
+
+            <!-- Contact — icon rows, NOT label+value -->
+            <div class="view-section-title">Contact</div>
+
+            @if (viewingClient()!.phone) {
+              <div class="view-contact-row">
+                <span class="material-icons view-contact-icon">phone</span>
+                <a [href]="'tel:' + viewingClient()!.phone" class="view-link">{{ viewingClient()!.phone }}</a>
+              </div>
+            } @else {
+              <div class="view-contact-row">
+                <span class="material-icons view-contact-icon">phone</span>
+                <span class="view-value-empty">—</span>
+              </div>
+            }
+
+            @if (viewingClient()!.email) {
+              <div class="view-contact-row">
+                <span class="material-icons view-contact-icon">mail_outline</span>
+                <a [href]="'mailto:' + viewingClient()!.email" class="view-link">{{ viewingClient()!.email }}</a>
+              </div>
+            } @else {
+              <div class="view-contact-row">
+                <span class="material-icons view-contact-icon">mail_outline</span>
+                <span class="view-value-empty">—</span>
+              </div>
+            }
+
+          </div>
+
+          <!-- Column 2: Address -->
+          <div class="view-section">
+
+            <div class="view-section-title">Address</div>
+            <div class="view-field">
+              <span class="view-label">Address Line 1</span>
+              <span class="view-value">{{ viewingClient()!.add_line1 || '—' }}</span>
+            </div>
+            @if (viewingClient()!.add_line2) {
+              <div class="view-field">
+                <span class="view-label">Address Line 2</span>
+                <span class="view-value">{{ viewingClient()!.add_line2 }}</span>
+              </div>
+            }
+            @if (viewingClient()!.add_line3) {
+              <div class="view-field">
+                <span class="view-label">Address Line 3</span>
+                <span class="view-value">{{ viewingClient()!.add_line3 }}</span>
+              </div>
+            }
+            <div class="view-field">
+              <span class="view-label">City</span>
+              <span class="view-value">{{ viewingClient()!.city || '—' }}</span>
+            </div>
+            <div class="view-field">
+              <span class="view-label">State</span>
+              <span class="view-value">{{ viewingClient()!.state ? (viewingClient()!.state | lhdnCode:'state') : '—' }}</span>
+            </div>
+            <div class="view-field">
+              <span class="view-label">Postcode</span>
+              <span class="view-value">{{ viewingClient()!.postcode || '—' }}</span>
+            </div>
+            <div class="view-field">
+              <span class="view-label">Country</span>
+              <span class="view-value">{{ viewingClient()!.country ? (viewingClient()!.country | lhdnCode:'country') : '—' }}</span>
+            </div>
+
+          </div>
+
+        </div>
+
+        <!-- Internal notes -->
+        @if (viewingClient()!.notes) {
+          <div class="view-notes">
+            <div class="view-section-title">Notes</div>
+            <div class="view-notes-body">{{ viewingClient()!.notes }}</div>
+          </div>
+        }
+
+        <!-- Stats footer — hidden by CSS, kept for data binding -->
+        <div class="view-stats-footer">
+          <div class="view-stat">
+            <span class="material-icons" style="font-size:15px;color:#7c3aed">receipt_long</span>
+            <strong>{{ viewingClient()!.total_invoices }}</strong> total invoices
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+}
 
 <!-- ══════════════════════════════════════════════════════════
      EDIT CLIENT MODAL
@@ -201,8 +377,54 @@
             </div>
             <div class="field-group">
               <label class="field-label">MSIC Code</label>
-              <input formControlName="msicCode" type="text" maxlength="5"
-                     placeholder="e.g. 46510" class="field-input">
+              <div class="msic-dropdown" [class.open]="msicOpen">
+ 
+                <!-- Trigger button showing selected value -->
+                <button type="button" class="msic-trigger field-input"
+                        [class.field-input-err]="einv('msicCode')"
+                        (click)="msicOpen = !msicOpen">
+                  <span [class.msic-placeholder]="!ef('msicCode')?.value">
+                    {{ selectedMsicLabel }}
+                  </span>
+                  <span class="material-icons msic-chevron">
+                    {{ msicOpen ? 'expand_less' : 'expand_more' }}
+                  </span>
+                </button>
+ 
+                @if (msicOpen) {
+                  <!-- Dropdown panel -->
+                  <div class="msic-panel">
+                    <!-- Search box inside dropdown -->
+                    <div class="msic-search-wrap">
+                      <span class="material-icons msic-search-icon">search</span>
+                      <input type="text" [(ngModel)]="msicSearch" [ngModelOptions]="{standalone:true}"
+                             class="msic-search-input" placeholder="Search code or description…"
+                             (click)="$event.stopPropagation()" autofocus>
+                    </div>
+ 
+                    <!-- Options list -->
+                    <div class="msic-options">
+                      @if (filteredMsic.length === 0) {
+                        <div class="msic-empty">No results found</div>
+                      }
+                      @for (m of filteredMsic; track m.Code) {
+                        <div class="msic-option"
+                             [class.msic-selected]="ef('msicCode')?.value === m.Code"
+                             (click)="selectMsic(m.Code)">
+                          <span class="msic-code">{{ m.Code }}</span>
+                          <span class="msic-desc">{{ m.Description }}</span>
+                          <span class="msic-cat">({{ m['MSIC Category Reference'] }})</span>
+                        </div>
+                      }
+                    </div>
+                  </div>
+ 
+                  <!-- Click outside to close -->
+                  <div class="msic-backdrop" (click)="msicOpen = false"></div>
+                }
+              </div>
+ 
+              <span class="field-hint">Malaysia Standard Industrial Classification code</span>
             </div>
           </div>
 
@@ -212,7 +434,8 @@
             <div class="field-group">
               <label class="field-label">Phone <span class="req">*</span></label>
               <input formControlName="phone" type="tel"
-                     placeholder="+60 3-1234 5678" class="field-input">
+                     placeholder="60312345678" class="field-input" class="field-input" [class.field-input-err]="einv('phone')">
+                     @if (einv('phone')) { <span class="field-hint-err">Phone is required</span> }
             </div>
             <div class="field-group">
               <label class="field-label">Email</label>
@@ -258,23 +481,22 @@
           <div class="field-row-2">
             <div class="field-group">
               <label class="field-label">State <span class="req">*</span></label>
-              @if (!isForeignEdit()) {
-                <select formControlName="state" class="field-input field-select" [class.field-input-err]="einv('state')">
+              <select formControlName="state" class="field-input field-select"
+                        [class.field-input-err]="einv('state')">
                   <option value="">Select state</option>
-                  @for (s of malaysianStates; track s) {
-                    <option [value]="s">{{ s }}</option>
+                  @for (s of lhdn.stateCodes; track s.Code) {
+                    <option [value]="s.Code">{{ s.Description }}</option>
                   }
                 </select>
-              } @else {
-                <input formControlName="state" type="text"
-                       placeholder="State / Province" class="field-input" [class.field-input-err]="einv('state')">
-                       @if (einv('state')) { <span class="field-hint-err">State is required</span> }
-              }
+                @if (einv('state')) { <span class="field-hint-err">State is required</span> }
             </div>
             <div class="field-group">
               <label class="field-label">Country <span class="req">*</span></label>
-              <input formControlName="country" type="text"
-                     placeholder="Malaysia" class="field-input">
+              <select formControlName="country" class="field-input field-select">
+                @for (c of lhdn.countryCodes; track c.Code) {
+                  <option [value]="c.Code">{{ c.Description }}</option>
+                }
+              </select>
             </div>
           </div>
 
@@ -288,11 +510,11 @@
 
           <!-- Footer -->
           <div class="modal-footer">
-            <button type="button" class="btn-cancel" (click)="closeEdit()">Cancel</button>
             <button type="submit" class="btn-send" [disabled]="saving()">
               @if (saving()) { <span class="btn-spinner"></span> }
               Save Changes
             </button>
+            <button type="button" class="btn-cancel" (click)="closeEdit()">Cancel</button>
           </div>
 
         </form>

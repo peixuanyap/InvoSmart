@@ -1,0 +1,219 @@
+<!-- document-list.component.html -->
+<div class="page-wrap">
+
+  <!-- ── Header ─────────────────────────────────────────────── -->
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">{{ cfg().title }}</h1>
+      <p class="page-sub">{{ cfg().subtitle }}</p>
+    </div>
+    @if (canUpload()) {
+      <button class="btn-new" (click)="newDocument()">
+        <span class="material-icons">add</span>
+        {{ cfg().newLabel }}
+      </button>
+    }
+  </div>
+
+  <!-- ── Filter bar ──────────────────────────────────────────── -->
+  <div class="filter-card">
+    <div class="filter-row">
+      <div class="filter-group filter-search">
+        <div class="filter-label">SEARCH</div>
+        <div class="search-wrap">
+          <span class="material-icons search-icon">search</span>
+          <input [(ngModel)]="searchText" type="text"
+                 placeholder="Doc ID, client or created by…" class="filter-input">
+        </div>
+      </div>
+      <div class="filter-group">
+        <div class="filter-label">DATE FROM</div>
+        <input [(ngModel)]="dateFrom" type="date" class="filter-input filter-date">
+      </div>
+      <div class="filter-group">
+        <div class="filter-label">DATE TO</div>
+        <input [(ngModel)]="dateTo" type="date" class="filter-input filter-date">
+      </div>
+      <div class="filter-group filter-status">
+        <div class="filter-label">STATUS</div>
+        <select [(ngModel)]="statusFilter" class="filter-input filter-select">
+          @for (s of cfg().statuses; track s) {
+            <option [value]="s">{{ s }}</option>
+          }
+        </select>
+      </div>
+      <div class="filter-group filter-amount">
+        <div class="filter-label">AMOUNT (RM)</div>
+        <div class="amount-range">
+          <input [(ngModel)]="amountMin" type="number" placeholder="Min" class="filter-input amount-input">
+          <span class="amount-sep">–</span>
+          <input [(ngModel)]="amountMax" type="number" placeholder="Max" class="filter-input amount-input">
+        </div>
+      </div>
+      <div class="filter-btns">
+        <button class="btn-apply" (click)="applyFilters()">Apply</button>
+        <button class="btn-clear-filter" (click)="clearAll()">Clear</button>
+      </div>
+    </div>
+
+    @if (activeFilters().length > 0) {
+      <div class="chips-row">
+        <span class="chips-label">Active filters:</span>
+        @for (chip of activeFilters(); track chip.key) {
+          <span class="chip">
+            {{ chip.label }}
+            <button class="chip-remove" (click)="removeFilter(chip.key)">✕</button>
+          </span>
+        }
+        <button class="btn-clear-all" (click)="clearAll()">Clear all</button>
+      </div>
+    }
+  </div>
+
+  <!-- ── Table ─────────────────────────────────────────────────── -->
+  <div class="table-card">
+    <div class="table-scroll">
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th class="col-id">{{ isRefType ? 'Document ID' : 'Invoice ID' }}</th>
+            <th class="col-client">Client</th>
+            @if (isRefType) { <th class="col-ref">Ref. Invoice</th> }
+            <th class="col-amount">Amount</th>
+            <th class="col-date">Date</th>
+            <th class="col-status">Status</th>
+            <th class="col-created">Created by</th>
+            <th class="col-approved">Approved by</th>
+            <th class="col-submitted">Submitted</th>
+            <th class="col-actions">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading()) {
+            <tr><td colspan="10" class="td-loading">Loading…</td></tr>
+          } @else if (filteredDocs().length === 0) {
+            <tr>
+              <td colspan="10" class="td-empty">
+                <span class="material-icons empty-icon">inbox</span>
+                <span>No {{ cfg().title.toLowerCase() }} found</span>
+              </td>
+            </tr>
+          } @else {
+            @for (doc of filteredDocs(); track doc.id) {
+              <tr class="doc-row">
+
+                <!-- Doc ID -->
+                <td class="col-id">
+                  <a class="doc-id-link" (click)="viewDocument(doc.id)">{{ doc.docId }}</a>
+                </td>
+
+                <!-- Client -->
+                <td class="col-client">
+                  <div class="client-cell">
+                    <div class="client-avatar">{{ doc.clientInitial }}</div>
+                    <span class="client-name">{{ doc.clientName }}</span>
+                  </div>
+                </td>
+
+                <!-- Ref invoice (CN/DN/RN only) -->
+                @if (isRefType) {
+                  <td class="col-ref">
+                    <span class="ref-doc">{{ doc.refDocId || '—' }}</span>
+                  </td>
+                }
+
+                <!-- Amount -->
+                <td class="col-amount">{{ formatAmount(doc.amount) }}</td>
+
+                <!-- Date -->
+                <td class="col-date">{{ formatDate(doc.date) }}</td>
+
+                <!-- Status -->
+                <td class="col-status">
+                  <span class="status-badge" [class]="statusClass(doc.status)">
+                    {{ doc.status }}
+                  </span>
+                </td>
+
+                <!-- Created by -->
+                <td class="col-created">
+                  <span class="audit-name">{{ doc.createdBy || '—' }}</span>
+                </td>
+
+                <!-- Approved by -->
+                <td class="col-approved">
+                  @if (doc.approvedBy) {
+                    <div class="audit-approved">
+                      <span class="material-icons" style="font-size:13px;color:#16a34a">check_circle</span>
+                      <span class="audit-name">{{ doc.approvedBy }}</span>
+                    </div>
+                  } @else {
+                    <span class="audit-pending">—</span>
+                  }
+                </td>
+
+                <!-- Submitted to LHDN -->
+                <td class="col-submitted">
+                  @if (doc.submittedAt) {
+                    <span class="submitted-date">{{ formatDate(doc.submittedAt) }}</span>
+                  } @else {
+                    <span class="not-submitted">Not submitted</span>
+                  }
+                </td>
+
+                <!-- Actions -->
+                <td class="col-actions">
+                  <div class="action-icons">
+
+                    <!-- View — always visible -->
+                    <button class="icon-btn" title="View" (click)="viewDocument(doc.id)">
+                      <span class="material-icons">visibility</span>
+                    </button>
+
+                    <!-- Edit — can_upload AND status is Draft or Pending -->
+                    @if (canEdit(doc)) {
+                      <button class="icon-btn" title="Edit" (click)="editDocument(doc.id)">
+                        <span class="material-icons">edit_note</span>
+                      </button>
+                    }
+
+                    <!-- Approve — can_approve_invoices AND status is Pending -->
+                    @if (canApprovDoc(doc)) {
+                      <button class="icon-btn icon-btn-approve" title="Approve for LHDN"
+                              (click)="approveDocument(doc)">
+                        <span class="material-icons">check_circle</span>
+                      </button>
+                    }
+
+                    <!-- Download — always visible -->
+                    <button class="icon-btn" title="Download PDF" (click)="downloadDocument(doc.id)">
+                      <span class="material-icons">download</span>
+                    </button>
+
+                    <!-- Cancel — can_upload AND status is Draft or Pending -->
+                    @if (canCancel(doc)) {
+                      <button class="icon-btn icon-btn-cancel" title="Cancel"
+                              (click)="cancelDocument(doc)">
+                        <span class="material-icons">cancel</span>
+                      </button>
+                    }
+
+                  </div>
+                </td>
+
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+
+    @if (!loading() && filteredDocs().length > 0) {
+      <div class="table-footer">
+        Showing <strong>{{ filteredDocs().length }}</strong> of
+        <strong>{{ allDocs().length }}</strong> {{ cfg().title.toLowerCase() }}
+      </div>
+    }
+  </div>
+
+</div>

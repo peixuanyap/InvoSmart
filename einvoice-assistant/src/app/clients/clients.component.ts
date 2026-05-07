@@ -1,9 +1,11 @@
-import { Component, OnInit, signal, computed } from '@angular/core';
+import { Component, OnInit, signal, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
+import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
+import { LhdnCodePipe } from '../core/services/lhdn-code.pipe';
 
 export interface Client {
     id: number;
@@ -32,7 +34,7 @@ export interface Client {
 @Component({
     selector: 'app-clients',
     standalone: true,
-    imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterModule],
+    imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterModule, LhdnCodePipe],
     templateUrl: './clients.component.html',
     styleUrls: ['./clients.component.css'],
 })
@@ -40,7 +42,7 @@ export class ClientsComponent implements OnInit {
     loading = signal(true);
     saving = signal(false);
     clients = signal<Client[]>([]);
-    stats = signal<any>({ total: 0, companies: 0, individuals: 0, foreign_clients: 0 });
+    stats = signal<any>({ total: 0, companies: 0, individuals: 0, foreign_individual: 0, foreign_company: 0 });
     activeCategory = '';
     error = signal('');
     successMsg = signal('');
@@ -48,11 +50,19 @@ export class ClientsComponent implements OnInit {
     searchQuery = '';
     private searchSubject = new Subject<string>();
 
+    showView      = signal(false);
+    viewingClient = signal<Client | null>(null);
+    viewLoading   = signal(false);
+    returnToViewAfterEdit = false;
+
     showEdit = signal(false);
     editingClient = signal<Client | null>(null);
     editForm: any;
+    msicSearch = '';
+    msicOpen = false;
 
     private readonly api = 'http://localhost:5001/api/clients';
+    readonly lhdn = inject(LhdnLookupService);
 
     readonly categories = [
         { value: '', label: 'All clients' },
@@ -66,19 +76,37 @@ export class ClientsComponent implements OnInit {
 
     readonly allCategories = this.categories.filter(c => c.value !== '');
 
-    readonly malaysianStates = [
-        'Johor','Kedah','Kelantan','Melaka','Negeri Sembilan','Pahang',
-        'Perak','Perlis','Pulau Pinang','Sabah','Sarawak','Selangor',
-        'Terengganu','W.P. Kuala Lumpur','W.P. Labuan','W.P. Putrajaya',
-    ];
+    get filteredMsic() {
+        if (!this.msicSearch) return this.lhdn.msicCodes.slice(0, 50);
+        const q = this.msicSearch.toLowerCase();
+        return this.lhdn.msicCodes.filter(m =>
+            m.Code.toLowerCase().includes(q) ||
+            m.Description.toLowerCase().includes(q)
+        ).slice(0, 50);
+    }
+ 
+    // Label shown in the MSIC trigger button when a value is selected
+    get selectedMsicLabel(): string {
+        const code = this.editForm.get('msicCode')?.value;
+        if (!code) return 'Select MSIC code…';
+        return `${code} — ${this.lhdn.getMsic(code)}`;
+    }
 
     filteredClients = computed(() => {
         const q = this.searchQuery.toLowerCase();
 
+        if (!q) return this.clients();
+
         return this.clients().filter(c =>
-            !q || c.name.toLowerCase().includes(q) ||
+            c.name.toLowerCase().includes(q) ||
             (c.email || '').toLowerCase().includes(q) ||
-            (c.tin || '').toLowerCase().includes(q)
+            (c.tin || '').toLowerCase().includes(q) ||
+            (c.phone || '').toLowerCase().includes(q) ||
+            (c.registration_no || '').toLowerCase().includes(q) ||
+            (c.city || '').toLowerCase().includes(q) ||
+            (c.sst || '').toLowerCase().includes(q) ||
+            this.lhdn.getState(c.state || '').toLowerCase().includes(q) ||
+            this.lhdn.getCountry(c.country || '').toLowerCase().includes(q)
         );
     });
     
@@ -95,7 +123,7 @@ export class ClientsComponent implements OnInit {
             registrationNo: ['', Validators.required],
             sst: [''],
             msicCode: [''],
-            phone: ['', Validators.required],
+            phone: ['', [ Validators.required, Validators.pattern(/^\+?[0-9\s\-]{8,15}$/)]],
             email: ['', Validators.email],
             notes: [''],
             addLine1: ['', Validators.required],
@@ -103,8 +131,20 @@ export class ClientsComponent implements OnInit {
             addLine3: [''],
             city: ['', Validators.required],
             state: ['', Validators.required],
-            postcode: ['', Validators.required],
-            country: ['Malaysia', Validators.required],
+            postcode: ['', [ Validators.required, Validators.pattern(/^\d{5}$/)]],
+            country: ['', Validators.required],
+        });
+
+        this.editForm.get('category')?.valueChanges.subscribe((cat: string) => {
+            const tinCtrl = this.editForm.get('tin');
+            const autoSet = ['general_public', 'exempted'].includes(cat);
+            if (autoSet) {
+                tinCtrl?.clearValidators();
+                tinCtrl?.setValue('EI00000000010', { emitEvent: false });
+            } else {
+                tinCtrl?.setValidators(Validators.required);
+            }
+            tinCtrl?.updateValueAndValidity({ emitEvent: false });
         });
     }
     
@@ -116,6 +156,12 @@ export class ClientsComponent implements OnInit {
         ).subscribe(() => this.load());
     }
 
+    selectMsic(code: string) {
+        this.editForm.patchValue({ msicCode: code });
+        this.msicOpen   = false;
+        this.msicSearch = '';
+    }
+
     onSearchChange(value: string) {
         this.searchQuery = value;
         this.searchSubject.next(value);
@@ -124,11 +170,12 @@ export class ClientsComponent implements OnInit {
     load() {
         this.loading.set(true);
         const params = new URLSearchParams();
-            if (this.searchQuery.trim()) params.set('search', this.searchQuery.trim());
-            if (this.activeCategory)     params.set('category', this.activeCategory);
-            const qs = params.toString() ? `?${params.toString()}` : '';
+        if (this.searchQuery.trim()) params.set('search', this.searchQuery.trim());
         
-            this.http.get<any>(`${this.api}${qs}`).subscribe({
+        if (this.activeCategory) params.set('category', this.activeCategory);
+        const qs = params.toString() ? `?${params.toString()}` : '';
+    
+        this.http.get<any>(`${this.api}${qs}`).subscribe({
             next: (res) => {
                 this.clients.set(res.data.clients);
                 this.stats.set(res.data.stats);
@@ -147,9 +194,42 @@ export class ClientsComponent implements OnInit {
         this.router.navigate(['/clients/add']); 
     }
 
+    openView(client: Client) {
+        this.viewingClient.set(client);   // show card data instantly
+        this.showView.set(true);
+        this.viewLoading.set(true);
+
+        this.http.get<any>(`${this.api}/${client.id}`).subscribe({
+            next: (res) => { 
+                this.viewingClient.set(res.data); 
+                this.viewLoading.set(false); 
+            },
+            error: () => this.viewLoading.set(false)
+        });
+    }
+ 
+    closeView() { 
+        this.showView.set(false); 
+        this.viewingClient.set(null); 
+    }
+ 
+    openEditFromView() {
+        const c = this.viewingClient();
+        if (!c) return;
+
+        this.returnToViewAfterEdit = true;
+        this.closeView();
+        this.openEdit(c);
+    }
+
     openEdit(client: Client) {
+        if (!this.showView()) {
+            this.returnToViewAfterEdit = false;
+        }
+
         this.editingClient.set(client);
         this.error.set('');
+
         this.editForm.patchValue({
             category: client.category,
             name: client.name,
@@ -167,8 +247,9 @@ export class ClientsComponent implements OnInit {
             city: client.city || '',
             state: client.state || '',
             postcode: client.postcode || '',
-            country: client.country || 'Malaysia',
+            country: client.country || '',
         }, { emitEvent: false });
+
         this.showEdit.set(true);
     }
     
@@ -188,11 +269,32 @@ export class ClientsComponent implements OnInit {
     
         this.http.put<any>(`${this.api}/${this.editingClient()?.id}`, this.editForm.value).subscribe({
         next: () => {
+            const updatedClientId = this.editingClient()?.id;
+            const shouldReturnToView = this.returnToViewAfterEdit;
+
             this.saving.set(false);
             this.showEdit.set(false);
             this.editingClient.set(null);
+            this.returnToViewAfterEdit = false;
+
             this.successMsg.set('Client updated successfully.');
             this.load();
+
+            if (shouldReturnToView && updatedClientId) {
+                this.viewLoading.set(true);
+                this.showView.set(true);
+
+                this.http.get<any>(`${this.api}/${updatedClientId}`).subscribe({
+                    next: (res) => {
+                        this.viewingClient.set(res.data);
+                        this.viewLoading.set(false);
+                    },
+                    error: () => {
+                        this.viewLoading.set(false);
+                    }
+                });
+            }
+
             setTimeout(() => this.successMsg.set(''), 3000);
         },
         error: (err: any) => {
@@ -201,10 +303,6 @@ export class ClientsComponent implements OnInit {
         }
         });
     }
-    
-    isForeignEdit = computed(() =>
-        ['foreign_company','foreign_individual'].includes(this.editForm.get('category')?.value ?? '')
-    );
 
     ef(n: string) { 
         return this.editForm.get(n); 

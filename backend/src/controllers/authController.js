@@ -44,7 +44,7 @@ const handleResponse = (res, statusCode, message, data = null) => {
   });
 };
 
-const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
+const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).{8,}$/;
 const validatePassword = (password) => {
   if (!password || password.length < 8) {
     return 'Password must be at least 8 characters long';

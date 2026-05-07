@@ -1,16 +1,18 @@
 // frontend/src/app/profile/profile.component.ts
 import { Component, OnInit, signal, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
+import { ReactiveFormsModule, FormsModule, FormBuilder, Validators } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../core/services/auth.service';
 import { PermissionsService } from '../core/services/permissions.service';
+import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
+import { LhdnCodePipe } from '../core/services/lhdn-code.pipe';
 
 @Component({
     selector: 'app-profile',
     standalone: true,
-    imports: [CommonModule, ReactiveFormsModule, RouterModule],
+    imports: [CommonModule, ReactiveFormsModule, RouterModule, FormsModule, LhdnCodePipe],
     templateUrl: './profile.component.html',
     styleUrls: ['./profile.component.css'],
 })
@@ -22,8 +24,13 @@ export class ProfileComponent implements OnInit {
     successMsg = signal('');
     errorMsg = signal('');
 
+    msicSearch = '';
+    msicOpen = false;
+
     private readonly auth = inject(AuthService);
     private readonly perms = inject(PermissionsService);
+    readonly lhdn = inject(LhdnLookupService);
+
     private readonly http = inject(HttpClient);
     private readonly fb = inject(FormBuilder);
     private readonly api = 'http://localhost:5001/api';
@@ -33,15 +40,29 @@ export class ProfileComponent implements OnInit {
     canEditCompany = computed(() => this.isAdmin() || this.perms.canManageCompanies());
 
     initials = computed(() => {
-    const name = this.currentUser()?.name ?? '';
-    return name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase() || '?';
+        const name = this.currentUser()?.name ?? '';
+        return name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase() || '?';
     });
 
-    // ── User profile form (name + phone only — email is read-only) ──
+    get filteredMsic() {
+        if (!this.msicSearch) return this.lhdn.msicCodes.slice(0, 50);
+        const q = this.msicSearch.toLowerCase();
+        return this.lhdn.msicCodes.filter(m =>
+            m.Code.toLowerCase().includes(q) ||
+            m.Description.toLowerCase().includes(q)
+        ).slice(0, 50);
+    }
+ 
+    // Label shown in the MSIC trigger button when a value is selected
+    get selectedMsicLabel(): string {
+        const code = this.companyForm.get('msicCode')?.value;
+        if (!code) return 'Select MSIC code…';
+        return `${code} — ${this.lhdn.getMsic(code)}`;
+    }
+
     profileForm = this.fb.group({
-    firstName: ['', [Validators.required, Validators.minLength(2)]],
-    lastName: [''],
-    phone: ['', [Validators.pattern(/^\+?[0-9\s\-]{8,20}$/)]],
+        firstName: ['', [Validators.required, Validators.minLength(2)]],
+        lastName: [''],
     });
 
     // ── Company form — all LHDN fields ────────────────────────────
@@ -52,17 +73,17 @@ export class ProfileComponent implements OnInit {
         registrationNo: ['', Validators.required],
         sst: [''],
         tourismTaxRegNo: [''],
-        msicCode: [''],
+        msicCode: ['', Validators.required],
         businessDescription: [''],
-        phone: [''],
+        phone: ['', Validators.required],
         email: ['', [Validators.email]],
-        addLine1: [''],
+        addLine1: ['', Validators.required],
         addLine2: [''],
         addLine3: [''],
-        city: [''],
-        state: [''],
-        postcode: [''],
-        country: ['Malaysia'],
+        city: ['', Validators.required],
+        state: ['', Validators.required],
+        postcode: ['', Validators.required],
+        country: ['MYS', Validators.required],
     });
 
     // ── Invoice settings ──────────────────────────────────────────
@@ -86,30 +107,6 @@ export class ProfileComponent implements OnInit {
     { value: 'ARMY', label: 'Army / Police Number' },
     ];
 
-    readonly malaysianStates = [
-        'Johor','Kedah','Kelantan','Melaka','Negeri Sembilan','Pahang',
-        'Perak','Perlis','Pulau Pinang','Sabah','Sarawak','Selangor',
-        'Terengganu','W.P. Kuala Lumpur','W.P. Labuan','W.P. Putrajaya',
-    ];
-
-    readonly taxTypes = [
-        { value: '01', label: '01 — Sales Tax (SST)' },
-        { value: '02', label: '02 — Service Tax (SST)' },
-        { value: 'E',  label: 'E — Tax Exempt' },
-        { value: 'AE', label: 'AE — Zero-rated' },
-    ];
-
-    readonly paymentModes = [
-        { value: '01', label: '01 — Cash' },
-        { value: '02', label: '02 — Cheque' },
-        { value: '03', label: '03 — Bank Transfer' },
-        { value: '04', label: '04 — Credit Card' },
-        { value: '05', label: '05 — Debit Card' },
-        { value: '06', label: '06 — e-Wallet / Online' },
-        { value: '07', label: '07 — Digital Bank' },
-        { value: '08', label: '08 — Others' },
-    ];
-
     readonly numberFormats = [
         { value: 'PREFIX-YYYY-NNNN', label: 'INV-2024-0001' },
         { value: 'PREFIX-YYYYMM-NNNN', label: 'INV-202401-0001' },
@@ -130,7 +127,6 @@ export class ProfileComponent implements OnInit {
                 this.profileForm.patchValue({
                     firstName: parts[0] || '',
                     lastName:  parts.slice(1).join(' ') || '',
-                    phone:     user.phone || '',
                 });
             },
             error: () => {}
@@ -139,24 +135,30 @@ export class ProfileComponent implements OnInit {
 
     // ── Load company ──────────────────────────────────────────────
     loadCompany() {
-    this.http.get<any>(`${this.api}/company`).subscribe({
-        next: (res) => {
-            const c = res.data;
-            this.companyForm.patchValue({
-                name: c.name, tin: c.tin,
-                registrationType: c.registration_type,
-                registrationNo:   c.registration_no,
-                sst: c.sst || '', tourismTaxRegNo: c.tourism_tax_registration_no || '',
-                msicCode: c.msic_code || '', businessDescription: c.business_description || '',
-                phone: c.phone || '', email: c.email || '',
-                addLine1: c.add_line1 || '', addLine2: c.add_line2 || '',
-                addLine3: c.add_line3 || '', city: c.city || '',
-                state: c.state || '', postcode: c.postcode || '',
-                country: c.country || 'Malaysia',
-            });
-        },
-        error: () => {}
-    });
+        this.http.get<any>(`${this.api}/company`).subscribe({
+            next: (res) => {
+                const c = res.data;
+                this.companyForm.patchValue({
+                    name: c.name, tin: c.tin,
+                    registrationType: c.registration_type,
+                    registrationNo:   c.registration_no,
+                    sst: c.sst || '', tourismTaxRegNo: c.tourism_tax_registration_no || '',
+                    msicCode: c.msic_code || '', businessDescription: c.business_description || '',
+                    phone: c.phone || '', email: c.email || '',
+                    addLine1: c.add_line1 || '', addLine2: c.add_line2 || '',
+                    addLine3: c.add_line3 || '', city: c.city || '',
+                    state: c.state || '', postcode: c.postcode || '',
+                    country: c.country || 'MYS',
+                });
+            },
+            error: () => {}
+        });
+    }
+
+    selectMsic(code: string) {
+        this.companyForm.patchValue({ msicCode: code });
+        this.msicOpen = false;
+        this.msicSearch = '';
     }
 
     // ── Save profile ──────────────────────────────────────────────
@@ -168,12 +170,18 @@ export class ProfileComponent implements OnInit {
         this.savingProfile.set(true); 
         this.clearMessages();
 
-        const { firstName, lastName, phone } = this.profileForm.value;
+        const { firstName, lastName } = this.profileForm.value;
         const name = `${firstName} ${lastName}`.trim();
 
-        this.http.patch<any>(`${this.api}/user/profile`, { name, phone }).subscribe({
+        this.http.patch<any>(`${this.api}/user/profile`, { name }).subscribe({
             next: () => { 
                 this.savingProfile.set(false); 
+                const current = this.auth.currentUser();
+                if (current) {
+                    const updated = { ...current, name };
+                    localStorage.setItem('user', JSON.stringify(updated));
+                    this.auth.currentUser.set(updated);
+                }
                 this.showSuccess('Profile updated successfully.'); },
             error: (err) => { 
                 this.savingProfile.set(false); 
@@ -187,7 +195,8 @@ export class ProfileComponent implements OnInit {
         if (this.companyForm.invalid) 
             return;
 
-        this.savingCompany.set(true); this.clearMessages();
+        this.savingCompany.set(true); 
+        this.clearMessages();
 
         this.http.patch<any>(`${this.api}/company`, this.companyForm.value).subscribe({
             next: () => { 

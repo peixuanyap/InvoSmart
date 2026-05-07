@@ -85,7 +85,7 @@ export const createClient = async (req, res, next) => {
             sst, msicCode, phone, email, notes,
             createdBy: req.user.id,
             addLine1, addLine2, addLine3, city, state, postcode,
-            country: country || 'Malaysia',
+            country,
         });
  
         console.log(`✓ Client created: ${name} (${category}) by user ${req.user.id}`);

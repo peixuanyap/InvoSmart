@@ -1,14 +1,16 @@
 // frontend/src/app/clients/add-client.component.ts
-import { Component, OnInit, signal, computed } from '@angular/core';
+import { Component, OnInit, signal, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
+import { ReactiveFormsModule, FormBuilder, Validators, FormsModule } from '@angular/forms';
 import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
+import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
+import { LhdnCodePipe } from '../core/services/lhdn-code.pipe';
 
 @Component({
     selector: 'app-add-client',
     standalone: true,
-    imports: [CommonModule, ReactiveFormsModule, RouterModule],
+    imports: [CommonModule, ReactiveFormsModule, RouterModule, FormsModule],
     templateUrl: './add-client.component.html',
     styleUrls: ['./add-client.component.css'],
 })
@@ -18,7 +20,27 @@ export class AddClientComponent implements OnInit {
     editMode = false;
     clientId: number | null = null;
 
+    msicSearch = '';
+    msicOpen   = false;
+
     private readonly api = 'http://localhost:5001/api/clients';
+    readonly lhdn = inject(LhdnLookupService);
+
+     get filteredMsic() {
+        if (!this.msicSearch) return this.lhdn.msicCodes.slice(0, 50);
+        const q = this.msicSearch.toLowerCase();
+        return this.lhdn.msicCodes.filter(m =>
+            m.Code.toLowerCase().includes(q) ||
+            m.Description.toLowerCase().includes(q)
+        ).slice(0, 50);
+    }
+ 
+    // Label shown in the MSIC trigger button when a value is selected
+    get selectedMsicLabel(): string {
+        const code = this.form.get('msicCode')?.value;
+        if (!code) return 'Select MSIC code…';
+        return `${code} — ${this.lhdn.getMsic(code)}`;
+    }
 
     readonly categories = [
         {
@@ -71,13 +93,6 @@ export class AddClientComponent implements OnInit {
         },
     ];
 
-    readonly malaysianStates = [
-        'Johor', 'Kedah', 'Kelantan', 'Melaka', 'Negeri Sembilan',
-        'Pahang', 'Perak', 'Perlis', 'Pulau Pinang', 'Sabah',
-        'Sarawak', 'Selangor', 'Terengganu',
-        'W.P. Kuala Lumpur', 'W.P. Labuan', 'W.P. Putrajaya',
-    ];
-
     form: any;
 
     // Computed helpers
@@ -88,7 +103,6 @@ export class AddClientComponent implements OnInit {
     showTIN = computed(() => this.selectedCat().tinRequired);
     showRegForm = computed(() => this.selectedCat().regRequired);
     idTypes = computed(() => this.selectedCat().idTypes);
-    isForeign = computed(() => ['foreign_company', 'foreign_individual'].includes(this.form.get('category')?.value ?? ''));
 
     constructor(
         private fb: FormBuilder,
@@ -104,18 +118,23 @@ export class AddClientComponent implements OnInit {
             registrationNo: ['', Validators.required],
             sst: [''],
             msicCode: [''],
-            phone: ['', Validators.required],
-            email: ['', [Validators.required, Validators.email]],
+            phone: ['', [ Validators.required, Validators.pattern(/^\+?[0-9\s\-]{8,15}$/)]],
+            email: ['', [Validators.email]],
             notes: [''],
-            // Address
             addLine1: ['', Validators.required],
             addLine2: [''],
             addLine3: [''],
             city: ['', Validators.required],
             state: ['', Validators.required],
-            postcode: ['', Validators.required],
-            country: ['Malaysia', Validators.required],
+            postcode: ['', [ Validators.required, Validators.pattern(/^\d{5}$/)]],
+            country: ['', Validators.required],
         });
+    }
+
+    selectMsic(code: string) {
+        this.form.patchValue({ msicCode: code });
+        this.msicOpen   = false;
+        this.msicSearch = '';
     }
 
     ngOnInit() {
@@ -149,6 +168,15 @@ export class AddClientComponent implements OnInit {
             } else if (this.form.get('tin')?.value === 'EI00000000010') {
                 this.form.get('tin')?.setValue('');
             }
+
+            // Reset TIN validation based on category
+            const tinCtrl = this.form.get('tin');
+            if (catDef?.tinRequired) {
+                tinCtrl?.setValidators(Validators.required);
+            } else {
+                tinCtrl?.clearValidators();
+            }
+            tinCtrl?.updateValueAndValidity({ emitEvent: false });
         });
     }
 
