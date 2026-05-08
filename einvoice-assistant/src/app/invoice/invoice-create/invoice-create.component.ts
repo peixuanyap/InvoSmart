@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule, FormBuilder, FormArray, Validators, FormGroup } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
+import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
 
 // ── Types ──────────────────────────────────────────────────────────
 interface Client {
@@ -17,49 +18,8 @@ interface ExtractedField {
   key: string;
   value: string;
   confidence: number; // 0-100
-  options: string[];  // other possible values from OCR
+  options: string[]; 
 }
-
-// ── Lookup data ────────────────────────────────────────────────────
-const CLASSIFICATION_CODES = [
-  { value: '001', label: '001 — Breastfeeding equipment' },
-  { value: '002', label: '002 — Child care centres' },
-  { value: '003', label: '003 — Fertility treatment' },
-  { value: '004', label: '004 — Medical examination' },
-  { value: '005', label: '005 — Dental examination' },
-  { value: '006', label: '006 — Goods / Services (General)' },
-  { value: '007', label: '007 — Insurance' },
-  { value: '008', label: '008 — Training' },
-  { value: '009', label: '009 — Maintenance or repair' },
-  { value: '010', label: '010 — Agriculture / Forestry' },
-  { value: '011', label: '011 — Finance' },
-  { value: '012', label: '012 — Construction' },
-  { value: '013', label: '013 — Wholesale or retail' },
-  { value: '014', label: '014 — Hospitality' },
-  { value: '015', label: '015 — Professional services' },
-];
-
-const TAX_TYPES = [
-  { value: '01', label: '01 — Sales Tax (SST)' },
-  { value: '02', label: '02 — Service Tax' },
-  { value: 'E',  label: 'E — Tax exempt' },
-  { value: 'AE', label: 'AE — Zero rated' },
-];
-
-const PAYMENT_MODES = [
-  { value: '01', label: '01 — Cash' },
-  { value: '02', label: '02 — Cheque' },
-  { value: '03', label: '03 — Bank transfer' },
-  { value: '04', label: '04 — Credit card' },
-  { value: '05', label: '05 — Debit card' },
-  { value: '06', label: '06 — e-Wallet / Online' },
-  { value: '07', label: '07 — Digital bank' },
-  { value: '08', label: '08 — Others' },
-];
-
-const UOM_OPTIONS = [
-  'Unit','Pcs','Box','Kg','Gram','Litre','Metre','Set','Pair','Hour','Day','Month','Job','Lot',
-];
 
 const PAYMENT_TERMS = [
   { value: 'net', label: 'Net X days' },
@@ -69,8 +29,6 @@ const PAYMENT_TERMS = [
   { value: 'custom', label: 'Custom' },
 ];
 
-const CURRENCIES = ['MYR','USD','SGD','EUR','GBP','JPY','CNY','AUD'];
-
 @Component({
   selector: 'app-new-invoice',
   standalone: true,
@@ -79,36 +37,38 @@ const CURRENCIES = ['MYR','USD','SGD','EUR','GBP','JPY','CNY','AUD'];
   styleUrls: ['./invoice-create.component.css'],
 })
 export class InvoiceCreateComponent implements OnInit {
-  private fb     = inject(FormBuilder);
-  private http   = inject(HttpClient);
+  private fb = inject(FormBuilder);
+  private http = inject(HttpClient);
   private router = inject(Router);
- 
+  readonly lhdn = inject(LhdnLookupService); 
+
   private readonly api = 'http://localhost:5001/api';
  
+  get taxTypes() { return this.lhdn.taxTypes; } 
+  get classifCodes() { return this.lhdn.classificationCodes;} 
+  get paymentModes() { return this.lhdn.paymentModes; } 
+  get uomCodes() { return this.lhdn.uomCodes; }
+  get currencyCodes() { return this.lhdn.currencyCodes; }
+
+  readonly paymentTerms = PAYMENT_TERMS;
+
   // ── Global page step: 'choose' | 'upload' | 'review' | 'form' ──
   pageStep = signal<'choose' | 'upload' | 'review' | 'form'>('choose');
   uploadMethod = signal<'camera' | 'file' | 'manual'>('file');
  
   // ── Upload step ─────────────────────────────────────────────────
-  uploadedFile   = signal<File | null>(null);
+  uploadedFile = signal<File | null>(null);
   uploadedPreview = signal<string>('');
-  extracting     = signal(false);
+  extracting = signal(false);
   extractedFields = signal<ExtractedField[]>([]);
  
   // ── Form step nav ───────────────────────────────────────────────
   activeSection = signal<string>('billing');
  
   // ── Lookup data ─────────────────────────────────────────────────
-  clients        = signal<Client[]>([]);
-  classifCodes   = CLASSIFICATION_CODES;
-  taxTypes       = TAX_TYPES;
-  paymentModes   = PAYMENT_MODES;
-  uomOptions     = UOM_OPTIONS;
-  paymentTerms   = PAYMENT_TERMS;
-  currencies     = CURRENCIES;
- 
+  clients = signal<Client[]>([]);
   saving = signal(false);
-  error  = signal('');
+  error = signal('');
  
   // ── Main invoice form ───────────────────────────────────────────
   form = this.fb.group({
@@ -162,7 +122,7 @@ export class InvoiceCreateComponent implements OnInit {
     let s = 0;
     for (const item of this.items.controls) {
       const qty = +item.get('quantity')?.value || 0;
-      const up  = +item.get('unitPrice')?.value || 0;
+      const up = +item.get('unitPrice')?.value || 0;
       const disc= +item.get('discount')?.value  || 0;
       s += (qty * up) - disc;
     }
@@ -172,11 +132,11 @@ export class InvoiceCreateComponent implements OnInit {
   totalTax = computed(() => {
     let t = 0;
     for (const item of this.items.controls) {
-      const qty   = +item.get('quantity')?.value  || 0;
-      const up    = +item.get('unitPrice')?.value  || 0;
-      const disc  = +item.get('discount')?.value   || 0;
+      const qty = +item.get('quantity')?.value || 0;
+      const up = +item.get('unitPrice')?.value || 0;
+      const disc = +item.get('discount')?.value || 0;
       const taxPct= +item.get('taxPercent')?.value || 0;
-      const base  = (qty * up) - disc;
+      const base = (qty * up) - disc;
       t += base * taxPct / 100;
     }
     return t;
@@ -216,13 +176,23 @@ export class InvoiceCreateComponent implements OnInit {
   }
  
   onClientChange(event: Event) {
-    const id = +(event.target as HTMLSelectElement).value;
-    if (!id) { this.clearClientFields(); return; }
+    const value = (event.target as HTMLSelectElement).value;
+
+    if (value === '__add__') {
+      this.form.patchValue({ clientId: '' });
+      this.goAddClient();
+      return;
+    }
+
+    const id = Number(value);
+    if (!id) { 
+      this.clearClientFields(); return; 
+    }
     const client = this.clients().find(c => c.id === id);
     if (!client) return;
     const addr = [client.add_line1, client.add_line2, client.add_line3,
-                  client.city, client.state, client.postcode, client.country]
-                 .filter(Boolean).join(', ');
+                  client.city, this.lhdn.getState(client.state || ''), client.postcode, this.lhdn.getCountry(client.country || ''),
+                ].filter(Boolean).join(', ');
     this.form.patchValue({
       clientTin: client.tin || '', clientIdType: client.registration_type || '',
       clientIdNo: client.registration_no || '', clientSst: client.sst || '',
@@ -244,24 +214,24 @@ export class InvoiceCreateComponent implements OnInit {
   generateInvoiceNumber() {
     const now = new Date();
     const yyyy = now.getFullYear();
-    const mm   = String(now.getMonth() + 1).padStart(2, '0');
-    const seq  = String(Math.floor(Math.random() * 9000) + 1000); // placeholder
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const seq = String(Math.floor(Math.random() * 9000) + 1000); // placeholder
     this.form.patchValue({ invoiceNumber: `INV-${yyyy}${mm}-${seq}` });
   }
  
   // ── Items ────────────────────────────────────────────────────────
   addItem() {
     this.items.push(this.fb.group({
-      itemName:       ['', Validators.required],
-      classifCode:    ['006'],
-      unitPrice:      [0, [Validators.required, Validators.min(0)]],
-      uom:            ['Unit'],
-      quantity:       [1, [Validators.required, Validators.min(1)]],
-      discount:       [0],
-      taxType:        ['01'],
-      taxPercent:     [6],
-      amount:         [{ value: 0, disabled: true }],
-      lineTotal:      [{ value: 0, disabled: true }],
+      itemName: ['', Validators.required],
+      classifCode: ['006'],
+      unitPrice: [0, [Validators.required, Validators.min(0)]],
+      uom: ['Unit'],
+      quantity: [1, [Validators.required, Validators.min(1)]],
+      discount: [0],
+      taxType: ['01'],
+      taxPercent: [6],
+      amount: [{ value: 0, disabled: true }],
+      lineTotal: [{ value: 0, disabled: true }],
     }));
     this.subscribeItemCalc(this.items.length - 1);
   }
@@ -269,13 +239,13 @@ export class InvoiceCreateComponent implements OnInit {
   private subscribeItemCalc(idx: number) {
     const item = this.items.at(idx) as FormGroup;
     const recalc = () => {
-      const qty   = +item.get('quantity')?.value  || 0;
-      const up    = +item.get('unitPrice')?.value  || 0;
-      const disc  = +item.get('discount')?.value   || 0;
+      const qty = +item.get('quantity')?.value  || 0;
+      const up = +item.get('unitPrice')?.value  || 0;
+      const disc = +item.get('discount')?.value   || 0;
       const taxPct= +item.get('taxPercent')?.value || 0;
-      const amount  = qty * up;
+      const amount = qty * up;
       const lineBase= amount - disc;
-      const tax     = lineBase * taxPct / 100;
+      const tax = lineBase * taxPct / 100;
       const lineTot = this.form.get('taxOption')?.value === 'inclusive'
         ? lineBase : lineBase + tax;
       item.get('amount')?.setValue(amount.toFixed(2), { emitEvent: false });
@@ -299,10 +269,10 @@ export class InvoiceCreateComponent implements OnInit {
     const due = new Date();
     due.setDate(due.getDate() + 30);
     this.terms.push(this.fb.group({
-      termType:    ['net'],
-      days:        [30],
-      dueOn:       [due.toISOString().slice(0,10)],
-      amount:      [''],
+      termType: ['net'],
+      days: [30],
+      dueOn: [due.toISOString().slice(0,10)],
+      amount: [''],
       description: [''],
     }));
   }

@@ -1,3 +1,257 @@
-<div>
-    
+<!-- pending-approvals.component.html -->
+<div class="page-wrap">
+
+  <!-- ── Header ────────────────────────────────────────────────── -->
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Invoice Approvals</h1>
+      <p class="page-sub">Pending review — Accessible to Manager / Admin role only</p>
+    </div>
+    <div class="header-badge">
+      <div class="awaiting-count">
+        <span class="material-icons" style="font-size:16px">pending_actions</span>
+        {{ pendingItems().length }} awaiting approval
+      </div>
+      @if (oldestPendingAgo()) {
+        <div class="oldest-label">Oldest: {{ oldestPendingAgo() }}</div>
+      }
+    </div>
+  </div>
+
+  <!-- ── Stats cards ───────────────────────────────────────────── -->
+  <div class="stats-row">
+    <div class="stat-card stat-pending">
+      <div class="stat-label">PENDING REVIEW</div>
+      <div class="stat-number">{{ pendingItems().length }}</div>
+      <div class="stat-sub">
+        <span class="material-icons" style="font-size:14px">schedule</span>
+        Requires your action
+      </div>
+    </div>
+    <div class="stat-card stat-approved">
+      <div class="stat-label">APPROVED TODAY</div>
+      <div class="stat-number">{{ approvedToday }}</div>
+      <div class="stat-sub">
+        <span class="material-icons" style="font-size:14px">check_circle</span>
+        Processed successfully
+      </div>
+    </div>
+    <div class="stat-card stat-high">
+      <div class="stat-label">HIGH PRIORITY</div>
+      <div class="stat-number">{{ highPriority().length }}</div>
+      <div class="stat-sub">
+        <span class="material-icons" style="font-size:14px">priority_high</span>
+        Amount &gt; RM 1,000
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Filter bar ─────────────────────────────────────────────── -->
+  <div class="filter-bar">
+    <!-- Search -->
+    <div class="search-wrap">
+      <span class="material-icons search-icon">search</span>
+      <input [(ngModel)]="searchText" type="text"
+             placeholder="Search by invoice ID, client, submitter…"
+             class="search-input">
+    </div>
+
+    <!-- Doc type filter -->
+    <div class="filter-chips">
+      <button class="chip" [class.chip-active]="filterType === ''"  (click)="filterType = ''">All</button>
+      <button class="chip" [class.chip-active]="filterType === '01'" (click)="filterType = '01'">Invoices</button>
+      <button class="chip" [class.chip-active]="filterType === '02'" (click)="filterType = '02'">Credit Notes</button>
+      <button class="chip" [class.chip-active]="filterType === '03'" (click)="filterType = '03'">Debit Notes</button>
+      <button class="chip" [class.chip-active]="filterType === '04'" (click)="filterType = '04'">Refunds</button>
+    </div>
+
+    <!-- Sort -->
+    <div class="sort-wrap">
+      <span class="material-icons sort-icon">sort</span>
+      <select [(ngModel)]="sortBy" class="sort-select">
+        <option value="oldest">Oldest first</option>
+        <option value="newest">Newest first</option>
+        <option value="amount_desc">Amount: high → low</option>
+        <option value="amount_asc">Amount: low → high</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- ── Empty state ── -->
+  @if (filteredItems().length === 0) {
+    <div class="empty-state">
+      <div class="empty-icon-wrap">
+        <span class="material-icons empty-icon">task_alt</span>
+      </div>
+      <div class="empty-title">All caught up!</div>
+      <div class="empty-sub">No invoices pending approval right now.</div>
+    </div>
+  }
+
+  <!-- ── HIGH PRIORITY section ─────────────────────────────────── -->
+  @if (highPriority().length > 0) {
+    <div class="section-label section-label-high">
+      <span class="material-icons" style="font-size:15px">bolt</span>
+      High priority — amount &gt; RM 1,000
+    </div>
+
+    <div class="approval-list">
+      @for (item of highPriority(); track item.id) {
+        <div class="approval-card priority-high">
+          <div class="card-left">
+            <div class="card-top-row">
+              <span class="doc-id doc-id-high">{{ item.docId }}</span>
+              <span class="doc-badge" [class]="docTypeBadgeClass(item.docType)">
+                {{ docTypeLabel(item.docType) }}
+              </span>
+              <span class="status-tag">Pending approval</span>
+              <span class="submitted-meta">
+                Submitted {{ timeAgo(item.submittedAt) }} by {{ item.submittedBy }}
+              </span>
+            </div>
+
+            <div class="card-client-row">
+              <span class="client-name">{{ item.clientName }}</span>
+              @if (item.description) {
+                <span class="client-sep">—</span>
+                <span class="client-desc">{{ item.description }}</span>
+              }
+            </div>
+
+            <div class="card-meta-row">
+              <span class="meta-item">
+                <span class="material-icons meta-icon">description</span>
+                {{ docTypeLabel(item.docType) }}
+              </span>
+              <span class="meta-dot">•</span>
+              <span class="meta-item">
+                <span class="material-icons meta-icon">calendar_today</span>
+                {{ formatDate(item.invoiceDate) }}
+              </span>
+              <span class="meta-dot">•</span>
+              <span class="meta-item">
+                <span class="material-icons meta-icon">badge</span>
+                {{ item.tin }}
+              </span>
+            </div>
+          </div>
+
+          <div class="card-right">
+            <div class="amount amount-high">{{ formatAmount(item.amount) }}</div>
+            <div class="card-actions">
+              <button class="btn-approve" (click)="openApprove(item)">
+                <span class="material-icons">check</span> Approve
+              </button>
+              <button class="btn-reject" (click)="openReject(item)">
+                <span class="material-icons">close</span> Reject
+              </button>
+              <button class="btn-view" (click)="viewFull(item)">View full</button>
+            </div>
+          </div>
+        </div>
+      }
+    </div>
+  }
+
+  <!-- ── STANDARD section ──────────────────────────────────────── -->
+  @if (standardPriority().length > 0) {
+    <div class="section-label section-label-std" [class.mt-section]="highPriority().length > 0">
+      <span class="material-icons" style="font-size:15px">receipt_long</span>
+      Standard — amount ≤ RM 1,000
+    </div>
+
+    <div class="approval-list approval-list-compact">
+      @for (item of standardPriority(); track item.id) {
+        <div class="approval-card-compact">
+          <div class="compact-left">
+            <span class="doc-id">{{ item.docId }}</span>
+            <span class="status-tag status-tag-sm">Pending</span>
+            <span class="submitted-meta">{{ item.submittedBy }} • {{ timeAgo(item.submittedAt) }}</span>
+          </div>
+
+          <div class="compact-desc">
+            {{ item.clientName }}
+            @if (item.description) {
+              <span class="compact-dot">•</span>
+              {{ docTypeLabel(item.docType) }}
+              <span class="compact-dot">•</span>
+              {{ formatAmount(item.amount) }}
+            }
+          </div>
+
+          <div class="compact-actions">
+            <button class="btn-approve btn-approve-sm" (click)="openApprove(item)">
+              <span class="material-icons">check</span> Approve
+            </button>
+            <button class="btn-reject btn-reject-sm" (click)="openReject(item)">
+              <span class="material-icons">close</span> Reject
+            </button>
+            <button class="btn-view btn-view-sm" (click)="viewFull(item)">View</button>
+          </div>
+        </div>
+      }
+    </div>
+  }
+
 </div>
+
+<!-- ══════════════════════════════════════════════════════════════
+     CONFIRM MODAL — Approve or Reject
+══════════════════════════════════════════════════════════════ -->
+@if (confirmModal()) {
+  <div class="modal-backdrop" (click)="closeConfirm()">
+    <div class="confirm-modal" (click)="$event.stopPropagation()">
+
+      @if (confirmModal()!.action === 'approve') {
+        <!-- APPROVE -->
+        <div class="confirm-icon confirm-icon-approve">
+          <span class="material-icons">check_circle</span>
+        </div>
+        <div class="confirm-title">Approve invoice?</div>
+        <div class="confirm-sub">
+          <strong>{{ confirmModal()!.item.docId }}</strong> —
+          {{ confirmModal()!.item.clientName }}
+        </div>
+        <div class="confirm-amount">{{ formatAmount(confirmModal()!.item.amount) }}</div>
+        <div class="confirm-note">
+          This will mark the invoice as approved and queue it for LHDN submission.
+        </div>
+        <div class="confirm-footer">
+          <button class="btn-cancel-modal" (click)="closeConfirm()">Cancel</button>
+          <button class="btn-confirm-approve" [disabled]="processing()" (click)="confirm()">
+            @if (processing()) { <span class="btn-spinner"></span> }
+            @else { <span class="material-icons">check</span> }
+            Approve
+          </button>
+        </div>
+
+      } @else {
+        <!-- REJECT -->
+        <div class="confirm-icon confirm-icon-reject">
+          <span class="material-icons">cancel</span>
+        </div>
+        <div class="confirm-title">Reject invoice?</div>
+        <div class="confirm-sub">
+          <strong>{{ confirmModal()!.item.docId }}</strong> —
+          {{ confirmModal()!.item.clientName }}
+        </div>
+        <div class="confirm-amount">{{ formatAmount(confirmModal()!.item.amount) }}</div>
+        <div class="field-group">
+          <label class="field-label">Reason for rejection <span class="req">*</span></label>
+          <textarea [(ngModel)]="rejectReason" rows="3"
+                    class="reject-reason"
+                    placeholder="Explain why this invoice is being rejected…"></textarea>
+        </div>
+        <div class="confirm-footer">
+          <button class="btn-cancel-modal" (click)="closeConfirm()">Cancel</button>
+          <button class="btn-confirm-reject" [disabled]="processing() || !rejectReason.trim()" (click)="confirm()">
+            @if (processing()) { <span class="btn-spinner"></span> }
+            @else { <span class="material-icons">close</span> }
+            Reject
+          </button>
+        </div>
+      }
+
+    </div>
+  </div>
+}
