@@ -196,3 +196,44 @@ export const getClientStatsService = async (companyId) => {
     );
     return result.rows[0];
 };
+
+export const getRemovedClientsByCompanyService = async (companyId, search = '') => {
+    const params = [companyId];
+    let query = `
+        SELECT
+            c.id, c.company_id, c.category, c.name, c.tin,
+            c.registration_type, c.registration_no, c.sst, c.msic_code,
+            c.phone, c.email, c.notes, c.is_active, c.total_invoices,
+            c.address_id, c.created_by, c.created_at, c.updated_at,
+            a.add_line1, a.add_line2, a.add_line3,
+            a.city, a.state, a.postcode, a.country
+        FROM clients c
+        LEFT JOIN addresses a ON c.address_id = a.id
+        WHERE c.company_id = $1 AND c.is_active = FALSE
+    `;
+ 
+    if (search) {
+        params.push(`%${search}%`);
+        query += ` AND (
+            c.name ILIKE $${params.length} OR
+            c.email ILIKE $${params.length} OR
+            c.tin ILIKE $${params.length}
+        )`;
+    }
+ 
+    query += ' ORDER BY c.updated_at DESC';
+ 
+    const result = await pool.query(query, params);
+    return result.rows;
+};
+
+export const restoreClientService = async (id, companyId) => {
+    const result = await pool.query(
+        `UPDATE clients
+         SET is_active = TRUE, updated_at = NOW()
+         WHERE id = $1 AND company_id = $2 AND is_active = FALSE
+         RETURNING *`,
+        [id, companyId]
+    );
+    return result.rows[0] ?? null;
+};

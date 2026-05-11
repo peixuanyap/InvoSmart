@@ -75,11 +75,26 @@ export const sendInvitationEmail = async (email, name, inviterName, companyName,
                         <p style="color:#4b5563;margin:0;font-size:13px;font-style:italic">${personalMessage}</p>
                     </div>` : ''}
                     <div style="text-align:center;margin:24px 0">
-                        <a href="${invitationLink}" style="background:linear-gradient(135deg,#6B5CE7,#8B5CF6);color:white;
-                        padding:13px 32px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;display:inline-block">
+                        <a href="${invitationLink}"
+                        style="
+                            background:#6B5CE7;
+                            color:#ffffff;
+                            padding:13px 32px;
+                            border-radius:8px;
+                            text-decoration:none;
+                            font-weight:600;
+                            font-size:15px;
+                            display:inline-block;
+                        ">
                             Accept Invitation
                         </a>
                     </div>
+                    <p style="font-size:12px;color:#9ca3af;word-break:break-all">
+                        If the button does not work, copy and paste this link into your browser:<br>
+                        <a href="${invitationLink}" style="color:#6B5CE7">
+                            ${invitationLink}
+                        </a>
+                    </p>
                     <div style="background:#fef3c7;border-radius:6px;padding:10px 14px;margin-bottom:16px">
                         <p style="color:#92400e;margin:0;font-size:12px">⚠ This link expires in <strong>48 hours</strong>. Do not share it.</p>
                     </div>

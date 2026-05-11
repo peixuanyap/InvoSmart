@@ -431,7 +431,6 @@
                     <tr [formGroupName]="i">
                       <td><input formControlName="itemName" type="text" class="tbl-input tbl-wide" placeholder="Item name"></td>
 
-                      <!-- Classification: Code "006" saved, "006 — Goods" displayed -->
                       <td>
                         <select formControlName="classifCode" class="tbl-input tbl-select tbl-mid"
                                 title="LHDN Classification Code">
@@ -443,12 +442,11 @@
 
                       <td><input formControlName="unitPrice" type="number" min="0" step="0.01" class="tbl-input tbl-num"></td>
 
-                      <!-- UOM: Code "U" saved, displays "U — Unit" -->
                       <td>
                         <select formControlName="uom" class="tbl-input tbl-select tbl-sm"
                                 title="Unit of Measurement">
                           @for (u of uomCodes; track u.Code) {
-                            <option [value]="u.Code">{{ u.Code }}</option>
+                            <option [value]="u.Code">{{ u.Code }} — {{ u.Description }}</option>
                           }
                         </select>
                       </td>
@@ -457,7 +455,6 @@
                       <td><input formControlName="amount" type="text" class="tbl-input tbl-num tbl-computed" readonly></td>
                       <td><input formControlName="discount" type="number" min="0" step="0.01" class="tbl-input tbl-num"></td>
 
-                      <!-- Tax Type: Code "01" saved, "01 — Sales Tax" displayed -->
                       <td>
                         <select formControlName="taxType" class="tbl-input tbl-select tbl-mid"
                                 title="LHDN Tax Type">

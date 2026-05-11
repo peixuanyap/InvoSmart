@@ -123,7 +123,7 @@
             <span class="sidebar-user-name">{{ currentUser()?.name }}</span>
             <span class="sidebar-user-email">{{ currentUser()?.email }}</span>
           </div>
-          <button class="sidebar-logout" (click)="logout()" title="Sign out">
+          <button class="sidebar-logout" (click)="openLogoutConfirm()" title="Sign out">
             <span class="material-icons">logout</span>
           </button>
         </div>
@@ -158,6 +158,27 @@
         <router-outlet />
       </main>
 
+    </div>
+  </div>
+}
+
+<!-- ══ LOGOUT MODAL — outside app-shell so position:fixed works ══ -->
+@if (logoutConfirm()) {
+  <div class="modal-backdrop" (click)="closeConfirm()">
+    <div class="confirm-modal" (click)="$event.stopPropagation()">
+      <div class="confirm-icon confirm-icon-logout">
+        <span class="material-icons">logout</span>
+      </div>
+      <div class="confirm-title">Confirm Logout</div>
+      <div class="confirm-sub">Are you sure you want to sign out?</div>
+ 
+      <div class="confirm-footer">
+        <button class="btn-cancel-modal" (click)="closeConfirm()">Cancel</button>
+        <button class="btn-confirm-logout" (click)="confirmLogout()">
+          @if (processingLogout()) { <span class="btn-spinner"></span> }
+          Logout
+        </button>
+      </div>
     </div>
   </div>
 }

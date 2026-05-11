@@ -61,8 +61,13 @@ export const getCompanyUsers = async (req, res, next) => {
             return handleResponse(res, 400, 'Your account is not linked to a company');
         }
 
-        const users = await getAllUsersByCompanyService(companyId);
-        const invitations = await getInvitationByCompanyService(companyId);
+        const search = (req.query.search || '').trim();
+        
+        const [users, invitations] = await Promise.all([
+            getAllUsersByCompanyService(companyId, search),
+            getInvitationByCompanyService(companyId, search),
+        ]);
+
 
         const totalUsers = users.length;
         const admins = users.filter(u => u.role === 'admin' || u.role === 'super_admin').length;

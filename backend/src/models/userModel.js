@@ -59,26 +59,37 @@ export const getUserByIdService = async (id) => {
   }
 };
 
-export const getAllUsersByCompanyService = async (companyId) => {
+export const getAllUsersByCompanyService = async (companyId, search = '') => {
   const client = await pool.connect();
   try {
-    const result = await client.query(
-      `SELECT u.id, u.name, u.email, u.role, u.is_active, u.is_verified,
-              u.last_login, u.created_at, u.company_id, u.permissions_id,
-              cb.name AS created_by_name,
-              p.can_upload, p.can_view_history, p.can_export,
-              p.can_invite_users, p.can_manage_users,
-              p.can_manage_companies, p.can_approve_invoices
-       FROM users u
-       LEFT JOIN users cb ON u.created_by = cb.id
-       LEFT JOIN permissions p ON u.permissions_id = p.id
-       WHERE u.company_id = $1
-       ORDER BY u.role, u.name`,
-      [companyId]
-    );
-    return result.rows;
+      const params = [companyId];
+      let where = 'WHERE u.company_id = $1';
+
+      if (search) {
+          params.push(`%${search}%`);
+          where += ` AND (
+              u.name  ILIKE $${params.length} OR
+              u.email ILIKE $${params.length}
+          )`;
+      }
+
+      const result = await client.query(
+          `SELECT u.id, u.name, u.email, u.role, u.is_active, u.is_verified,
+                  u.last_login, u.created_at, u.company_id, u.permissions_id,
+                  cb.name AS created_by_name,
+                  p.can_upload, p.can_view_history, p.can_export,
+                  p.can_invite_users, p.can_manage_users,
+                  p.can_manage_companies, p.can_approve_invoices
+            FROM users u
+            LEFT JOIN users cb ON u.created_by = cb.id
+            LEFT JOIN permissions p ON u.permissions_id = p.id
+            ${where}
+            ORDER BY u.role, u.name`,
+          params
+      );
+      return result.rows;
   } finally {
-    client.release();
+      client.release();
   }
 };
 
@@ -380,16 +391,27 @@ export const findInvitationByTokenService = async (token) => {
   }
 };
 
-export const getInvitationByCompanyService = async (companyId) => {
+export const getInvitationByCompanyService = async (companyId, search = '') => {
   const client = await pool.connect();
   try {
+    const params = [companyId];
+    let where = 'WHERE i.company_id = $1';
+
+    if (search) {
+      params.push(`%${search}%`);
+      where += ` AND (
+          i.name ILIKE $${params.length} OR
+          i.email ILIKE $${params.length}
+      )`;
+    }
+
     const result = await client.query(
       `SELECT i.*, u.name AS invited_by_name
       FROM invitations i
       LEFT JOIN users u ON i.invited_by = u.id
-      WHERE i.company_id = $1
+      ${where}
       ORDER BY i.created_at DESC`,
-      [companyId]
+      params
     );
     return result.rows;
   } finally {

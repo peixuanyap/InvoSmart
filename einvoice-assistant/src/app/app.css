@@ -1,5 +1,14 @@
-/* src/app/app.css */
-
+:host {
+  --white:      #ffffff;
+  --red:        #EF4444;
+  --red-light:  #FEF2F2;
+  --slate-50:   #F8FAFC;
+  --slate-200:  #E2E8F0;
+  --slate-500:  #64748B;
+  --slate-600:  #475569;
+  --slate-900:  #0F172A;
+}
+ 
 /* ── Shell layout ─────────────────────────────────────────────── */
 .app-shell {
   display: flex;
@@ -231,3 +240,75 @@
   padding: 28px 28px;
   background: #F5F5FA;
 }
+
+/* ══ CONFIRM MODAL ═════════════════════════════════════════════ */
+.modal-backdrop {
+  position: fixed; inset: 0;
+  background: rgba(15, 23, 42, 0.5);
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px;
+  z-index: 1000;              /* above sidebar z-index:100 */
+  animation: fadeIn 0.15s ease;
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+ 
+.confirm-modal {
+  background: var(--white);
+  border-radius: 20px;
+  width: 100%; max-width: 420px;
+  padding: 32px 28px 24px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.18);
+  animation: slideUp 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  text-align: center;
+}
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+ 
+.confirm-icon {
+  width: 60px; height: 60px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  margin: 0 auto 16px;
+}
+.confirm-icon .material-icons { font-size: 28px; }
+.confirm-icon-logout { background: var(--red-light); color: var(--red); }
+ 
+.confirm-title {
+  font-size: 1.2rem; font-weight: 800; color: var(--slate-900);
+  margin-bottom: 6px;
+}
+.confirm-sub {
+  font-size: 0.875rem; color: var(--slate-500);
+  margin-bottom: 24px;
+}
+ 
+.confirm-footer { display: flex; gap: 10px; justify-content: center; }
+ 
+.btn-cancel-modal {
+  padding: 0 22px; height: 44px;
+  background: var(--white); color: var(--slate-600);
+  border: 1.5px solid var(--slate-200); border-radius: 22px;
+  font-size: 0.875rem; font-weight: 600; font-family: inherit;
+  cursor: pointer; transition: background 0.15s;
+}
+.btn-cancel-modal:hover { background: var(--slate-50); }
+ 
+.btn-confirm-logout {
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 26px; height: 44px;
+  background: var(--red); color: var(--white);
+  border: none; border-radius: 22px;
+  font-size: 0.875rem; font-weight: 700; font-family: inherit;
+  cursor: pointer; transition: background 0.15s;
+}
+.btn-confirm-logout:hover { background: #DC2626; }
+.btn-confirm-logout .material-icons { font-size: 16px; }
+ 
+.btn-spinner {
+  width: 16px; height: 16px;
+  border: 2.5px solid rgba(255, 255, 255, 0.3);
+  border-top-color: white; border-radius: 50%;
+  animation: spin 0.6s linear infinite; display: inline-block;
+}
+@keyframes spin { to { transform: rotate(360deg); } }

@@ -41,6 +41,102 @@
     </div>
   </div>
 
+  @if (isAdmin()) {
+    <div class="removed-toggle-row">
+      <button class="btn-removed-toggle"
+              [class.active]="showRemoved()"
+              (click)="toggleRemoved()">
+        <span class="material-icons" style="font-size:16px">
+          {{ showRemoved() ? 'visibility_off' : 'restore_from_trash' }}
+        </span>
+        {{ showRemoved() ? 'Hide removed clients' : 'View removed clients' }}
+        @if (!showRemoved() && removedClients().length > 0) {
+          <span class="removed-count-badge">{{ removedClients().length }}</span>
+        }
+      </button>
+    </div>
+  }
+  
+  <!-- ══ REMOVED CLIENTS PANEL — admin only ═════════════════════ -->
+  @if (showRemoved() && isAdmin()) {
+    <div class="removed-panel">
+  
+      <div class="removed-panel-header">
+        <div class="removed-panel-title">
+          <span class="material-icons" style="font-size:18px;color:#9ca3af">archive</span>
+          Removed clients
+          @if (removedClients().length > 0) {
+            <span class="removed-count-badge">{{ removedClients().length }}</span>
+          }
+        </div>
+        <p class="removed-panel-sub">
+          These clients are hidden from normal view and cannot be selected in invoices.
+          All linked invoices remain intact.
+        </p>
+      </div>
+  
+      <!-- Search within removed -->
+      <div class="search-bar" style="margin-bottom:16px;max-width:360px">
+        <span class="material-icons search-icon">search</span>
+        <input [ngModel]="removedSearch"
+              (input)="onRemovedSearchChange($any($event.target).value)"
+              type="text" placeholder="Search removed clients…" class="search-input">
+        @if (removedSearch) {
+          <button class="search-clear" (click)="onRemovedSearchChange('')">
+            <span class="material-icons" style="font-size:16px">close</span>
+          </button>
+        }
+      </div>
+  
+      @if (removedLoading()) {
+        <div class="loading-msg" style="padding:24px">Loading removed clients…</div>
+      } @else if (removedClients().length === 0) {
+        <div class="removed-empty">
+          <span class="material-icons" style="font-size:36px;color:#d1d5db">check_circle</span>
+          <p>No removed clients{{ removedSearch ? ' matching your search' : '' }}.</p>
+        </div>
+      } @else {
+        <div class="removed-list">
+          @for (client of removedClients(); track client.id) {
+            <div class="removed-row">
+  
+              <div class="removed-row-left">
+                <div class="client-avatar removed-avatar" [class]="avatarColor(client.category)">
+                  {{ initials(client.name) }}
+                </div>
+                <div class="removed-row-info">
+                  <div class="removed-row-name">{{ client.name }}</div>
+                  <div class="removed-row-meta">
+                    <span class="category-badge cat-{{ client.category }}">
+                      {{ categoryLabel(client.category) }}
+                    </span>
+                    @if (client.email) {
+                      <span class="removed-meta-item">{{ client.email }}</span>
+                    }
+                    @if (client.tin) {
+                      <span class="removed-meta-item">TIN: {{ client.tin }}</span>
+                    }
+                    <span class="removed-meta-item">
+                      <span class="material-icons" style="font-size:12px;vertical-align:-2px">receipt_long</span>
+                      {{ client.total_invoices }} invoices linked
+                    </span>
+                  </div>
+                </div>
+              </div>
+  
+              <button class="btn-restore" (click)="openRestore(client)">
+                <span class="material-icons" style="font-size:15px">restore</span>
+                Restore
+              </button>
+  
+            </div>
+          }
+        </div>
+      }
+  
+    </div>
+  }
+
   <!-- ── Search ──────────────────────────────────────────────── -->
   <div class="search-bar">
     <span class="material-icons search-icon">search</span>
@@ -155,6 +251,10 @@
         <div class="view-header-actions">
           <button type="button" class="btn-edit-inline" (click)="openEditFromView()">
             <span class="material-icons" style="font-size:14px">edit</span> Edit
+          </button>
+          <button type="button" class="btn-remove-inline"
+                  (click)="openRemove(viewingClient()!, $event)">
+            <span class="material-icons" style="font-size:14px">person_remove</span> Remove
           </button>
           <button class="modal-close" (click)="closeView()">
             <span class="material-icons">close</span>
@@ -520,6 +620,40 @@
         </form>
       </div>
 
+    </div>
+  </div>
+}
+
+<!-- ══ CONFIRM REMOVE MODAL ════════════════════════════════════-->
+@if (confirmState(); as state) {
+  <div class="modal-backdrop confirm-backdrop" (click)="closeConfirm()">
+    <div class="confirm-modal" (click)="$event.stopPropagation()">
+ 
+      <div class="confirm-icon-wrap"
+          [class.confirm-icon-danger]="state.confirmLabel === 'Remove'"
+          [class.confirm-icon-restore]="state.confirmLabel === 'Restore'">
+        <span class="material-icons">
+          {{ state.confirmLabel === 'Restore' ? 'restore' : 'person_remove' }}
+        </span>
+      </div>
+ 
+      <h3 class="confirm-title">{{ state.title }}</h3>
+      <p class="confirm-message">{{ state.message }}</p>
+      <p class="confirm-detail">{{ state.detail }}</p>
+ 
+      <div class="confirm-actions">
+        <button class="btn-confirm-cancel" (click)="closeConfirm()" [disabled]="confirmBusy()">
+          Cancel
+        </button>
+        <button class="btn-confirm-action"
+          [class.btn-confirm-danger]="state.confirmLabel === 'Remove'"
+          [class.btn-confirm-restore]="state.confirmLabel === 'Restore'"
+          [disabled]="confirmBusy()" (click)="runConfirm()">
+          @if (confirmBusy()) { <span class="btn-spinner-sm"></span> }
+          {{ state.confirmLabel }}
+        </button>
+      </div>
+ 
     </div>
   </div>
 }

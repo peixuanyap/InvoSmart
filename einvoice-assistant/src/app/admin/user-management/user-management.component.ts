@@ -1,15 +1,27 @@
 import { Component, OnInit, signal, computed } from '@angular/core';
+import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 import { CommonModule } from '@angular/common';
-import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
+import { ReactiveFormsModule, FormsModule, FormBuilder, Validators } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 
 type Role = 'admin' | 'staff';
 
+// ── Confirmation modal state ──────────────────────────────────────
+interface ConfirmState {
+  title:   string;
+  message: string;
+  detail?: string;
+  icon:    string;
+  variant: 'danger' | 'warning';
+  confirmLabel: string;
+  action: () => void;
+}
+
 @Component({
   selector: 'app-user-management',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterModule],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterModule],
   templateUrl: './user-management.component.html',
   styleUrls: ['./user-management.component.css'],
 })
@@ -17,7 +29,7 @@ export class UserManagementComponent implements OnInit {
     loading = signal(true);
     saving = signal(false);
     showModal = signal(false);
-    showEdit   = signal(false);
+    showEdit = signal(false);
     successMsg = signal('');
     errorMsg = signal('');
 
@@ -25,6 +37,99 @@ export class UserManagementComponent implements OnInit {
     invitations = signal<any[]>([]);
     stats = signal({ totalUsers: 0, admins: 0, staffOfficers: 0, pendingInvites: 0 });
     editingUser = signal<any>(null);
+
+    searchQuery  = '';
+    roleFilter = signal('');
+    statusFilter = signal('');
+    typeFilter = signal('');
+
+    private searchSubject = new Subject<string>();
+ 
+    activeFilters = signal<{ label: string; key: string }[]>([]);
+    
+    // Unified computed list — users + pending invitations, all filters applied.
+    filteredRows = computed(() => {
+        const q = this.searchQuery.trim().toLowerCase();
+    
+        const userRows: any[] = this.users().map(u => ({ ...u, _kind: 'user' }));
+        const invRows: any[]  = this.invitations()
+        .filter(i => i.status === 'pending')
+        .map(i => ({ ...i, _kind: 'invitation' }));
+    
+        let rows = [...userRows, ...invRows];
+    
+        // Local text filter — backend also filters on load, this covers
+        // instant feedback while the debounce is in flight.
+        if (q) {
+        rows = rows.filter(r =>
+            (r.name  || '').toLowerCase().includes(q) ||
+            (r.email || '').toLowerCase().includes(q)
+        );
+        }
+    
+        // Role filter — signal read tracked by computed()
+        const role = this.roleFilter();
+        if (role) {
+        rows = rows.filter(r => r.role === role);
+        }
+    
+        // Status filter — context-aware for users vs invitations
+        const status = this.statusFilter();
+
+        if (status) {
+        rows = rows.filter(r => {
+
+            // ── USER STATUS ─────────────────────
+            if (r._kind === 'user') {
+            if (status === 'active') {
+                return r.is_active === true;
+            }
+
+            if (status === 'inactive') {
+                return r.is_active === false;
+            }
+
+            // user should NOT appear for invitation statuses
+            return false;
+            }
+
+            // ── INVITATION STATUS ───────────────
+            if (r._kind === 'invitation') {
+            if (status === 'pending') {
+                return !this.isExpired(r);
+            }
+
+            if (status === 'expired') {
+                return this.isExpired(r);
+            }
+
+            // invitation should NOT appear for user statuses
+            return false;
+            }
+
+            return false;
+        });
+        }
+    
+        // Type filter
+        const type = this.typeFilter();
+        if (type === 'users')
+            rows = rows.filter(r => r._kind === 'user');
+        if (type === 'invitations')
+            rows = rows.filter(r => r._kind === 'invitation');
+    
+        return rows;
+
+    });
+
+    visibleTotal = computed(() => {
+        const activeInvitations = this.invitations()
+        .filter(i => i.status === 'pending');
+        return this.users().length + activeInvitations.length;
+    });
+
+    confirmState  = signal<ConfirmState | null>(null);
+    confirmBusy   = signal(false);
 
     currentUser = computed(() => this.auth.currentUser());
     isSuperAdmin = computed(() => this.currentUser()?.role === 'super_admin');
@@ -81,6 +186,12 @@ export class UserManagementComponent implements OnInit {
 
     ngOnInit() {
         this.loadUsers();
+
+        this.searchSubject.pipe(
+            debounceTime(350),
+            distinctUntilChanged(),
+        ).subscribe(() => this.loadUsers());
+
     
         // When role changes, update default permissions
         this.inviteForm.get('role')?.valueChanges.subscribe((role: Role) => {
@@ -96,7 +207,7 @@ export class UserManagementComponent implements OnInit {
     
     loadUsers() {
         this.loading.set(true);
-        this.auth.getCompanyUsers().subscribe({
+        this.auth.getCompanyUsers(this.searchQuery.trim()).subscribe({
             next: (res: any) => {
                 this.users.set(res.data.users);
                 this.invitations.set(res.data.invitations);
@@ -195,38 +306,151 @@ export class UserManagementComponent implements OnInit {
         });
     }
 
-    deactivate(user: any) {
-        if (!confirm(`Deactivate ${user.name}?`)) 
-            return;
-
-        this.auth.deactivateUser(user.id).subscribe({
-            next: () => { this.successMsg.set('User deactivated.'); this.loadUsers(); setTimeout(() => this.successMsg.set(''), 3000); },
-            error: (err: any) => this.errorMsg.set(err.error?.message || 'Failed.')
-        });
+    // ── Confirmation modal helpers ────────────────────────────────
+    openConfirm(state: ConfirmState) {
+        this.confirmState.set(state);
+    }
+    
+    closeConfirm() {
+        if (this.confirmBusy()) return;
+        this.confirmState.set(null);
+    }
+    
+    runConfirm() {
+        const state = this.confirmState();
+        if (!state) return;
+        this.confirmBusy.set(true);
+        state.action();
     }
 
-    activate(user: any) {
-        this.auth.activateUser(user.id).subscribe({
-            next: () => { this.successMsg.set('User reactivated.'); this.loadUsers(); setTimeout(() => this.successMsg.set(''), 3000); },
-            error: (err: any) => this.errorMsg.set(err.error?.message || 'Failed.')
+    deactivate(user: any) {
+        this.openConfirm({
+            title: 'Deactivate user',
+            message: `Are you sure you want to deactivate ${user.name}?`,
+            detail: 'They will lose access immediately and cannot log in until reactivated.',
+            icon: 'person_off',
+            variant: 'danger',
+            confirmLabel: 'Deactivate',
+            action: () => {
+                this.auth.deactivateUser(user.id).subscribe({
+                next: () => {
+                    this.confirmBusy.set(false);
+                    this.confirmState.set(null);
+                    this.successMsg.set('User deactivated.');
+                    this.loadUsers();
+                    setTimeout(() => this.successMsg.set(''), 3000);
+                },
+                error: (err: any) => {
+                    this.confirmBusy.set(false);
+                    this.confirmState.set(null);
+                    this.errorMsg.set(err.error?.message || 'Failed to deactivate user.');
+                }
+                });
+            }
         });
     }
     
+    // ── Activate — opens confirm modal ───────────────────────────
+    activate(user: any) {
+        this.openConfirm({
+        title: 'Reactivate user',
+        message: `Reactivate ${user.name}?`,
+        detail: 'They will regain access to the system with their previous permissions.',
+        icon: 'person',
+        variant: 'warning',
+        confirmLabel: 'Reactivate',
+        action: () => {
+            this.auth.activateUser(user.id).subscribe({
+            next: () => {
+                this.confirmBusy.set(false);
+                this.confirmState.set(null);
+                this.successMsg.set('User reactivated.');
+                this.loadUsers();
+                setTimeout(() => this.successMsg.set(''), 3000);
+            },
+            error: (err: any) => {
+                this.confirmBusy.set(false);
+                this.confirmState.set(null);
+                this.errorMsg.set(err.error?.message || 'Failed to reactivate user.');
+            }
+            });
+        }
+        });
+    }
+    
+    // ── Revoke invite — opens confirm modal ──────────────────────
+    revokeInvite(inv: any) {
+        this.openConfirm({
+        title: 'Revoke invitation',
+        message: `Revoke the invitation for ${inv.name}?`,
+        detail: 'The invitation link will be invalidated and they will not be able to join.',
+        icon: 'unsubscribe',
+        variant: 'danger',
+        confirmLabel: 'Revoke',
+        action: () => {
+            this.auth.revokeInvite(inv.id).subscribe({
+            next: () => {
+                this.confirmBusy.set(false);
+                this.confirmState.set(null);
+                this.successMsg.set('Invitation revoked.');
+                this.loadUsers();
+                setTimeout(() => this.successMsg.set(''), 3000);
+            },
+            error: (err: any) => {
+                this.confirmBusy.set(false);
+                this.confirmState.set(null);
+                this.errorMsg.set(err.error?.message || 'Failed to revoke invitation.');
+            }
+            });
+        }
+        });
+    }
+
     resendInvite(inv: any) {
         this.auth.resendInvite(inv.id).subscribe({
             next: () => { this.successMsg.set('Invitation resent.'); setTimeout(() => this.successMsg.set(''), 3000); },
             error: (err: any) => this.errorMsg.set(err.error?.message || 'Failed to resend.')
         });
     }
-    
-    revokeInvite(inv: any) {
-        if (!confirm(`Revoke invitation for ${inv.name}?`)) 
-            return;
 
-        this.auth.revokeInvite(inv.id).subscribe({
-            next: () => { this.successMsg.set('Invitation revoked.'); this.loadUsers(); setTimeout(() => this.successMsg.set(''), 3000); },
-            error: (err: any) => this.errorMsg.set(err.error?.message || 'Failed.')
-        });
+    // ── Filter helpers ────────────────────────────────────────────
+ 
+    // Called by the search input (input) event — pushes into the debounced Subject.
+    onSearchChange(value: string) {
+        this.searchQuery = value;
+        this.syncChips();
+        this.searchSubject.next(value);   // triggers loadUsers() after 350ms idle
+    }
+    
+    // Dropdown filters apply instantly — just update the signal, computed() reacts.
+    onDropdownChange() {
+        this.syncChips();
+    }
+    
+    syncChips() {
+        const chips: { label: string; key: string }[] = [];
+        if (this.searchQuery)        chips.push({ label: `"${this.searchQuery}"`, key: 'search' });
+        if (this.roleFilter())       chips.push({ label: this.roleLabel(this.roleFilter()), key: 'role' });
+        if (this.statusFilter())     chips.push({ label: this.statusFilter().charAt(0).toUpperCase() + this.statusFilter().slice(1), key: 'status' });
+        if (this.typeFilter())       chips.push({ label: this.typeFilter() === 'users' ? 'Users only' : 'Invitations only', key: 'type' });
+        this.activeFilters.set(chips);
+    }
+    
+    removeFilter(key: string) {
+        if (key === 'search') { this.searchQuery = ''; this.loadUsers(); }
+        if (key === 'role')   this.roleFilter.set('');
+        if (key === 'status') this.statusFilter.set('');
+        if (key === 'type')   this.typeFilter.set('');
+        this.syncChips();
+    }
+    
+    clearFilters() {
+        this.searchQuery = '';
+        this.roleFilter.set('');
+        this.statusFilter.set('');
+        this.typeFilter.set('');
+        this.activeFilters.set([]);
+        this.loadUsers();
     }
 
     isCurrentUser(user: any): boolean {

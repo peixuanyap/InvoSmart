@@ -22,6 +22,9 @@ export class App {
   // Plain boolean — HTML uses [class.sidebar-collapsed]="sidebarCollapsed" (no call needed)
   sidebarCollapsed = false;
 
+  logoutConfirm = signal(false);
+  processingLogout = signal(false);
+
   private currentRoute = signal('');
 
   readonly auth  = inject(AuthService);
@@ -76,8 +79,23 @@ export class App {
     this.router.navigate([path]);
   }
 
-  logout() {
-    this.perms.clear();   // clear cached permissions
-    this.auth.logout();
+  openLogoutConfirm() {
+    this.logoutConfirm.set(true);
+  }
+
+  closeConfirm() {
+    this.logoutConfirm.set(false);
+  }
+
+  confirmLogout() {
+    this.processingLogout.set(true);
+
+    setTimeout(() => {
+      this.perms.clear();
+      this.auth.logout();
+
+      this.processingLogout.set(false);
+      this.logoutConfirm.set(false);
+    }, 400);
   }
 }

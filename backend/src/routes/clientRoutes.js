@@ -6,17 +6,23 @@ import {
     createClient,
     updateClient,
     deleteClient,
+    getRemovedClients,
+    restoreClient
 } from '../controllers/clientController.js';
 
-import { requireAuth } from '../middlewares/authMiddleware.js';
+import { requireAdmin, requireAuth } from '../middlewares/authMiddleware.js';
 import { can } from '../middlewares/permissionMiddleware.js';
  
 const router = express.Router();
 
 router.get( '/', requireAuth, can('can_view_history'), getClients);
+
+router.get( '/removed', requireAuth, requireAdmin, getRemovedClients);
+router.patch('/:id/restore', requireAuth, requireAdmin, restoreClient);
+
 router.get( '/:id', requireAuth, can('can_view_history'), getClientById);
 router.post('/', requireAuth, can('can_upload'), createClient);
 router.put( '/:id', requireAuth, can('can_upload'), updateClient);
-router.delete('/:id', requireAuth, can('can_manage_users'), deleteClient);
- 
+router.delete('/:id', requireAuth, can('can_upload'), deleteClient);
+
 export default router;

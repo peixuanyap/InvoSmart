@@ -92,6 +92,11 @@
 .loading-msg { padding: 40px; text-align: center; color: var(--gray-500); font-size: 0.875rem; }
 
 /* ── Data table ── */
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
 .data-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
 .data-table th {
   text-align: left; padding: 10px 20px;
@@ -301,4 +306,287 @@
   display:flex; align-items:center; gap:12px;
   padding:12px 14px; background:#F9FAFB; border-radius:10px;
   margin-bottom:18px;
+}
+
+/* ══ CONFIRM ACTION MODAL ═══════════════════════════════════════ */
+
+/* Higher z-index than invite/edit modals (1000) so it layers above */
+.confirm-backdrop {
+  z-index: 1100;
+  align-items: center;     /* vertically centre — unlike invite modal which is top-aligned */
+  padding: 24px 16px;
+}
+
+.confirm-modal {
+  background: var(--white);
+  border-radius: 16px;
+  width: 100%; max-width: 400px;
+  padding: 32px 28px 24px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22);
+  text-align: center;
+  animation: modalIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Icon circle */
+.confirm-icon-wrap {
+  width: 60px; height: 60px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  margin: 0 auto 18px;
+}
+.confirm-icon-wrap .material-icons { font-size: 28px; }
+
+.confirm-icon-danger  { background: #fef2f2; color: var(--red); }
+.confirm-icon-warning { background: #fef3c7; color: var(--amber); }
+
+/* Text */
+.confirm-title {
+  font-size: 1.1rem; font-weight: 700; color: var(--gray-900);
+  margin: 0 0 8px;
+}
+.confirm-message {
+  font-size: 0.875rem; color: var(--gray-700);
+  margin: 0 0 6px; line-height: 1.5;
+}
+.confirm-detail {
+  font-size: 0.78rem; color: var(--gray-500);
+  margin: 0 0 24px; line-height: 1.5;
+}
+
+/* Action buttons */
+.confirm-actions {
+  display: flex; gap: 10px; justify-content: center;
+  margin-top: 24px;
+}
+
+.btn-confirm-cancel {
+  padding: 0 22px; height: 42px;
+  background: var(--white); color: var(--gray-700);
+  border: 1.5px solid var(--gray-200); border-radius: 10px;
+  font-size: 0.875rem; font-weight: 600; font-family: inherit;
+  cursor: pointer; transition: background 0.15s;
+}
+.btn-confirm-cancel:hover:not(:disabled) { background: var(--gray-50); }
+.btn-confirm-cancel:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-confirm-action {
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 26px; height: 42px;
+  border: none; border-radius: 10px;
+  font-size: 0.875rem; font-weight: 700; font-family: inherit;
+  color: var(--white); cursor: pointer;
+  transition: opacity 0.15s;
+}
+.btn-confirm-action:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn-confirm-action:hover:not(:disabled) { opacity: 0.88; }
+
+/* Variant colours on the confirm button */
+.btn-confirm-danger  { background: var(--red); }
+.btn-confirm-warning { background: var(--amber); }
+
+/* ══ FILTER BAR ══════════════════════════════════════════════════ */
+.filter-card {
+  background: var(--white);
+  border: 1px solid var(--gray-200);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+ 
+.filter-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+ 
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+ 
+.filter-search { flex: 1; min-width: 180px; }
+ 
+.filter-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--gray-400);
+  letter-spacing: 0.06em;
+}
+ 
+/* Search input wrapper */
+.search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search-icon {
+  position: absolute;
+  left: 10px;
+  font-size: 16px !important;
+  color: var(--gray-400);
+  pointer-events: none;
+}
+ 
+.filter-input {
+  height: 36px;
+  padding: 0 10px;
+  border: 1.5px solid var(--gray-200);
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-family: inherit;
+  color: var(--gray-900);
+  background: var(--white);
+  outline: none;
+  transition: border-color 0.2s;
+  box-sizing: border-box;
+  width: 100%;
+}
+.filter-input:focus { border-color: var(--purple); }
+ 
+/* Push icon text to the right */
+.search-wrap .filter-input { padding-left: 34px; }
+ 
+.filter-select {
+  appearance: none;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7'%3E%3Cpath d='M0 0l5 7 5-7z' fill='%236b7280'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  padding-right: 26px;
+  min-width: 140px;
+}
+ 
+/* Apply / Clear buttons */
+.filter-btns {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+  padding-bottom: 0;
+}
+ 
+.btn-clear-filter {
+  height: 36px;
+  padding: 0 14px;
+  background: var(--white);
+  color: var(--gray-500);
+  border: 1.5px solid var(--gray-200);
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+.btn-clear-filter:hover { background: var(--gray-50); color: var(--gray-700); }
+ 
+/* ── Active filter chips ── */
+.chips-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--gray-100);
+}
+ 
+.chips-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--gray-400);
+  white-space: nowrap;
+}
+ 
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--purple-light, #ede9fe);
+  color: var(--purple);
+  border: 1px solid #c4b5fd;
+  border-radius: 20px;
+  padding: 3px 10px;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+ 
+.chip-remove {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--purple);
+  font-size: 10px;
+  padding: 0;
+  line-height: 1;
+  opacity: 0.6;
+  transition: opacity 0.15s;
+}
+.chip-remove:hover { opacity: 1; }
+ 
+.btn-clear-all {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--gray-400);
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-family: inherit;
+  padding: 0;
+  transition: color 0.15s;
+}
+.btn-clear-all:hover { color: var(--red); }
+ 
+/* ── Table enhancements ── */
+.table-count {
+  font-size: 0.78rem;
+  color: var(--gray-400);
+  font-weight: 400;
+  margin-left: 8px;
+}
+ 
+.table-footer {
+  padding: 12px 20px;
+  border-top: 1px solid var(--gray-100);
+  font-size: 0.78rem;
+  color: var(--gray-400);
+}
+ 
+/* Invitation rows — subtle background distinction */
+.row-invitation td { background: #fffbeb; }
+.row-invitation:hover td { background: #fef3c7 !important; }
+ 
+/* ── Empty state ── */
+.empty-state {
+  padding: 56px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.empty-icon {
+  font-size: 40px !important;
+  color: var(--gray-300);
+  margin-bottom: 4px;
+}
+.empty-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--gray-700);
+  margin: 0;
+}
+.empty-sub {
+  font-size: 0.82rem;
+  color: var(--gray-400);
+  margin: 0 0 10px;
+}
+ 
+/* ── Responsive ── */
+@media (max-width: 768px) {
+  .filter-row    { flex-direction: column; align-items: stretch; }
+  .filter-select { min-width: 0; }
+  .filter-btns   { flex-direction: row; }
 }

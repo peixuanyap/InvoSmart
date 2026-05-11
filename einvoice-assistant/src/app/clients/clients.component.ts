@@ -6,6 +6,7 @@ import { HttpClient } from '@angular/common/http';
 import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
 import { LhdnCodePipe } from '../core/services/lhdn-code.pipe';
+import { AuthService } from '../core/services/auth.service';
 
 export interface Client {
     id: number;
@@ -31,6 +32,14 @@ export interface Client {
     notes?: string;
 }
 
+interface ConfirmState {
+    title: string;
+    message: string;
+    detail: string;
+    confirmLabel: string;
+    action: () => void;
+}
+
 @Component({
     selector: 'app-clients',
     standalone: true,
@@ -50,9 +59,9 @@ export class ClientsComponent implements OnInit {
     searchQuery = '';
     private searchSubject = new Subject<string>();
 
-    showView      = signal(false);
+    showView = signal(false);
     viewingClient = signal<Client | null>(null);
-    viewLoading   = signal(false);
+    viewLoading = signal(false);
     returnToViewAfterEdit = false;
 
     showEdit = signal(false);
@@ -61,8 +70,24 @@ export class ClientsComponent implements OnInit {
     msicSearch = '';
     msicOpen = false;
 
+    confirmState = signal<ConfirmState | null>(null);
+    confirmBusy  = signal(false);
+
     private readonly api = 'http://localhost:5001/api/clients';
     readonly lhdn = inject(LhdnLookupService);
+
+    private auth = inject(AuthService);
+
+    isAdmin = computed(() => {
+        const role = this.auth.currentUser()?.role;
+        return role === 'admin' || role === 'super_admin';
+    });
+
+    showRemoved = signal(false);
+    removedClients = signal<Client[]>([]);
+    removedLoading = signal(false);
+    removedSearch = '';
+    private removedSearchSubject = new Subject<string>();
 
     readonly categories = [
         { value: '', label: 'All clients' },
@@ -154,6 +179,10 @@ export class ClientsComponent implements OnInit {
             debounceTime(350),
             distinctUntilChanged(),
         ).subscribe(() => this.load());
+
+        this.removedSearchSubject.pipe(
+            debounceTime(350), distinctUntilChanged()).subscribe(() => this.loadRemoved());
+
     }
 
     selectMsic(code: string) {
@@ -195,7 +224,7 @@ export class ClientsComponent implements OnInit {
     }
 
     openView(client: Client) {
-        this.viewingClient.set(client);   // show card data instantly
+        this.viewingClient.set(client);
         this.showView.set(true);
         this.viewLoading.set(true);
 
@@ -301,6 +330,104 @@ export class ClientsComponent implements OnInit {
             this.saving.set(false);
             this.error.set(err.error?.message || 'Failed to update client.');
         }
+        });
+    }
+
+    openConfirm(state: ConfirmState) { this.confirmState.set(state); }
+ 
+    closeConfirm() {
+        if (this.confirmBusy()) return;
+        this.confirmState.set(null);
+    }
+ 
+    runConfirm() {
+        const state = this.confirmState();
+        if (!state) return;
+        this.confirmBusy.set(true);
+        state.action();
+    }
+
+    openRemove(client: Client, event: Event) {
+        event.stopPropagation();
+        this.openConfirm({
+            title: 'Remove client',
+            message: `Remove "${client.name}" from your client list?`,
+            detail: 'The record is hidden but all linked invoices are kept intact. Contact your administrator to restore it if needed.',
+            confirmLabel: 'Remove',
+            action: () => {
+                this.http.delete<any>(`${this.api}/${client.id}`).subscribe({
+                    next: () => {
+                        this.confirmBusy.set(false);
+                        this.confirmState.set(null);
+                        if (this.viewingClient()?.id === client.id) this.closeView();
+                        this.successMsg.set(`${client.name} removed successfully.`);
+                        this.load();
+                        setTimeout(() => this.successMsg.set(''), 3000);
+                    },
+                    error: (err: any) => {
+                        this.confirmBusy.set(false);
+                        this.confirmState.set(null);
+                        this.error.set(err.error?.message || 'Failed to remove client.');
+                    }
+                });
+            }
+        });
+    }
+
+    toggleRemoved() {
+        if (!this.isAdmin()) return;           // guard — shouldn't be reachable via UI
+        const next = !this.showRemoved();
+        this.showRemoved.set(next);
+        if (next && this.removedClients().length === 0) this.loadRemoved();
+    }
+ 
+    loadRemoved() {
+        if (!this.isAdmin()) return;
+        this.removedLoading.set(true);
+        const qs = this.removedSearch.trim()
+            ? `?search=${encodeURIComponent(this.removedSearch.trim())}` : '';
+ 
+        this.http.get<any>(`${this.api}/removed${qs}`).subscribe({
+            next: (res) => {
+                this.removedClients.set(res.data.clients);
+                this.removedLoading.set(false);
+            },
+            error: () => { this.removedLoading.set(false); }
+        });
+    }
+ 
+    onRemovedSearchChange(value: string) {
+        this.removedSearch = value;
+        this.removedSearchSubject.next(value);
+    }
+ 
+    openRestore(client: Client) {
+        this.openConfirm({
+            title: 'Restore client',
+            message: `Restore "${client.name}"?`,
+            detail: 'They will reappear in the active client list and can be selected in new invoices.',
+            confirmLabel: 'Restore',
+            action: () => {
+                this.http.patch<any>(`${this.api}/${client.id}/restore`, {}).subscribe({
+                    next: () => {
+                        this.confirmBusy.set(false);
+                        this.confirmState.set(null);
+                        this.successMsg.set(`${client.name} restored successfully.`);
+                        // Remove from removed list instantly (optimistic)
+                        this.removedClients.update(list =>
+                            list.filter(c => c.id !== client.id)
+                        );
+                        // Reload active list so restored client reappears
+                        this.load();
+                        setTimeout(() => this.successMsg.set(''), 3000);
+                    },
+                    error: (err: any) => {
+                        this.confirmBusy.set(false);
+                        this.confirmState.set(null);
+                        this.error.set(err.error?.message || 'Failed to restore client.');
+                    }
+                });
+            }
         });
     }
 

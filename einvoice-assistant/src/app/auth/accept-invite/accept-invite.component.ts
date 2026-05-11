@@ -53,10 +53,13 @@ export class AcceptInviteComponent implements OnInit {
     }
 
     ngOnInit() {
+        this.auth.logout(); // Ensure no existing session interferes
+
         this.token = this.route.snapshot.queryParamMap.get('token') ?? '';
     
         if (!this.token) { 
-            this.step.set('invalid'); return; 
+            this.step.set('invalid'); 
+            return; 
         }
     
         // Validate token before showing the form

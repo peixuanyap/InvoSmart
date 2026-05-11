@@ -441,6 +441,175 @@
 
 .msic-backdrop { position: fixed; inset: 0; z-index: 199; background: transparent; }
 
+/* ── Remove button inside view modal header ── */
+.btn-remove-inline {
+  display: flex; align-items: center; gap: 5px;
+  background: transparent; color: var(--red);
+  border: 1.5px solid var(--red); border-radius: 999px;
+  padding: 7px 18px; font-size: 0.8rem; font-weight: 600;
+  cursor: pointer; font-family: inherit; transition: background 0.15s;
+}
+.btn-remove-inline:hover { background: #fef2f2; }
+ 
+/* ══ CONFIRM MODAL ═══════════════════════════════════════════ */
+.confirm-backdrop {
+  z-index: 1100;         /* above view/edit modals at 1000 */
+  align-items: center;   /* vertically centred — it's a small dialog */
+  padding: 24px 16px;
+}
+ 
+.confirm-modal {
+  background: var(--white); border-radius: 16px;
+  width: 100%; max-width: 400px;
+  padding: 32px 28px 24px;
+  box-shadow: 0 24px 60px rgba(0,0,0,0.22);
+  text-align: center;
+  animation: modalIn 0.22s cubic-bezier(0.22,1,0.36,1) both;
+}
+ 
+.confirm-icon-wrap {
+  width: 60px; height: 60px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  margin: 0 auto 18px;
+}
+.confirm-icon-wrap .material-icons { font-size: 28px; }
+.confirm-icon-danger { background: #fef2f2; color: var(--red); }
+ 
+.confirm-title   { font-size: 1.1rem; font-weight: 700; color: var(--gray-900); margin: 0 0 8px; }
+.confirm-message { font-size: 0.875rem; color: var(--gray-700); margin: 0 0 6px; line-height: 1.5; }
+.confirm-detail  { font-size: 0.78rem; color: var(--gray-500); margin: 0 0 24px; line-height: 1.5; }
+ 
+.confirm-actions { display: flex; gap: 10px; justify-content: center; }
+ 
+.btn-confirm-cancel {
+  padding: 0 22px; height: 42px;
+  background: var(--white); color: var(--gray-700);
+  border: 1.5px solid var(--gray-200); border-radius: 10px;
+  font-size: 0.875rem; font-weight: 600; font-family: inherit;
+  cursor: pointer; transition: background 0.15s;
+}
+.btn-confirm-cancel:hover:not(:disabled) { background: var(--gray-50); }
+.btn-confirm-cancel:disabled { opacity: 0.5; cursor: not-allowed; }
+ 
+.btn-confirm-action {
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 26px; height: 42px;
+  color: var(--white); border: none; border-radius: 10px;
+  font-size: 0.875rem; font-weight: 700; font-family: inherit;
+  cursor: pointer; transition: opacity 0.15s;
+}
+.btn-confirm-action:disabled      { opacity: 0.6; cursor: not-allowed; }
+.btn-confirm-action:hover:not(:disabled) { opacity: 0.88; }
+.btn-confirm-danger               { background: var(--red); }
+ 
+.btn-spinner-sm {
+  width: 14px; height: 14px;
+  border: 2px solid rgba(255,255,255,0.35); border-top-color: var(--white);
+  border-radius: 50%; animation: spin2 0.65s linear infinite; display: inline-block;
+}
+ 
+/* ══ REMOVED CLIENTS PANEL ══════════════════════════════════ */
+ 
+/* Toggle button — sits between stats row and search bar */
+.removed-toggle-row {
+  margin-bottom: 12px;
+}
+ 
+.btn-removed-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 14px; border-radius: 20px;
+  border: 1.5px solid var(--gray-200);
+  background: var(--white); color: var(--gray-500);
+  font-size: 0.82rem; font-weight: 600;
+  font-family: inherit; cursor: pointer;
+  transition: all 0.15s;
+}
+.btn-removed-toggle:hover { border-color: var(--gray-400); color: var(--gray-700); }
+.btn-removed-toggle.active {
+  border-color: var(--amber); background: #fef3c7; color: #92400e;
+}
+ 
+.removed-count-badge {
+  background: var(--red); color: var(--white);
+  font-size: 0.68rem; font-weight: 700;
+  padding: 1px 7px; border-radius: 20px; min-width: 18px;
+  text-align: center;
+}
+ 
+/* Removed panel container */
+.removed-panel {
+  background: #fffbeb;
+  border: 1.5px solid #fde68a;
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+}
+ 
+.removed-panel-header { margin-bottom: 14px; }
+.removed-panel-title {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 0.95rem; font-weight: 700; color: var(--gray-700);
+  margin-bottom: 4px;
+}
+.removed-panel-sub {
+  font-size: 0.78rem; color: var(--gray-500); margin: 0;
+}
+ 
+/* Empty state inside panel */
+.removed-empty {
+  text-align: center; padding: 24px 16px;
+  color: var(--gray-400); font-size: 0.82rem;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+}
+ 
+/* List of removed clients */
+.removed-list {
+  display: flex; flex-direction: column; gap: 2px;
+}
+ 
+.removed-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 10px 12px;
+  background: var(--white); border: 1px solid #fde68a;
+  border-radius: 10px; transition: background 0.12s;
+}
+.removed-row:hover { background: #fffbeb; }
+ 
+.removed-row-left  { display: flex; align-items: center; gap: 12px; min-width: 0; }
+ 
+/* Avatar dimmed for removed clients */
+.removed-avatar { opacity: 0.5; }
+ 
+.removed-row-info  { min-width: 0; }
+.removed-row-name  {
+  font-size: 0.875rem; font-weight: 600; color: var(--gray-500);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.removed-row-meta  {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  margin-top: 3px;
+}
+.removed-meta-item {
+  font-size: 0.72rem; color: var(--gray-400);
+  display: flex; align-items: center; gap: 3px;
+}
+ 
+/* Restore button */
+.btn-restore {
+  display: flex; align-items: center; gap: 5px;
+  padding: 6px 14px; border-radius: 8px;
+  background: var(--white); color: var(--green);
+  border: 1.5px solid var(--green);
+  font-size: 0.78rem; font-weight: 600;
+  font-family: inherit; cursor: pointer;
+  flex-shrink: 0; transition: background 0.15s;
+}
+.btn-restore:hover { background: #f0fdf4; }
+ 
+/* Restore confirm modal variant — green */
+.confirm-icon-restore { background: #f0fdf4; color: var(--green); }
+.btn-confirm-restore  { background: var(--green); }
+
 /* ── Responsive ── */
 @media (max-width: 600px) {
   .modal-backdrop   { padding: 0; align-items: flex-end; }

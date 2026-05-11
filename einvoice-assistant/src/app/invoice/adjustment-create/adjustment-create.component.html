@@ -1,0 +1,494 @@
+<!-- adjustment-create.component.html -->
+<div class="page-wrap form-page">
+
+  <!-- ── Page header ──────────────────────────────────────────── -->
+  <div class="form-page-header">
+    <div>
+      <h1 class="page-title">{{ cfg().title }}</h1>
+      <p class="page-sub">{{ cfg().subtitle }}</p>
+    </div>
+    <div class="form-header-actions">
+      <button type="button" class="btn-cancel" (click)="cancel()">Cancel</button>
+      <button type="button" class="btn-save-draft">Save Draft</button>
+      <button type="button" class="btn-submit"
+              [disabled]="saving()" (click)="submit()">
+        @if (saving()) { <span class="btn-spinner"></span> }
+        <span class="material-icons" style="font-size:16px">send</span>
+        {{ cfg().submitLabel }}
+      </button>
+    </div>
+  </div>
+
+  <!-- ── Error banner ──────────────────────────────────────────── -->
+  @if (error()) {
+    <div class="error-banner">
+      <span class="material-icons" style="font-size:16px">error_outline</span>
+      {{ error() }}
+    </div>
+  }
+
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <div class="invoice-layout">
+
+      <!-- ── Left sticky nav ──────────────────────────────────── -->
+      <aside class="invoice-nav">
+        <nav>
+          <button type="button" class="inv-nav-item" [class.active]="activeSection()==='reference'"
+                  (click)="scrollTo('reference')">
+            <span class="material-icons inv-nav-icon">link</span>
+            Original invoice
+          </button>
+          <button type="button" class="inv-nav-item" [class.active]="activeSection()==='docinfo'"
+                  (click)="scrollTo('docinfo')">
+            <span class="material-icons inv-nav-icon">info</span>
+            Document info
+          </button>
+          <button type="button" class="inv-nav-item" [class.active]="activeSection()==='items'"
+                  (click)="scrollTo('items')">
+            <span class="material-icons inv-nav-icon">list_alt</span>
+            {{ cfg().itemsLabel }}
+          </button>
+          @if (cfg().showRefundPayment) {
+            <button type="button" class="inv-nav-item" [class.active]="activeSection()==='refundpay'"
+                    (click)="scrollTo('refundpay')">
+              <span class="material-icons inv-nav-icon">payments</span>
+              Refund payment
+            </button>
+          }
+          <button type="button" class="inv-nav-item" [class.active]="activeSection()==='additional'"
+                  (click)="scrollTo('additional')">
+            <span class="material-icons inv-nav-icon">notes</span>
+            Additional info
+          </button>
+        </nav>
+      </aside>
+
+      <div class="invoice-content">
+
+        <!-- ══ SECTION 1 — ORIGINAL INVOICE REFERENCE ══ -->
+        <div class="inv-card" id="sec-reference">
+          <div class="inv-card-title">
+            Original invoice reference
+            <span class="tag-mandatory">Mandatory</span>
+          </div>
+
+          <!-- Search -->
+          <div class="field-group">
+            <label class="field-label">Search original invoice <span class="req">*</span></label>
+            <div class="search-wrap" style="position:relative">
+              <span class="material-icons search-icon-inner">search</span>
+              <input
+                type="text"
+                class="field-input search-input-inner"
+                placeholder="Search by invoice no., client name, or LHDN UUID…"
+                [value]="invSearchQuery()"
+                (input)="onSearchInput($event)"
+                (blur)="closeDropdown()"
+                [class.input-locked]="!!originalInvoice()"
+                [readonly]="!!originalInvoice()">
+
+              @if (invSearchLoading()) {
+                <span class="material-icons search-spin">autorenew</span>
+              }
+              @if (originalInvoice()) {
+                <button type="button" class="btn-clear-ref" (click)="clearOriginalInvoice()" title="Clear selection">
+                  <span class="material-icons" style="font-size:16px">close</span>
+                </button>
+              }
+
+              <!-- Dropdown results -->
+              @if (showSearchDropdown() && invSearchResults().length > 0) {
+                <div class="search-dropdown">
+                  @for (r of invSearchResults(); track r.id) {
+                    <div class="search-result-row" (mousedown)="selectOriginalInvoice(r)">
+                      <div class="result-id">{{ r.invoice_number }}</div>
+                      <div class="result-client">{{ r.client_name }}</div>
+                      <div class="result-meta">
+                        {{ formatDate(r.issue_date) }}
+                        &bull;
+                        {{ formatAmount(r.total_payable_amount) }}
+                        <span class="result-validated">
+                          <span class="material-icons" style="font-size:12px">verified</span>
+                          Validated
+                        </span>
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+              @if (showSearchDropdown() && !invSearchLoading() && invSearchResults().length === 0 && invSearchQuery().length >= 2) {
+                <div class="search-dropdown search-empty">
+                  No validated invoices found for "{{ invSearchQuery() }}"
+                </div>
+              }
+            </div>
+            <span class="field-hint">
+              Only validated invoices can be referenced. Invoices within 72 hours can be cancelled directly instead.
+            </span>
+          </div>
+
+          <!-- Original invoice snapshot (shown after selection) -->
+          @if (originalInvoice(); as inv) {
+            <div class="orig-invoice-card">
+              <div class="orig-inv-header">
+                <div class="orig-inv-badge">
+                  <span class="material-icons" style="font-size:14px">receipt_long</span>
+                  Original invoice
+                </div>
+                <div class="orig-inv-status">
+                  <span class="material-icons" style="font-size:14px;color:#16a34a">verified</span>
+                  Validated by LHDN
+                </div>
+              </div>
+              <div class="orig-inv-grid">
+                <div class="orig-inv-field">
+                  <span class="oif-label">Invoice number</span>
+                  <span class="oif-value">{{ inv.invoice_number }}</span>
+                </div>
+                <div class="orig-inv-field">
+                  <span class="oif-label">Issue date</span>
+                  <span class="oif-value">{{ formatDate(inv.issue_date) }}</span>
+                </div>
+                <div class="orig-inv-field">
+                  <span class="oif-label">Client</span>
+                  <span class="oif-value">{{ inv.client_name }}</span>
+                </div>
+                <div class="orig-inv-field">
+                  <span class="oif-label">Original total</span>
+                  <span class="oif-value oif-amount">{{ formatAmount(inv.total_payable_amount) }}</span>
+                </div>
+              </div>
+              <div class="orig-inv-uuid">
+                <span class="oif-label">LHDN UUID <span class="tag-mandatory">Required for submission</span></span>
+                <span class="oif-uuid">{{ inv.lhdn_uuid }}</span>
+              </div>
+            </div>
+          } @else {
+            <div class="orig-invoice-placeholder">
+              <span class="material-icons" style="font-size:28px;color:#b4b2a9">receipt_long</span>
+              <p>Search and select a validated invoice above to auto-fill client details and enable submission.</p>
+            </div>
+          }
+
+          <!-- Client details (read-only, populated from original) -->
+          @if (originalInvoice()) {
+            <div class="section-divider">
+              <span>Client details — locked to original invoice</span>
+            </div>
+            <div class="field-row-3">
+              <div class="field-group">
+                <label class="field-label">Client name</label>
+                <input formControlName="clientName" type="text" class="field-input field-readonly" readonly>
+              </div>
+              <div class="field-group">
+                <label class="field-label">TIN</label>
+                <input formControlName="clientTin" type="text" class="field-input field-readonly" readonly>
+              </div>
+              <div class="field-group">
+                <label class="field-label">ID type / number</label>
+                <div class="field-readonly-pair">
+                  <input formControlName="clientIdType" type="text" class="field-input field-readonly" readonly style="width:70px">
+                  <input formControlName="clientIdNo"   type="text" class="field-input field-readonly" readonly>
+                </div>
+              </div>
+            </div>
+            <div class="field-row-3">
+              <div class="field-group">
+                <label class="field-label">SST</label>
+                <input formControlName="clientSst" type="text" class="field-input field-readonly" readonly>
+              </div>
+              <div class="field-group">
+                <label class="field-label">Phone</label>
+                <input formControlName="clientPhone" type="text" class="field-input field-readonly" readonly>
+              </div>
+              <div class="field-group">
+                <label class="field-label">Email</label>
+                <input formControlName="clientEmail" type="text" class="field-input field-readonly" readonly>
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Address</label>
+              <input formControlName="clientAddress" type="text" class="field-input field-readonly" readonly>
+            </div>
+            <div class="readonly-note">
+              <span class="material-icons" style="font-size:14px">lock</span>
+              Client details are inherited from the original invoice and cannot be changed.
+            </div>
+          }
+        </div>
+
+        <!-- ══ SECTION 2 — DOCUMENT INFO ══ -->
+        <div class="inv-card" id="sec-docinfo">
+          <div class="inv-card-title">
+            Document information
+          </div>
+
+          <div class="field-row-2">
+            <div class="field-group">
+              <label class="field-label">Document number <span class="req">*</span></label>
+              <div class="field-with-btn">
+                <input formControlName="docNumber" type="text" class="field-input"
+                       [placeholder]="cfg().prefix + '-YYYYMM-0001'">
+                <button type="button" class="btn-regen" (click)="generateDocNumber()" title="Regenerate">
+                  <span class="material-icons" style="font-size:15px">refresh</span>
+                </button>
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Issue date <span class="req">*</span></label>
+              <input formControlName="issueDate" type="date" class="field-input">
+            </div>
+          </div>
+
+          <div class="field-row-2">
+            <div class="field-group">
+              <label class="field-label">Currency</label>
+              <input formControlName="origCurrency" type="text" class="field-input field-readonly" readonly>
+              <span class="field-hint">Inherited from original invoice</span>
+            </div>
+          </div>
+
+          <!-- Reason -->
+          <div class="field-group">
+            <label class="field-label">Reason <span class="req">*</span></label>
+            <div class="reason-chips">
+              @for (preset of cfg().reasonPresets; track preset) {
+                <button type="button"
+                        class="reason-chip"
+                        [class.active]="selectedReason() === preset"
+                        [class.active]="selectedReason() === preset"
+                        (click)="selectReason(preset)">
+                  {{ preset }}
+                </button>
+              }
+            </div>
+            <textarea formControlName="reason" rows="2" class="field-input field-textarea"
+                      [placeholder]="'Describe the reason for this ' + cfg().prefix.toLowerCase() + ' in detail…'"
+                      style="margin-top:8px"></textarea>
+            @if (f('reason')?.invalid && f('reason')?.touched) {
+              <span class="field-error">Reason is required</span>
+            }
+            <span class="field-hint">This description will be included in the LHDN submission.</span>
+          </div>
+        </div>
+
+        <!-- ══ SECTION 3 — LINE ITEMS ══ -->
+        <div class="inv-card" id="sec-items">
+          <div class="inv-card-title">
+            {{ cfg().itemsLabel }}
+            <div class="tax-option-row">
+              <label class="field-label" style="margin:0">Tax option</label>
+              <select formControlName="taxOption" class="field-input field-select" style="width:auto;min-width:160px">
+                <option value="exclusive">Tax exclusive</option>
+                <option value="inclusive">Tax inclusive</option>
+              </select>
+            </div>
+          </div>
+
+          @if (cfg().diffSign === '-') {
+            <div class="items-notice items-notice-info">
+              <span class="material-icons" style="font-size:14px">info</span>
+              Enter the quantity and amounts being {{ cfg().prefix === 'CN' ? 'credited' : 'refunded' }}.
+              Individual line amounts should not exceed the corresponding original invoice lines.
+            </div>
+          } @else {
+            <div class="items-notice items-notice-warn">
+              <span class="material-icons" style="font-size:14px">add_circle_outline</span>
+              Enter the additional charges being applied on top of the original invoice.
+            </div>
+          }
+
+          <div class="items-table-wrap">
+            <table class="items-table">
+              <thead>
+                <tr>
+                  <th><div class="tbl-wide">Description</div></th>
+                  <th><div class="tbl-mid">Classification</div></th>
+                  <th><div class="tbl-num">Unit Price (RM)</div></th>
+                  <th><div class="tbl-sm">UoM</div></th>
+                  <th><div class="tbl-sm">Qty</div></th>
+                  <th><div class="tbl-num">Amount (RM)</div></th>
+                  <th><div class="tbl-num">Discount (RM)</div></th>
+                  <th><div class="tbl-mid">Tax Type</div></th>
+                  <th><div class="tbl-sm">Tax %</div></th>
+                  <th><div class="tbl-num">{{ cfg().amountLabel }}</div></th>
+                  <th style="width:36px"></th>
+                </tr>
+              </thead>
+              <tbody formArrayName="items">
+                @for (item of items.controls; track $index; let i = $index) {
+                  <tr [formGroupName]="i">
+                    <td><input formControlName="itemName" type="text" class="tbl-input tbl-wide"
+                               placeholder="Item description"></td>
+                    <td>
+                      <select formControlName="classifCode" class="tbl-input tbl-select tbl-mid">
+                        @for (c of classifCodes; track c.Code) {
+                          <option [value]="c.Code">{{ c.Code }} — {{ c.Description }}</option>
+                        }
+                      </select>
+                    </td>
+                    <td><input formControlName="unitPrice" type="number" min="0" step="0.01" class="tbl-input tbl-num"></td>
+                    <td>
+                      <select formControlName="uom" class="tbl-input tbl-select tbl-sm">
+                        @for (u of uomCodes; track u.Code) {
+                          <option [value]="u.Code">{{ u.Code }} — {{ u.Description }}</option>
+                        }
+                      </select>
+                    </td>
+                    <td><input formControlName="quantity" type="number" min="0.0001" step="0.0001" class="tbl-input tbl-sm"></td>
+                    <td><input formControlName="amount"    type="text" class="tbl-input tbl-num tbl-computed" readonly></td>
+                    <td><input formControlName="discount"  type="number" min="0" step="0.01" class="tbl-input tbl-num"></td>
+                    <td>
+                      <select formControlName="taxType" class="tbl-input tbl-select tbl-mid">
+                        @for (t of taxTypes; track t.Code) {
+                          <option [value]="t.Code">{{ t.Code }} — {{ t.Description }}</option>
+                        }
+                      </select>
+                    </td>
+                    <td><input formControlName="taxPercent" type="number" min="0" max="100" class="tbl-input tbl-sm"></td>
+                    <td><input formControlName="lineTotal"  type="text" class="tbl-input tbl-num tbl-computed" readonly></td>
+                    <td>
+                      <button type="button" class="btn-del-row" (click)="removeItem(i)" [disabled]="items.length === 1">
+                        <span class="material-icons" style="font-size:16px">delete_outline</span>
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          <button type="button" class="btn-add-line" (click)="addItem()">
+            <span class="material-icons">add</span> Add line item
+          </button>
+
+          <!-- Totals -->
+          <div class="totals-box">
+            <div class="total-row">
+              <span>Amount excluding tax</span>
+              <span>RM {{ taxExclusiveAmount().toFixed(2) }}</span>
+            </div>
+            <div class="total-row">
+              <span>Tax amount</span>
+              <span>RM {{ totalTax().toFixed(2) }}</span>
+            </div>
+            <div class="total-row total-grand">
+              <span>{{ cfg().grandLabel }}</span>
+              <span>RM {{ grandTotal().toFixed(2) }}</span>
+            </div>
+          </div>
+
+          <!-- Diff vs original -->
+          @if (originalInvoice()) {
+            <div class="diff-box">
+              <div class="diff-item">
+                <span class="diff-label">Original invoice total</span>
+                <span class="diff-value">{{ formatAmount(originalInvoice()!.total_payable_amount) }}</span>
+              </div>
+              <div class="diff-item">
+                <span class="diff-label">{{ cfg().diffSign === '-' ? 'Adjustment' : 'Additional charge' }}</span>
+                <span class="diff-value diff-adjustment">
+                  {{ cfg().diffSign }} RM {{ grandTotal().toFixed(2) }}
+                </span>
+              </div>
+              <div class="diff-item diff-item-result">
+                <span class="diff-label">Net result</span>
+                <span class="diff-value">{{ formatAmount(remaining()) }}</span>
+              </div>
+            </div>
+          }
+        </div>
+
+        <!-- ══ SECTION 4 — REFUND PAYMENT (refund note only) ══ -->
+        @if (cfg().showRefundPayment) {
+          <div class="inv-card" id="sec-refundpay">
+            <div class="inv-card-title">
+              Refund payment details
+              <span class="tag-mandatory">Required for refund notes</span>
+            </div>
+
+            <div class="toggle-check-row">
+              <label class="toggle-check">
+                <input type="checkbox" formControlName="showRefundPayment">
+                <span class="toggle-check-label">Include refund payment information</span>
+              </label>
+            </div>
+
+            @if (fv('showRefundPayment')) {
+              <div class="sub-section">
+                <div class="field-row-2">
+                  <div class="field-group">
+                    <label class="field-label">Payment mode <span class="req">*</span></label>
+                    <select formControlName="refundPaymentMode" class="field-input field-select">
+                      @for (m of paymentModes; track m.Code) {
+                        <option [value]="m.Code">{{ m.Code }} — {{ m.Description }}</option>
+                      }
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">Account / reference no.</label>
+                    <input formControlName="refundAccountRef" type="text"
+                           placeholder="e.g. bank account no. or cheque no." class="field-input">
+                  </div>
+                </div>
+                <div class="field-row-2">
+                  <div class="field-group">
+                    <label class="field-label">Refund date</label>
+                    <input formControlName="refundDate" type="date" class="field-input">
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">Refund amount (RM)</label>
+                    <input formControlName="refundAmount" type="number" min="0" step="0.01"
+                           placeholder="0.00" class="field-input">
+                    <span class="field-hint">Leave blank to use the computed total above.</span>
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
+        }
+
+        <!-- ══ SECTION 5 — ADDITIONAL INFO ══ -->
+        <div class="inv-card" id="sec-additional">
+          <div class="inv-card-title">
+            Additional information
+            <span class="tag-optional">Optional</span>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">Internal remarks</label>
+            <textarea formControlName="additionalInfo" rows="3" class="field-input field-textarea"
+                      placeholder="Internal notes (not submitted to LHDN)…"></textarea>
+          </div>
+
+          <div class="field-row-2">
+            <div class="field-group">
+              <label class="field-label">Customs form no.</label>
+              <input formControlName="customFormNo" type="text" class="field-input"
+                     placeholder="e.g. CF-2024-0001">
+              <span class="field-hint">If goods return involves customs declaration</span>
+            </div>
+            <div class="field-group">
+              <label class="field-label">K2 form no.</label>
+              <input formControlName="customK2FormNo" type="text" class="field-input"
+                     placeholder="e.g. K2-2024-0001">
+              <span class="field-hint">K2 customs export declaration (if applicable)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom actions -->
+        <div class="bottom-actions">
+          <button type="button" class="btn-cancel" (click)="cancel()">Cancel</button>
+          <button type="button" class="btn-save-draft">Save as Draft</button>
+          <button type="submit" class="btn-submit" [disabled]="saving()">
+            @if (saving()) { <span class="btn-spinner"></span> }
+            <span class="material-icons" style="font-size:16px">send</span>
+            {{ cfg().submitLabel }}
+          </button>
+        </div>
+
+      </div><!-- /invoice-content -->
+    </div><!-- /invoice-layout -->
+  </form>
+</div>

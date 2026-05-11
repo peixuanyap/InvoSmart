@@ -5,6 +5,8 @@ import {
     updateClientService,
     deleteClientService,
     getClientStatsService,
+    getRemovedClientsByCompanyService,
+    restoreClientService,
 } from '../models/clientModel.js';
 
 const handleResponse = (res, statusCode, message, data = null) => {
@@ -115,3 +117,40 @@ export const deleteClient = async (req, res, next) => {
         handleResponse(res, 200, 'Client removed');
     } catch (error) { next(error); }
 };
+
+export const getRemovedClients = async (req, res, next) => {
+    try {
+        const companyId = req.user.company_id;
+        if (!companyId)
+            return handleResponse(res, 400, 'Your account is not linked to a company');
+ 
+        const role = req.user.role;
+        if (!['admin', 'super_admin'].includes(role))
+            return handleResponse(res, 403, 'Only admins can view removed clients');
+ 
+        const search = (req.query.search || '').trim();
+        const clients = await getRemovedClientsByCompanyService(companyId, search);
+ 
+        handleResponse(res, 200, 'Removed clients retrieved', { clients });
+    } catch (error) { next(error); }
+};
+
+export const restoreClient = async (req, res, next) => {
+    try {
+        const companyId = req.user.company_id;
+        const id = parseInt(req.params.id);
+ 
+        const role = req.user.role;
+        if (!['admin', 'super_admin'].includes(role))
+            return handleResponse(res, 403, 'Only admins can restore clients');
+ 
+        const restored = await restoreClientService(id, companyId);
+ 
+        if (!restored)
+            return handleResponse(res, 404, 'Client not found or is already active');
+ 
+        console.log(`✓ Client ${id} restored by user ${req.user.id}`);
+        handleResponse(res, 200, 'Client restored successfully', restored);
+    } catch (error) { next(error); }
+};
+

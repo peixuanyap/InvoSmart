@@ -118,9 +118,9 @@ export class AuthService {
     return this.isBrowser ? localStorage.getItem("token") : null;
   }
 
-  // Admin - usermanagement
-  getCompanyUsers(): Observable<any> {
-    return this.http.get(`${this.adminUrl}/users`);
+  getCompanyUsers(search = ''): Observable<any> {
+    const params = search ? `?search=${encodeURIComponent(search)}` : '';
+    return this.http.get<any>(`${this.adminUrl}/users${params}`);
   }
 
   inviteStaff(data: {

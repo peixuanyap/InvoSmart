@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 import { adminGuard } from './core/guards/admin.guard';
 import { permission, permissionAll, permissionAny } from './core/guards/permission.guard';
+import { AdjustmentCreateComponent } from './invoice/adjustment-create/adjustment-create.component';
 
 export const routes: Routes = [
     // Public — no login needed
@@ -22,6 +23,14 @@ export const routes: Routes = [
     { path: 'credit-notes', canActivate: [authGuard, permission('can_view_history')], loadComponent: () => import('./invoice/credit-notes.component').then(m => m.CreditNotesComponent) },
     { path: 'debit-notes', canActivate: [authGuard, permission('can_view_history')], loadComponent: () => import('./invoice/debit-notes.component').then(m => m.DebitNotesComponent) },
     { path: 'refunds', canActivate: [authGuard, permission('can_view_history')], loadComponent: () => import('./invoice/refunds.component').then(m => m.RefundsComponent) },
+
+    { path: 'credit-notes/new', component: AdjustmentCreateComponent, data: { adjType: 'credit_note' }, canActivate: [authGuard, permission('can_upload')] },
+    { path: 'debit-notes/new', component: AdjustmentCreateComponent, data: { adjType: 'debit_note' }, canActivate: [authGuard, permission('can_upload')]},
+    { path: 'refunds/new', component: AdjustmentCreateComponent, data: { adjType: 'refund' }, canActivate: [authGuard, permission('can_upload')] },
+
+    { path: 'credit-notes/:id/edit', component: AdjustmentCreateComponent, data: { adjType: 'credit_note', editMode: true }, canActivate: [authGuard, permission('can_upload')] },
+    { path: 'debit-notes/:id/edit', component: AdjustmentCreateComponent, data: { adjType: 'debit_note', editMode: true }, canActivate: [authGuard, permission('can_upload')] },
+    { path: 'refunds/:id/edit', component: AdjustmentCreateComponent, data: { adjType: 'refund', editMode: true }, canActivate: [authGuard, permission('can_upload')] },
 
     { path: 'clients', canActivate: [authGuard], loadComponent: () => import('./clients/clients.component').then(m => m.ClientsComponent) },
     { path: 'clients/add',canActivate: [authGuard, permission('can_upload')], loadComponent: () => import('./clients/add-client.component').then(m => m.AddClientComponent) },
