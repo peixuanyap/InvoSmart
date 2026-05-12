@@ -1,0 +1,289 @@
+<div class="landing">
+
+  <!-- ── Navbar ──────────────────────────────────────────────── -->
+  <nav class="nav">
+    <div class="nav-inner">
+      <div class="nav-brand" routerLink="/">
+        <img src="favicon.ico" alt="InvoSmart" class="nav-logo-img">
+        <span class="nav-logo-text">InvoSmart</span>
+      </div>
+      <div class="nav-links" [class.open]="mobileMenuOpen()">
+        <a class="nav-link" href="#features">Features</a>
+        <a class="nav-link" href="#how-it-works">How it works</a>
+        <a class="nav-link" href="#compliance">Compliance</a>
+      </div>
+      <div class="nav-actions">
+        <button class="btn-signin" (click)="goLogin()">Sign in</button>
+        <button class="btn-getstarted" (click)="goRegister()">Get started</button>
+      </div>
+      <button class="nav-hamburger" (click)="toggleMobileMenu()">
+        <span class="material-icons">{{ mobileMenuOpen() ? 'close' : 'menu' }}</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ── Hero ────────────────────────────────────────────────── -->
+  <section class="hero">
+    <div class="hero-badge">
+      <span class="material-icons" style="font-size:14px">verified</span>
+      LHDN MyInvois compliant
+    </div>
+    <h1 class="hero-title">
+      e-Invoicing made<br>
+      <span class="hero-highlight">effortless</span>
+    </h1>
+    <p class="hero-sub">
+      Upload receipts, extract data with AI, generate LHDN-compliant XML invoices,
+      and submit to MyInvois — all from one dashboard.
+    </p>
+    <div class="hero-actions">
+      <button class="btn-hero-primary" (click)="goRegister()">
+        Start free
+      </button>
+      <button class="btn-hero-secondary" (click)="goLogin()">
+        Sign in
+      </button>
+    </div>
+    <!-- <div class="hero-stats">
+      <div class="hero-stat">
+        <span class="hero-stat-num">10k+</span>
+        <span class="hero-stat-label">Invoices processed</span>
+      </div>
+      <div class="hero-stat-divider"></div>
+      <div class="hero-stat">
+        <span class="hero-stat-num">98%</span>
+        <span class="hero-stat-label">Validation pass rate</span>
+      </div>
+      <div class="hero-stat-divider"></div>
+      <div class="hero-stat">
+        <span class="hero-stat-num">&lt;30s</span>
+        <span class="hero-stat-label">Per invoice</span>
+      </div>
+    </div> -->
+  </section>
+
+  <!-- ── Features ─────────────────────────────────────────────── -->
+  <section class="features" id="features">
+    <div class="section-header">
+      <span class="section-badge">Features</span>
+      <h2 class="section-title">Everything you need for<br>Malaysian e-invoicing</h2>
+    </div>
+    <div class="features-grid">
+
+        <div class="feature-card">
+            <div class="feature-icon fi-purple">
+            <span class="material-icons">document_scanner</span>
+            </div>
+            <h3 class="feature-name">AI Document Extraction</h3>
+            <p class="feature-desc">
+            Upload receipts or invoices — our AI reads every field, matches confidence levels,
+            and lets you review before generating the e-invoice.
+            </p>
+        </div>
+
+        <div class="feature-card">
+            <div class="feature-icon fi-orange">
+                <span class="material-icons">download</span>
+            </div>
+
+            <h3 class="feature-name">Document Export</h3>
+
+            <p class="feature-desc">
+                Generate human-readable PDF previews and export structured XML or JSON
+                files compatible with the LHDN MyInvois platform.
+            </p>
+        </div>
+
+        <div class="feature-card">
+            <div class="feature-icon fi-indigo">
+                <span class="material-icons">approval</span>
+            </div>
+
+            <h3 class="feature-name">Approval Workflow</h3>
+
+            <p class="feature-desc">
+                Route invoices through an approval process before submission —
+                administrators can review, approve, or reject invoices with feedback.
+            </p>
+        </div>
+
+        <div class="feature-card">
+            <div class="feature-icon fi-teal">
+            <span class="material-icons">send</span>
+            </div>
+            <h3 class="feature-name">One-Click Submission</h3>
+            <p class="feature-desc">
+            Submit directly to LHDN MyInvois sandbox or production. Track validation status,
+            UUIDs, and rejection reasons in real time.
+            </p>
+        </div>
+
+        <div class="feature-card">
+            <div class="feature-icon fi-cyan">
+                <span class="material-icons">insights</span>
+            </div>
+
+            <h3 class="feature-name">Dashboard Analytics</h3>
+
+            <p class="feature-desc">
+                Monitor invoice trends, submission activity, validation results,
+                and approval status through interactive dashboards and visualizations.
+            </p>
+        </div>
+
+        <div class="feature-card">
+            <div class="feature-icon fi-amber">
+            <span class="material-icons">note_alt</span>
+            </div>
+            <h3 class="feature-name">CN / DN / Refund Notes</h3>
+            <p class="feature-desc">
+            Issue credit notes, debit notes, and refund notes — linked to the original
+            validated invoice with the correct LHDN UUID reference.
+            </p>
+        </div>
+
+        <div class="feature-card">
+            <div class="feature-icon fi-pink">
+            <span class="material-icons">people</span>
+            </div>
+            <h3 class="feature-name">Client Management</h3>
+            <p class="feature-desc">
+            Maintain a client database with TIN, BRN, SST, MSIC codes, and addresses —
+            auto-fill into invoices with one click.
+            </p>
+        </div>
+
+        <div class="feature-card">
+            <div class="feature-icon fi-green">
+            <span class="material-icons">admin_panel_settings</span>
+            </div>
+            <h3 class="feature-name">Role-Based Access</h3>
+            <p class="feature-desc">
+            Invite staff with granular permissions — control who can upload, approve,
+            export, and manage users across your organisation.
+            </p>
+        </div>
+
+    </div>
+  </section>
+
+  <!-- ── How it works ─────────────────────────────────────────── -->
+  <section class="how-section" id="how-it-works">
+    <div class="section-header">
+      <span class="section-badge">How it works</span>
+      <h2 class="section-title">From receipt to LHDN<br>in four steps</h2>
+    </div>
+    <div class="steps-row">
+      <div class="step-card">
+        <div class="step-num">1</div>
+        <h3 class="step-name">Upload</h3>
+        <p class="step-desc">Take a photo or upload a PDF/image of your receipt or invoice.</p>
+      </div>
+      <div class="step-connector">
+        <span class="material-icons">arrow_forward</span>
+      </div>
+      <div class="step-card">
+        <div class="step-num">2</div>
+        <h3 class="step-name">Extract</h3>
+        <p class="step-desc">AI reads every field — supplier, items, tax, amounts — with confidence scores.</p>
+      </div>
+      <div class="step-connector">
+        <span class="material-icons">arrow_forward</span>
+      </div>
+      <div class="step-card">
+        <div class="step-num">3</div>
+        <h3 class="step-name">Review</h3>
+        <p class="step-desc">Correct any low-confidence fields, select the client, and finalise the invoice.</p>
+      </div>
+      <div class="step-connector">
+        <span class="material-icons">arrow_forward</span>
+      </div>
+      <div class="step-card">
+        <div class="step-num">4</div>
+        <h3 class="step-name">Submit</h3>
+        <p class="step-desc">One click sends the XML to MyInvois. Track validation status in real time.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Compliance ──────────────────────────────────────────── -->
+  <section class="compliance" id="compliance">
+    <div class="compliance-inner">
+      <div class="compliance-text">
+        <span class="section-badge" style="background:#ede9fe;color:#7c3aed">Compliance</span>
+        <h2 class="section-title" style="text-align:left">Built for<br>LHDN e-Invoice</h2>
+        <p class="compliance-desc">
+          Every invoice follows the LHDN e-Invoice guideline — UBL 2.1 schema,
+          mandatory fields, tax type codes, classification codes, digital signatures,
+          and consolidated invoice rules.
+        </p>
+        <div class="compliance-list">
+          <div class="compliance-item">
+            <span class="material-icons ci-icon">check_circle</span>
+            All 8 invoice types supported (01–04, 11–14)
+          </div>
+          <div class="compliance-item">
+            <span class="material-icons ci-icon">check_circle</span>
+            Self-billed, consolidated, and foreign currency invoices
+          </div>
+          <div class="compliance-item">
+            <span class="material-icons ci-icon">check_circle</span>
+            SST, service tax, tourism tax, and exemption handling
+          </div>
+          <div class="compliance-item">
+            <span class="material-icons ci-icon">check_circle</span>
+            Digital signature and LHDN UUID tracking
+          </div>
+        </div>
+      </div>
+      <div class="compliance-visual">
+        <div class="xml-preview">
+          <div class="xml-header">
+            <span class="xml-dot xml-dot-r"></span>
+            <span class="xml-dot xml-dot-y"></span>
+            <span class="xml-dot xml-dot-g"></span>
+            <span class="xml-title">invoice.xml</span>
+          </div>
+          <pre class="xml-code"><code>&lt;Invoice xmlns="urn:oasis:names:...Invoice-2"&gt;
+  &lt;cbc:ID&gt;INV-202501-0085&lt;/cbc:ID&gt;
+  &lt;cbc:IssueDate&gt;2025-01-15&lt;/cbc:IssueDate&gt;
+  &lt;cbc:InvoiceTypeCode&gt;01&lt;/cbc:InvoiceTypeCode&gt;
+  &lt;cbc:DocumentCurrencyCode&gt;MYR&lt;/cbc:DocumentCurrencyCode&gt;
+  &lt;cac:AccountingSupplierParty&gt;
+    &lt;cbc:RegistrationName&gt;Your Co.&lt;/cbc:RegistrationName&gt;
+    &lt;cbc:ID schemeID="TIN"&gt;C2345678&lt;/cbc:ID&gt;
+  &lt;/cac:AccountingSupplierParty&gt;
+  &lt;cac:TaxTotal&gt;
+    &lt;cbc:TaxAmount&gt;85.00&lt;/cbc:TaxAmount&gt;
+  &lt;/cac:TaxTotal&gt;
+  &lt;cbc:PayableAmount&gt;4585.00&lt;/cbc:PayableAmount&gt;
+&lt;/Invoice&gt;</code></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── CTA ─────────────────────────────────────────────────── -->
+  <section class="cta">
+    <h2 class="cta-title">Ready to simplify your e-invoicing?</h2>
+    <p class="cta-sub">Create your account in under 2 minutes. No credit card required.</p>
+    <div class="cta-actions">
+      <button class="btn-hero-primary" (click)="goRegister()">
+        Get started free
+        <span class="material-icons" style="font-size:18px">arrow_forward</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- ── Footer ──────────────────────────────────────────────── -->
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <img src="favicon.ico" alt="InvoSmart" style="width:28px;height:28px;border-radius:8px">
+        <span class="footer-logo-text">InvoSmart</span>
+      </div>
+      <div class="footer-copy">&copy; {{ currentYear }} InvoSmart. All rights reserved.</div>
+    </div>
+  </footer>
+
+</div>
