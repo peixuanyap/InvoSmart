@@ -56,7 +56,7 @@ export class App {
   // can_approve_invoices gates: Pending Approvals
   showApprovals = computed(() => this.isAdmin() || this.perms.canApproveInvoices());
   // Admin role gates: Admin Panel
-  showAdmin = computed(() => this.isAdmin());
+  showAdmin = computed(() => this.isAdmin() || this.perms.canManageUsers() || this.perms.canInviteUsers());
 
   constructor(private router: Router) {
     this.currentRoute.set(this.router.url);

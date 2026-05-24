@@ -36,6 +36,26 @@ export class LoginComponent {
         }
     }
 
+    ngOnInit() {
+        // ── Show session error if redirected from interceptor ────────
+        // When a deactivated user's next API call returns 403,
+        // the interceptor navigates here and passes a message via state.
+        const nav = this.router.getCurrentNavigation();
+        const state = nav?.extras?.state as { sessionError?: string } | undefined;
+    
+        if (state?.sessionError) {
+            this.error.set(state.sessionError);
+        }
+    
+        // If using snapshot (if component already loaded):
+        if (typeof window !== 'undefined') {
+            const historyState = history.state as { sessionError?: string };
+            if (historyState?.sessionError) {
+                this.error.set(historyState.sessionError);
+            }
+        }
+    }
+
     submit() {
         this.loginForm.markAllAsTouched();
         if (this.loginForm.invalid) {

@@ -1,8 +1,9 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { PermissionsService } from '../../core/services/permissions.service';
  
 function passwordStrength(control: AbstractControl): ValidationErrors | null {
     const v = control.value as string;
@@ -36,6 +37,7 @@ export class AcceptInviteComponent implements OnInit {
     showCpw   = signal(false);
     
     private token = '';
+    private perms = inject(PermissionsService);
 
     form: any;
 
@@ -53,7 +55,11 @@ export class AcceptInviteComponent implements OnInit {
     }
 
     ngOnInit() {
-        this.auth.logout(); // Ensure no existing session interferes
+        if (this.auth.isLoggedIn()) {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            this.auth.currentUser.set(null);  // reset signal, no navigation
+        }
 
         this.token = this.route.snapshot.queryParamMap.get('token') ?? '';
     
@@ -84,13 +90,20 @@ export class AcceptInviteComponent implements OnInit {
         this.error.set('');
 
         this.auth.acceptInvite({
-            token:           this.token,
-            password:        this.form.value.password!,
+            token: this.token,
+            password: this.form.value.password!,
             confirmPassword: this.form.value.confirmPassword!,
         }).subscribe({
-            next: () => { 
+            next: (res: any) => { 
                 this.loading.set(false); 
+
+                const user = res?.data?.user;
+                if (user?.role) {
+                    this.perms.loadFromRole(user.role);
+                }
+
                 this.step.set('success'); 
+                setTimeout(() => this.router.navigate(['/dashboard']), 1800);
             },
             error: (err: any) => { 
                 this.loading.set(false); 

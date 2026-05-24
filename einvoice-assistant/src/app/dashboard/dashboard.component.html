@@ -10,9 +10,38 @@
         — LHDN MyInvois submission overview
       </p>
     </div>
-    <button class="btn-create" (click)="nav('/invoices/new')">
-      <span class="material-icons">add</span> New Invoice
-    </button>
+    @if (canUpload()) {
+      <div class="split-btn-container">
+        <!-- Primary Action Trigger -->
+        <button class="btn-primary-trigger" (click)="nav('/invoices/new')">
+          <span class="material-icons">add</span>
+          New Invoice
+        </button>
+        
+        <!-- Dropdown Toggle (You can toggle a 'is-open' state variable on click) -->
+        <div class="dropdown-wrapper">
+          <button class="btn-dropdown-toggle" (click)="toggleDropdown()">
+            <span class="material-icons">arrow_drop_down</span>
+          </button>
+          
+          <!-- Dropdown Menu Box -->
+          <div class="dropdown-menu" [class.show]="isDropdownOpen()">
+            <button class="dropdown-item" (click)="nav('/credit-notes/new'); closeDropdown()">
+              <span class="material-icons">note_alt</span>
+              Credit Note
+            </button>
+            <button class="dropdown-item" (click)="nav('/debit-notes/new'); closeDropdown()">
+              <span class="material-icons">request_quote</span>
+              Debit Note
+            </button>
+            <button class="dropdown-item" (click)="nav('/refunds/new'); closeDropdown()">
+              <span class="material-icons">currency_exchange</span>
+              Refund Note
+            </button>
+          </div>
+        </div>
+      </div>
+    }
   </div>
 
   <!-- ── 4 Stat cards ──────────────────────────────────────────── -->

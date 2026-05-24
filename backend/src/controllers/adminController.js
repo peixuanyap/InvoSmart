@@ -325,6 +325,7 @@ export const updateUserRoleAndPermissions = async (req, res, next) => {
         const { id } = req.params;
         const {
             role,
+            department,
             can_upload, can_view_history, can_export,
             can_invite_users, can_manage_users, can_manage_companies, can_approve_invoices,
         } = req.body;
@@ -348,6 +349,13 @@ export const updateUserRoleAndPermissions = async (req, res, next) => {
             await pool.query(
                 'UPDATE users SET role = $1, updated_at = NOW() WHERE id = $2',
                 [role, targetId]
+            );
+        }
+
+        if (department !== undefined) {
+            await pool.query(
+                'UPDATE users SET department = $1, updated_at = NOW() WHERE id = $2',
+                [department || null, targetId]
             );
         }
 

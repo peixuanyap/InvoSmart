@@ -6,7 +6,10 @@ import { AdjustmentCreateComponent } from './invoice/adjustment-create/adjustmen
 
 export const routes: Routes = [
     // Public — no login needed
-    { path: '', redirectTo: '/login', pathMatch: 'full' },
+    { path: '', redirectTo: '/landing', pathMatch: 'full' },
+
+    { path: 'landing',    loadComponent: () => import('./landing/landing.component').then(m => m.LandingComponent) },
+
     { path: 'login', loadComponent: () => import('./auth/login/login.component').then(m => m.LoginComponent) },
     { path: 'register',  loadComponent: () => import('./auth/register/register.component').then(m => m.RegisterComponent) },
     { path: 'verify-email', loadComponent: () => import('./auth/verify-email/verify-email.component').then(m => m.VerifyEmailComponent) },
@@ -16,8 +19,8 @@ export const routes: Routes = [
 
     // Private — login needed
     { path: 'dashboard', canActivate: [authGuard], loadComponent: () => import('./dashboard/dashboard.component').then(m => m.DashboardComponent) },
-    { path: 'invoices',  canActivate: [authGuard], loadComponent: () => import('./invoice/invoice.component').then(m => m.InvoicesComponent) },
-    { path: 'invoices/new', canActivate: [authGuard], loadComponent: () => import('./invoice/invoice-create/invoice-create.component').then(m => m.InvoiceCreateComponent) },
+    { path: 'invoices',  canActivate: [authGuard, permission('can_view_history')], loadComponent: () => import('./invoice/invoice.component').then(m => m.InvoicesComponent) },
+    { path: 'invoices/new', canActivate: [authGuard, permission('can_upload')], loadComponent: () => import('./invoice/invoice-create/invoice-create.component').then(m => m.InvoiceCreateComponent) },
     // { path: 'invoices/:id', canActivate: [authGuard], loadComponent: () => import('./invoice/invoice-detail/invoice-detail.component').then(m => m.InvoiceDetailComponent) },
     
     { path: 'credit-notes', canActivate: [authGuard, permission('can_view_history')], loadComponent: () => import('./invoice/credit-notes.component').then(m => m.CreditNotesComponent) },
@@ -32,7 +35,7 @@ export const routes: Routes = [
     { path: 'debit-notes/:id/edit', component: AdjustmentCreateComponent, data: { adjType: 'debit_note', editMode: true }, canActivate: [authGuard, permission('can_upload')] },
     { path: 'refunds/:id/edit', component: AdjustmentCreateComponent, data: { adjType: 'refund', editMode: true }, canActivate: [authGuard, permission('can_upload')] },
 
-    { path: 'clients', canActivate: [authGuard], loadComponent: () => import('./clients/clients.component').then(m => m.ClientsComponent) },
+    { path: 'clients', canActivate: [authGuard, permission('can_view_history')], loadComponent: () => import('./clients/clients.component').then(m => m.ClientsComponent) },
     { path: 'clients/add',canActivate: [authGuard, permission('can_upload')], loadComponent: () => import('./clients/add-client.component').then(m => m.AddClientComponent) },
     { path: 'clients/:id/edit', canActivate: [authGuard, permission('can_upload')], loadComponent: () => import('./clients/add-client.component').then(m => m.AddClientComponent) },
 
@@ -40,8 +43,8 @@ export const routes: Routes = [
 
     // Admin — login + admin role needed
     { path: 'pending-approvals', canActivate: [authGuard, permission('can_approve_invoices')], loadComponent: () => import('./admin/pending-approval/pending-approval.component').then(m => m.PendingApprovalComponent) },
-    { path: 'user-management', canActivate: [adminGuard], loadComponent: () => import('./admin/user-management/user-management.component').then(m => m.UserManagementComponent) },
+    { path: 'user-management', canActivate: [authGuard, permissionAny(['can_invite_users', 'can_manage_users'])], loadComponent: () => import('./admin/user-management/user-management.component').then(m => m.UserManagementComponent) },
 
     // Fallback
-    { path: '**', redirectTo: '/login' }
+    { path: '**', redirectTo: '/landing' }
 ];

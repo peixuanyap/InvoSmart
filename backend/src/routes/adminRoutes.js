@@ -13,7 +13,7 @@ import {
 } from '../controllers/adminController.js';
 
 import { requireAuth, requireAdmin } from '../middlewares/authMiddleware.js'
-import { can } from '../middlewares/permissionMiddleware.js';
+import { can, canAny } from '../middlewares/permissionMiddleware.js';
 
 const router = express.Router();
 
@@ -21,7 +21,7 @@ router.get('/invite/validate', validateInviteToken);
 router.post('/invite/accept', acceptInvite);
 
 // Protected
-router.get('/users', requireAuth, requireAdmin, getCompanyUsers);
+router.get('/users', requireAuth, canAny(['can_manage_users', 'can_invite_users']), getCompanyUsers);
 
 router.post('/invite', requireAuth, can('can_invite_users'), inviteStaff);
 router.post('/invite/:id/resend', requireAuth, can('can_invite_users'), resendInvite);

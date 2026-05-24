@@ -1,8 +1,9 @@
 // frontend/src/app/dashboard/dashboard.component.ts
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../core/services/auth.service';
+import { PermissionsService } from '../core/services/permissions.service';
 
 @Component({
   selector: 'app-dashboard',
@@ -14,7 +15,11 @@ import { AuthService } from '../core/services/auth.service';
 export class DashboardComponent {
   private readonly router = inject(Router);
   readonly auth = inject(AuthService);
+  readonly perms = inject(PermissionsService);
   currentUser = computed(() => this.auth.currentUser());
+  canUpload = computed(() => this.perms.canUpload());
+
+  isDropdownOpen = signal(false);
 
   greeting = computed(() => {
     const h = new Date().getHours();
@@ -124,6 +129,23 @@ export class DashboardComponent {
     { id:'INV-004', client:'StartupXYZ', init:'S', clr:'#F59E0B', amount:1250,  date:'2026-04-15', status:'Invalid' },
     { id:'INV-005', client:'Enterprise LLC', init:'E', clr:'#22C55E', amount:5600,  date:'2026-04-14', status:'Valid'   },
   ];
+
+  toggleDropdown() {
+    this.isDropdownOpen.update(v => !v);
+  }
+
+  closeDropdown() {
+    this.isDropdownOpen.set(false);
+  }
+
+  // Automatically dismiss menu if user clicks anywhere else on the screen
+  @HostListener('document:click', ['$event'])
+  clickout(event: Event) {
+    const target = event.target as HTMLElement;
+    if (!target.closest('.dropdown-wrapper') && !target.closest('.split-btn-container')) {
+      this.closeDropdown();
+    }
+  }
 
   // ── SVG helpers ───────────────────────────────────────────────
   donutPaths(segs: {pct:number,color:string}[], cx=100,cy=100,r=70,ri=44): string {

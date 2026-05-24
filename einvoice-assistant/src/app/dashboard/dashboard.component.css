@@ -184,6 +184,125 @@
 .st-rejected  { background:#FEE2E2; color:#991B1B; }
 .st-cancelled { background:var(--gray-100); color:var(--gray-500); }
 
+
+/* Main split container */
+.split-btn-container {
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+  overflow: visible;
+  position: relative;
+}
+
+/* Main invoice button */
+.btn-primary-trigger {
+  background: #5B21B6;
+  color: white;
+  border: none;
+
+  height: 42px;
+  padding: 0 16px;
+
+  display: flex;
+  align-items: center;
+  gap: 7px;
+
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-family: inherit;
+
+  border-top-left-radius: 12px;
+  border-bottom-left-radius: 12px;
+
+  cursor: pointer;
+  transition: background .15s ease;
+}
+
+/* Dropdown arrow button */
+.btn-dropdown-toggle {
+  background: #5B21B6;
+  color: white;
+  border: none;
+
+  width: 42px;
+  height: 42px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  border-left: 1px solid rgba(255,255,255,.12);
+
+  border-top-right-radius: 12px;
+  border-bottom-right-radius: 12px;
+
+  cursor: pointer;
+  transition: background .15s ease;
+}
+
+/* Hover */
+.btn-primary-trigger:hover,
+.btn-dropdown-toggle:hover {
+  background: #4C1D95;
+}
+
+.dropdown-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+
+  background: white;
+  border: 1px solid #E5E7EB;
+  border-radius: 14px;
+
+  padding: 6px;
+
+  min-width: 210px;
+
+  box-shadow:
+    0 10px 30px rgba(0,0,0,.08),
+    0 2px 6px rgba(0,0,0,.04);
+
+  z-index: 100;
+}
+
+.dropdown-menu.show {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dropdown-item {
+  height: 42px;
+
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  border: none;
+  background: transparent;
+
+  width: 100%;
+
+  padding: 0 12px;
+
+  border-radius: 10px;
+
+  font-size: 0.82rem;
+  font-weight: 500;
+
+  color: #374151;
+
+  cursor: pointer;
+  transition: all .12s ease;
+}
+
+.dropdown-item:hover {
+  background: #F5F3FF;
+  color: #5B21B6;
+}
+
 /* ── Responsive ── */
 @media (max-width:1200px) {
   .kpi-strip        { grid-template-columns:1fr 1fr; }

@@ -180,13 +180,23 @@ export class AuthService {
   }
   
   private storeSession(response: any) {
-    if (response.token && this.isBrowser) {
-      const { token, ...user } = response;
-
-      localStorage.setItem("token", response.token);
-      localStorage.setItem("user", JSON.stringify(user));
-      this.currentUser.set(user);
-    }
+    if (!this.isBrowser) return;
+ 
+    // ── Normalise the response shape ───────────────────────────────
+    // Handle both shapes:
+    //   login: { token, id, name, email, role, company_id, ... }
+    //   acceptInvite: { token, user: { id, name, email, role, ... } }
+    const token = response.token;
+    if (!token) return;
+ 
+    // If the user fields are nested under a 'user' key, unwrap them
+    const user: any = response.user
+        ? { ...response.user } // acceptInvite shape
+        : (({ token: _t, ...rest }) => rest)(response);  // login shape
+ 
+    localStorage.setItem('token', token);
+    localStorage.setItem('user', JSON.stringify(user));
+    this.currentUser.set(user);
   }
 
   private loadUser(): User | null {

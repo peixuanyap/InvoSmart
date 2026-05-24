@@ -75,7 +75,7 @@ export const getAllUsersByCompanyService = async (companyId, search = '') => {
 
       const result = await client.query(
           `SELECT u.id, u.name, u.email, u.role, u.is_active, u.is_verified,
-                  u.last_login, u.created_at, u.company_id, u.permissions_id,
+                  u.last_login, u.created_at, u.company_id, u.permissions_id, u.department,
                   cb.name AS created_by_name,
                   p.can_upload, p.can_view_history, p.can_export,
                   p.can_invite_users, p.can_manage_users,

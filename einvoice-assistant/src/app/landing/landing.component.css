@@ -40,7 +40,7 @@
   -webkit-font-smoothing: antialiased;
 }
 
-.landing { overflow-x: hidden; }
+.landing { width: 100%; }
 
 /* ══ NAV ══════════════════════════════════════════════════════ */
 .nav {

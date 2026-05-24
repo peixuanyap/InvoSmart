@@ -9,6 +9,23 @@
     </div>
   </div>
 
+  <!-- ── Invite-only access banner ─────────────────────────────
+       Shown when user can invite but cannot manage users.
+       Inline — no popup — tells them upfront what they can do. -->
+  @if (canInviteUsers() && !canManageUsers()) {
+    <div class="access-notice">
+      <span class="material-icons" style="font-size:18px;flex-shrink:0">info</span>
+      <div>
+        <div class="access-notice-title">Invite-only access</div>
+        <div class="access-notice-sub">
+          You can invite new staff members and resend pending invitations.
+          Editing users, changing roles, deactivating, and revoking invitations
+          require the Manage Users permission.
+        </div>
+      </div>
+    </div>
+  }
+
   <!-- Success / Error banners -->
   @if (successMsg()) {
     <div class="banner banner-success">
@@ -153,7 +170,9 @@
             <th>Status</th>
             <th>Last Login / Note</th>
             <th>Created By</th>
-            <th>Actions</th>
+            @if (canManageUsers() || canInviteUsers()) {
+              <th>Actions</th>
+            }
           </tr>
         </thead>
         <tbody>
@@ -180,12 +199,13 @@
                 </td>
                 <td class="text-muted">{{ row.last_login ? formatDate(row.last_login) : '—' }}</td>
                 <td class="text-muted">{{ row.created_by_name || 'System' }}</td>
-                <td>
-                  @if (row.role !== 'super_admin' && !isCurrentUser(row)) {
-                    <div class="action-btns">
-                      <button class="btn-action btn-edit" (click)="openEdit(row)">Edit</button>
-                      @if (row.is_active) {
-                        <button class="btn-action btn-deactivate" (click)="deactivate(row)">Deactivate</button>
+                @if (canManageUsers() || canInviteUsers()) {
+                  <td>
+                    @if (canManageUsers() && row.role !== 'super_admin' && !isCurrentUser(row)) {
+                      <div class="action-btns">
+                        <button class="btn-action btn-edit" (click)="openEdit(row)">Edit</button>
+                        @if (row.is_active) {
+                          <button class="btn-action btn-deactivate" (click)="deactivate(row)">Deactivate</button>
                       } @else {
                         <button class="btn-action btn-activate" (click)="activate(row)">Reactivate</button>
                       }
@@ -195,6 +215,7 @@
                     <span class="text-muted" style="font-size:0.75rem">You</span>
                   }
                 </td>
+              }
               </tr>
             }
 
@@ -219,14 +240,20 @@
                 </td>
                 <td class="text-muted">Not yet accepted</td>
                 <td class="text-muted">{{ row.invited_by_name }}</td>
-                <td>
-                  <div class="action-btns">
-                    <button class="btn-action btn-resend" (click)="resendInvite(row)">
-                      {{ isExpired(row) ? 'Re-invite' : 'Resend' }}
-                    </button>
-                    <button class="btn-action btn-revoke" (click)="revokeInvite(row)">Revoke</button>
-                  </div>
-                </td>
+                @if (canManageUsers() || canInviteUsers()) {
+                  <td>
+                    <div class="action-btns">
+                      @if (canInviteUsers()) {
+                        <button class="btn-action btn-resend" (click)="resendInvite(row)">
+                          {{ isExpired(row) ? 'Re-invite' : 'Resend' }}
+                        </button>
+                      }
+                      @if (canManageUsers()) {
+                        <button class="btn-action btn-revoke" (click)="revokeInvite(row)">Revoke</button>
+                      }
+                    </div>
+                  </td>
+                }
               </tr>
             }
 
@@ -365,7 +392,7 @@
 }
 
 <!-- ══ EDIT USER MODAL ════════════════════════════════════════ -->
-@if (showEdit()) {
+@if (showEdit() && canManageUsers()) {
   <div class="modal-backdrop" (click)="closeEdit()">
     <div class="modal" (click)="$event.stopPropagation()">
 
@@ -402,6 +429,12 @@
               <option value="admin">Admin</option>
             </select>
             <span class="field-hint">Changing to Admin grants all permissions automatically</span>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">Department / Branch</label>
+            <input formControlName="department" type="text"
+                  placeholder="e.g. KL Sentral Branch" class="field-input">
           </div>
 
           <div class="field-group">

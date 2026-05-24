@@ -1,9 +1,10 @@
-import { Component, OnInit, signal, computed } from '@angular/core';
+import { Component, OnInit, signal, computed, inject } from '@angular/core';
 import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule, FormBuilder, Validators } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { PermissionsService } from '../../core/services/permissions.service';
 
 type Role = 'admin' | 'staff';
 
@@ -131,8 +132,15 @@ export class UserManagementComponent implements OnInit {
     confirmState  = signal<ConfirmState | null>(null);
     confirmBusy   = signal(false);
 
+    private auth  = inject(AuthService);
+    private perms = inject(PermissionsService);
+
     currentUser = computed(() => this.auth.currentUser());
     isSuperAdmin = computed(() => this.currentUser()?.role === 'super_admin');
+    isAdmin = computed(() => this.currentUser()?.role === 'admin');
+
+    canManageUsers = computed(() => this.isSuperAdmin() || this.isAdmin() || this.perms.canManageUsers());
+    canInviteUsers = computed(() => this.isSuperAdmin() || this.isAdmin() || this.perms.canInviteUsers());
 
     inviteForm: any;
     editForm: any;
@@ -156,7 +164,7 @@ export class UserManagementComponent implements OnInit {
         can_approve_invoices: true
     };
 
-    constructor(private auth: AuthService, private fb: FormBuilder) {
+    constructor(private fb: FormBuilder) {
         this.inviteForm = this.fb.group({
             name: ['', [Validators.required, Validators.minLength(2)]],
             email: ['', [Validators.required, Validators.email]],
@@ -174,6 +182,7 @@ export class UserManagementComponent implements OnInit {
 
         this.editForm = this.fb.group({
             role: ['staff', Validators.required],
+            department: [''],
             can_upload: [false],
             can_view_history: [false],
             can_export: [false],
@@ -265,6 +274,7 @@ export class UserManagementComponent implements OnInit {
         // Pre-fill form with current user values
         this.editForm.patchValue({
             role: user.role,
+            department: user.department || '',
             can_upload: user.can_upload ?? true,
             can_view_history: user.can_view_history ?? true,
             can_export: user.can_export ?? true,
