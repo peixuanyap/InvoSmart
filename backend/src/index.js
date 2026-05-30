@@ -8,8 +8,10 @@ import profileRoutes from './routes/profileRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import adminRotes from './routes/adminRoutes.js';
 import clientRoutes from './routes/clientRoutes.js';
+import invoiceRoutes from './routes/invoiceRoutes.js';
 import errorHandling from './middlewares/errorHandler.js';
 import initDatabase from './data/initDatabase.js';
+import runMigrations from './data/migrate.js';
 
 import { getAccessToken, validateTaxpayer } from './services/lhdnService.js';
 
@@ -35,9 +37,9 @@ app.use('/api', profileRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRotes);
 app.use('/api/clients', clientRoutes);
+app.use('/api/invoices', invoiceRoutes);
 
-// Create user table if it doesn't exist
-initDatabase();
+initDatabase().then(() => runMigrations());;
 
 // Testing POSTGRESQL connection
 app.get('/', async (req, res) => {
@@ -120,6 +122,14 @@ app.get('/test-tin', async (req, res) => {
 });
 
 // Error handling middleware
+// Handle body too large (e.g. base64 attachments exceeding limit)
+app.use((err, req, res, next) => {
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ statusCode: 413, message: 'Request too large. Maximum payload size is 50 MB.' });
+  }
+  next(err);
+});
+
 app.use(errorHandling);
 
 app.listen(port, () => {
