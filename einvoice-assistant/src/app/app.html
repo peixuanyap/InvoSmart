@@ -8,15 +8,17 @@
 <!-- ══ APP SHELL — sidebar + topbar + content ══════════════════ -->
 @if (showShell()) {
   <div class="app-shell" [class.sidebar-collapsed]="sidebarCollapsed">
-
     <!-- ── Sidebar ─────────────────────────────────────────────── -->
     <aside class="sidebar">
-
       <!-- Logo -->
       <div class="sidebar-logo" (click)="navigate('/dashboard')">
         <div class="sidebar-logo-icon">
-          <img src="favicon.ico" alt="InvoSmart" class="logo-img"
-               style="width:37px;height:37px;border-radius:10px"/>
+          <img
+            src="favicon.ico"
+            alt="InvoSmart"
+            class="logo-img"
+            style="width: 37px; height: 37px; border-radius: 10px"
+          />
         </div>
         @if (!sidebarCollapsed) {
           <div class="sidebar-logo-text">
@@ -28,91 +30,146 @@
 
       <!-- Nav items -->
       <nav class="sidebar-nav">
-
         <!-- Dashboard — always visible to any logged-in user -->
-        <div class="nav-item" [class.active]="isActive('/dashboard')"
-             (click)="navigate('/dashboard')">
+        <div
+          class="nav-item"
+          [class.active]="isActive('/dashboard')"
+          (click)="navigate('/dashboard')"
+        >
           <span class="material-icons nav-icon">dashboard</span>
-          @if (!sidebarCollapsed) { <span class="nav-label">Dashboard</span> }
+          @if (!sidebarCollapsed) {
+            <span class="nav-label">Dashboard</span>
+          }
         </div>
 
         <!-- Invoices — requires can_view_history -->
         @if (showInvoices()) {
-          <div class="nav-item" [class.active]="isActive('/invoices')"
-               (click)="navigate('/invoices')">
+          <div
+            class="nav-item"
+            [class.active]="isActive('/invoices')"
+            (click)="navigate('/invoices')"
+          >
             <span class="material-icons nav-icon">receipt_long</span>
             @if (!sidebarCollapsed) {
               <span class="nav-label">Invoices</span>
-              <span class="nav-badge">12</span>
+              <span class="nav-badge" [class.nav-badge-active]="isActive('/invoices')">{{
+                invoiceCount()
+              }}</span>
             }
           </div>
 
-          <div class="nav-item" [class.active]="isActive('/credit-notes')"
-               (click)="navigate('/credit-notes')">
+          <div
+            class="nav-item"
+            [class.active]="isActive('/credit-notes')"
+            (click)="navigate('/credit-notes')"
+          >
             <span class="material-icons nav-icon">note_alt</span>
             @if (!sidebarCollapsed) {
               <span class="nav-label">Credit Notes</span>
-              <span class="nav-badge nav-badge-sm">3</span>
+              <span class="nav-badge" [class.nav-badge-active]="isActive('/credit-notes')">{{
+                creditNoteCount()
+              }}</span>
             }
           </div>
 
-          <div class="nav-item" [class.active]="isActive('/debit-notes')"
-               (click)="navigate('/debit-notes')">
+          <div
+            class="nav-item"
+            [class.active]="isActive('/debit-notes')"
+            (click)="navigate('/debit-notes')"
+          >
             <span class="material-icons nav-icon">request_quote</span>
             @if (!sidebarCollapsed) {
               <span class="nav-label">Debit Notes</span>
-              <span class="nav-badge nav-badge-sm">2</span>
+              <span class="nav-badge" [class.nav-badge-active]="isActive('/debit-notes')">{{
+                debitNoteCount()
+              }}</span>
             }
           </div>
 
-          <div class="nav-item" [class.active]="isActive('/refunds')"
-               (click)="navigate('/refunds')">
+          <div
+            class="nav-item"
+            [class.active]="isActive('/refunds')"
+            (click)="navigate('/refunds')"
+          >
             <span class="material-icons nav-icon">currency_exchange</span>
             @if (!sidebarCollapsed) {
               <span class="nav-label">Refunds</span>
-              <span class="nav-badge nav-badge-sm">1</span>
+              <span class="nav-badge" [class.nav-badge-active]="isActive('/refunds')">{{
+                refundCount()
+              }}</span>
             }
           </div>
         }
 
         <!-- Pending Approvals — requires can_approve_invoices -->
         @if (showApprovals()) {
-          <div class="nav-item" [class.active]="isActive('/pending-approvals')"
-               (click)="navigate('/pending-approvals')">
+          <div
+            class="nav-item nav-item-pending"
+            [class.active]="isActive('/pending-approvals')"
+            (click)="navigate('/pending-approvals')"
+          >
             <span class="material-icons nav-icon">pending_actions</span>
             @if (!sidebarCollapsed) {
               <span class="nav-label">Pending Approvals</span>
-              <span class="nav-badge nav-badge-amber">7</span>
+              <span
+                class="nav-badge nav-badge-amber"
+                [class.nav-badge-amber-active]="isActive('/pending-approvals')"
+                >{{ pendingCount() }}</span
+              >
             }
           </div>
         }
 
         <!-- Clients — requires can_view_history -->
         @if (showInvoices()) {
-          <div class="nav-item" [class.active]="isActive('/clients')"
-               (click)="navigate('/clients')">
+          <div
+            class="nav-item"
+            [class.active]="isActive('/clients')"
+            (click)="navigate('/clients')"
+          >
             <span class="material-icons nav-icon">people</span>
-            @if (!sidebarCollapsed) { <span class="nav-label">Clients</span> }
+            @if (!sidebarCollapsed) {
+              <span class="nav-label">Clients</span>
+            }
           </div>
         }
 
+        <!-- My Invoices — requires can_upload -->
+        <div
+          class="nav-item"
+          [class.active]="isActive('/my-invoices')"
+          (click)="navigate('/my-invoices')"
+        >
+          <span class="material-icons nav-icon">assignment_ind</span>
+          @if (!sidebarCollapsed) {
+            <span class="nav-label">My Invoices</span>
+            <span class="nav-badge" [class.nav-badge-active]="isActive('/my-invoices')">{{
+              myInvoiceCount()
+            }}</span>
+          }
+        </div>
+
         <!-- Profile — always visible -->
-        <div class="nav-item" [class.active]="isActive('/profile')"
-             (click)="navigate('/profile')">
+        <div class="nav-item" [class.active]="isActive('/profile')" (click)="navigate('/profile')">
           <span class="material-icons nav-icon">person</span>
-          @if (!sidebarCollapsed) { <span class="nav-label">Profile</span> }
+          @if (!sidebarCollapsed) {
+            <span class="nav-label">Profile</span>
+          }
         </div>
 
         <!-- Admin Panel — admin/super_admin role only -->
         @if (showAdmin()) {
-          <div class="nav-item nav-item-admin"
-               [class.active]="isActive('/user-management')"
-               (click)="navigate('/user-management')">
+          <div
+            class="nav-item nav-item-admin"
+            [class.active]="isActive('/user-management')"
+            (click)="navigate('/user-management')"
+          >
             <span class="material-icons nav-icon">manage_accounts</span>
-            @if (!sidebarCollapsed) { <span class="nav-label">Admin Panel</span> }
+            @if (!sidebarCollapsed) {
+              <span class="nav-label">Admin Panel</span>
+            }
           </div>
         }
-
       </nav>
 
       <!-- User info at bottom -->
@@ -128,12 +185,10 @@
           </button>
         </div>
       }
-
     </aside>
 
     <!-- ── Main area ────────────────────────────────────────────── -->
     <div class="main-area">
-
       <!-- Topbar -->
       <header class="topbar">
         <div class="topbar-left">
@@ -144,7 +199,7 @@
         <div class="topbar-right">
           <div class="topbar-search">
             <span class="material-icons topbar-search-icon">search</span>
-            <input type="text" placeholder="Search invoices..." class="topbar-search-input">
+            <input type="text" placeholder="Search invoices..." class="topbar-search-input" />
           </div>
           <button class="topbar-icon-btn">
             <span class="material-icons">notifications</span>
@@ -157,7 +212,6 @@
       <main class="page-content">
         <router-outlet />
       </main>
-
     </div>
   </div>
 }
@@ -171,11 +225,13 @@
       </div>
       <div class="confirm-title">Confirm Logout</div>
       <div class="confirm-sub">Are you sure you want to sign out?</div>
- 
+
       <div class="confirm-footer">
         <button class="btn-cancel-modal" (click)="closeConfirm()">Cancel</button>
         <button class="btn-confirm-logout" (click)="confirmLogout()">
-          @if (processingLogout()) { <span class="btn-spinner"></span> }
+          @if (processingLogout()) {
+            <span class="btn-spinner"></span>
+          }
           Logout
         </button>
       </div>
