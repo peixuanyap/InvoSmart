@@ -18,6 +18,20 @@
     </div>
   </div>
 
+  <!-- ── Loading / Error ──────────────────────────────────────── -->
+  @if (loading()) {
+    <div class="loading-msg">
+      <span class="material-icons" style="animation:spin 1s linear infinite;display:inline-block">autorenew</span>
+      Loading pending invoices…
+    </div>
+  }
+  @if (errorMsg()) {
+    <div class="error-banner">
+      <span class="material-icons" style="font-size:16px">error_outline</span>
+      {{ errorMsg() }}
+    </div>
+  }
+
   <!-- ── Stats cards ───────────────────────────────────────────── -->
   <div class="stats-row">
     <div class="stat-card stat-pending">
