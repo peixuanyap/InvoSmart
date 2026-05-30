@@ -1,5 +1,5 @@
 <!-- document-list.component.html -->
-<div class="page-wrap">
+<div class="page-wrap" (click)="closeDownloadMenu()">
 
   <!-- ── Header ─────────────────────────────────────────────── -->
   <div class="page-header">
@@ -22,21 +22,21 @@
         <div class="filter-label">SEARCH</div>
         <div class="search-wrap">
           <span class="material-icons search-icon">search</span>
-          <input [(ngModel)]="searchText" type="text"
+          <input [ngModel]="searchQuery" (input)="onSearchChange($any($event.target).value)" type="text"
                  placeholder="Doc ID, client or created by…" class="filter-input">
         </div>
       </div>
       <div class="filter-group">
         <div class="filter-label">DATE FROM</div>
-        <input [(ngModel)]="dateFrom" type="date" class="filter-input filter-date">
+        <input [ngModel]="dateFrom" (change)="dateFrom=$any($event.target).value; syncChips()" type="date" class="filter-input filter-date">
       </div>
       <div class="filter-group">
         <div class="filter-label">DATE TO</div>
-        <input [(ngModel)]="dateTo" type="date" class="filter-input filter-date">
+        <input [ngModel]="dateTo" (change)="dateTo=$any($event.target).value; syncChips()" type="date" class="filter-input filter-date">
       </div>
       <div class="filter-group filter-status">
         <div class="filter-label">STATUS</div>
-        <select [(ngModel)]="statusFilter" class="filter-input filter-select">
+        <select [ngModel]="statusFilter" (ngModelChange)="statusFilter=$event; onFilterChange()" class="filter-input filter-select">
           @for (s of cfg().statuses; track s) {
             <option [value]="s">{{ s }}</option>
           }
@@ -51,7 +51,7 @@
         </div>
       </div>
       <div class="filter-btns">
-        <button class="btn-apply" (click)="applyFilters()">Apply</button>
+        <button class="btn-apply" (click)="onFilterChange()">Apply</button>
         <button class="btn-clear-filter" (click)="clearAll()">Clear</button>
       </div>
     </div>
@@ -94,8 +94,10 @@
           } @else if (filteredDocs().length === 0) {
             <tr>
               <td colspan="10" class="td-empty">
-                <span class="material-icons empty-icon">inbox</span>
-                <span>No {{ cfg().title.toLowerCase() }} found</span>
+                <div class="td-empty-content">
+                  <span class="material-icons empty-icon">inbox</span>
+                  <span>No {{ cfg().title.toLowerCase() }} found</span>
+                </div>
               </td>
             </tr>
           } @else {
@@ -131,7 +133,7 @@
                 <!-- Status -->
                 <td class="col-status">
                   <span class="status-badge" [class]="statusClass(doc.status)">
-                    {{ doc.status }}
+                    {{ statusLabel(doc.status) }}
                   </span>
                 </td>
 
@@ -177,6 +179,14 @@
                       </button>
                     }
 
+                    <!-- Submit for approval — draft only -->
+                    @if (canSubmitDoc(doc)) {
+                      <button class="icon-btn icon-btn-approve" title="Submit for approval"
+                              (click)="submitDocument(doc)">
+                        <span class="material-icons">send</span>
+                      </button>
+                    }
+
                     <!-- Approve — can_approve_invoices AND status is Pending -->
                     @if (canApprovDoc(doc)) {
                       <button class="icon-btn icon-btn-approve" title="Approve for LHDN"
@@ -185,10 +195,23 @@
                       </button>
                     }
 
-                    <!-- Download — always visible -->
-                    <button class="icon-btn" title="Download PDF" (click)="downloadDocument(doc.id)">
-                      <span class="material-icons">download</span>
-                    </button>
+                    <!-- Download dropdown -->
+                    <div class="download-wrap" (click)="$event.stopPropagation()">
+                      <button class="icon-btn" title="Download"
+                              (click)="toggleDownloadMenu(doc.id, $event)">
+                        <span class="material-icons">download</span>
+                      </button>
+                      @if (activeDownloadId() === doc.id) {
+                        <div class="download-menu">
+                          <button class="dl-item" (click)="downloadDocument(doc.id, 'pdf')">
+                            <span class="material-icons">picture_as_pdf</span> PDF
+                          </button>
+                          <button class="dl-item" (click)="downloadDocument(doc.id, 'json')">
+                            <span class="material-icons">data_object</span> JSON
+                          </button>
+                        </div>
+                      }
+                    </div>
 
                     <!-- Cancel — can_upload AND status is Draft or Pending -->
                     @if (canCancel(doc)) {
@@ -210,8 +233,22 @@
 
     @if (!loading() && filteredDocs().length > 0) {
       <div class="table-footer">
-        Showing <strong>{{ filteredDocs().length }}</strong> of
-        <strong>{{ allDocs().length }}</strong> {{ cfg().title.toLowerCase() }}
+        <span>Showing <strong>{{ filteredDocs().length }}</strong> of <strong>{{ totalItems() }}</strong> {{ cfg().title.toLowerCase() }}</span>
+        @if (totalPages() > 1) {
+          <div class="pagination">
+            <button class="page-btn" [disabled]="currentPage() <= 1" (click)="goToPage(currentPage() - 1)">
+              <span class="material-icons">chevron_left</span>
+            </button>
+            @for (p of [].constructor(totalPages()); track $index) {
+              <button class="page-btn" [class.active]="currentPage() === $index + 1" (click)="goToPage($index + 1)">
+                {{ $index + 1 }}
+              </button>
+            }
+            <button class="page-btn" [disabled]="currentPage() >= totalPages()" (click)="goToPage(currentPage() + 1)">
+              <span class="material-icons">chevron_right</span>
+            </button>
+          </div>
+        }
       </div>
     }
   </div>

@@ -647,3 +647,26 @@ select option[value="__add__"] {
   .tax-option-row { margin-left: 0; width: 100%; margin-top: 8px; }
   .inv-card-title { flex-wrap: wrap; }
 }
+/* ── Edit mode loading ── */
+.loading-inv {
+  display: flex; align-items: center; gap: 8px;
+  color: #6b7280; font-size: 0.875rem; padding: 16px 0;
+}
+.spin-icon { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Optional field label suffix ── */
+.field-opt { font-weight: 400; color: var(--gray-400, #9ca3af); font-size: 0.68rem; }
+
+/* ── Invoice number conflict highlight ── */
+.field-conflict { border-color: #dc2626 !important; background: #fef2f2 !important; }
+.field-error { font-size: 0.7rem; color: #dc2626; margin-top: 2px; }
+/* ── Rejection banner ── */
+.rejection-banner {
+  display: flex; gap: 12px; align-items: flex-start;
+  background: #fef3c7; border: 1px solid #f59e0b; color: #92400e;
+  border-left: 4px solid #f59e0b;
+  padding: 14px 18px; border-radius: 8px;
+  margin-bottom: 18px; font-size: 0.875rem; line-height: 1.5;
+}
+.rejection-banner .material-icons { font-size: 20px; flex-shrink: 0; margin-top: 1px; }

@@ -217,12 +217,22 @@
 .icon-btn .material-icons { font-size: 18px; }
 
 /* ── Empty / loading ── */
-.td-loading, .td-empty {
-  text-align: center; padding: 48px;
-  color: var(--gray-400); font-size: 0.875rem;
+.td-loading,
+.td-empty {
+  text-align: center;
+  padding: 60px 16px;
+  color: var(--gray-400);
+  font-size: 0.875rem;
+  vertical-align: middle;
 }
-.td-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.empty-icon { font-size: 36px; color: var(--gray-300); }
+
+.td-empty-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}.empty-icon { font-size: 36px; color: var(--gray-300); }
 
 /* ── Table footer ── */
 .table-footer {
@@ -264,3 +274,39 @@
 
 /* ── Approved status badge ── */
 .st-approved { background: #dbeafe; color: #1d4ed8; }
+/* ── Pagination ── */
+.table-footer {
+  display: flex; justify-content: space-between; align-items: center;
+  flex-wrap: wrap; gap: 8px;
+}
+.pagination { display: flex; gap: 4px; align-items: center; }
+.page-btn {
+  border: 1px solid var(--gray-200); background: #fff; border-radius: 6px;
+  width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; font-size: 0.8rem; color: var(--gray-600, #6b7280); transition: all .15s;
+}
+.page-btn:hover:not(:disabled) { background: var(--gray-50); border-color: var(--gray-300); }
+.page-btn.active { background: var(--purple); color: #fff; border-color: var(--purple); font-weight: 600; }
+.page-btn:disabled { opacity: .4; cursor: not-allowed; }
+.page-btn .material-icons { font-size: 18px; }
+
+/* ── New status badges ── */
+.st-submitted { background: #dbeafe; color: #1e40af; }
+.st-rejected  { background: #fee2e2; color: #991b1b; }
+/* ── Download dropdown ── */
+.download-wrap { position: relative; display: inline-block; }
+.download-menu {
+  position: absolute; right: 0; top: 100%; z-index: 200;
+  background: #fff; border: 1px solid var(--gray-200);
+  border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.10);
+  min-width: 130px; padding: 4px 0; margin-top: 4px;
+}
+.dl-item {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 8px 14px;
+  background: none; border: none; cursor: pointer;
+  font-size: 0.82rem; color: var(--gray-700); font-family: inherit;
+  text-align: left; transition: background 0.12s;
+}
+.dl-item:hover { background: var(--gray-50); color: var(--purple); }
+.dl-item .material-icons { font-size: 15px; }

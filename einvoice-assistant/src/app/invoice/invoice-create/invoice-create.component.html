@@ -148,22 +148,39 @@
 @if (pageStep() === 'form') {
   <div class="page-wrap form-page">
 
+    @if (loadingInvoice()) {
+      <div class="loading-inv">
+        <span class="material-icons spin-icon">autorenew</span>
+        Loading invoice…
+      </div>
+    }
+
+    <!-- Rejection reason banner — shown in edit mode when invoice was rejected -->
+    @if (editMode() && rejectionReason()) {
+      <div class="rejection-banner">
+        <span class="material-icons">report_problem</span>
+        <div>
+          <strong>This invoice was rejected.</strong> Reason: {{ rejectionReason() }}
+          <br><span style="font-size:0.8rem;opacity:0.85">Please fix the issue and submit again for approval.</span>
+        </div>
+      </div>
+    }
     <div class="form-page-header">
       <div>
-        <h1 class="page-title">Invoice Details</h1>
+        <h1 class="page-title">{{ editMode() ? 'Edit Invoice' : 'Invoice Details' }}</h1>
         <p class="page-sub">{{ uploadMethod() === 'manual' ? 'Enter invoice details manually' : 'Step 3 — Complete invoice details' }}</p>
       </div>
       <div class="form-header-actions">
         <button type="button" class="btn-cancel" (click)="cancel()">Cancel</button>
-        <button type="button" class="btn-save-draft">Save Draft</button>
+        <button type="button" class="btn-save-draft" [disabled]="saving()" (click)="saveAsDraft()">Save as Draft</button>
         <button type="button" class="btn-submit" [disabled]="saving()" (click)="submit()">
           @if (saving()) { <span class="btn-spinner"></span> }
-          Create Invoice
+          {{ editMode() ? 'Submit for Approval' : 'Create Invoice' }}
         </button>
       </div>
     </div>
 
-    @if (uploadMethod() !== 'manual') {
+    @if (uploadMethod() !== 'manual' && !editMode()) {
       <div class="stepper">
         <div class="step step-done"><span class="step-num">1</span><span class="step-label">Upload</span></div>
         <div class="step-line step-line-done"></div>
@@ -269,24 +286,73 @@
             </div>
             @if (fv('showShipping')) {
               <div class="sub-section">
-                <div class="field-row-2">
+                <div class="field-row-3">
                   <div class="field-group">
                     <label class="field-label">Recipient Name</label>
                     <input formControlName="recipientName" type="text" placeholder="e.g. John Doe" class="field-input">
                   </div>
                   <div class="field-group">
+                    <label class="field-label">Recipient TIN <span class="field-opt">(if different from buyer)</span></label>
+                    <input formControlName="recipientTin" type="text" placeholder="e.g. C1234567890" class="field-input">
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">Recipient ID / Passport <span class="field-opt">(individual only)</span></label>
+                    <input formControlName="recipientBrn" type="text" placeholder="NRIC / Passport No." class="field-input">
+                  </div>
+                </div>
+                <span class="field-hint" style="margin-bottom:10px;display:block">
+                  Recipient TIN and ID are required by LHDN when shipping to an individual consumer different from the buyer. For B2B deliveries, leave blank.
+                </span>
+                <div class="field-group">
+                  <label class="field-label">Address Line 1</label>
+                  <input formControlName="shippingAddLine1" type="text" placeholder="Street address" class="field-input">
+                </div>
+                <div class="field-row-2">
+                  <div class="field-group">
+                    <label class="field-label">Address Line 2</label>
+                    <input formControlName="shippingAddLine2" type="text" placeholder="Unit / Floor" class="field-input">
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">Address Line 3</label>
+                    <input formControlName="shippingAddLine3" type="text" placeholder="Building name" class="field-input">
+                  </div>
+                </div>
+                <div class="field-row-4">
+                  <div class="field-group">
+                    <label class="field-label">City</label>
+                    <input formControlName="shippingCity" type="text" placeholder="e.g. Kuala Lumpur" class="field-input">
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">State</label>
+                    <select formControlName="shippingState" class="field-input field-select">
+                      <option value="">Select state…</option>
+                      @for (s of lhdn.stateCodes; track s.Code) {
+                        <option [value]="s.Code">{{ s.Description }}</option>
+                      }
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">Postcode</label>
+                    <input formControlName="shippingPostcode" type="text" placeholder="e.g. 50000" class="field-input">
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">Country</label>
+                    <select formControlName="shippingCountry" class="field-input field-select">
+                      @for (c of lhdn.countryCodes; track c.Code) {
+                        <option [value]="c.Code">{{ c.Code }} — {{ c.Description }}</option>
+                      }
+                    </select>
+                  </div>
+                </div>
+                <div class="field-row-2">
+                  <div class="field-group">
                     <label class="field-label">Shipment ID</label>
                     <input formControlName="shipmentId" type="text" placeholder="e.g. SHP-20240001" class="field-input">
                   </div>
-                </div>
-                <div class="field-group" style="max-width:200px">
-                  <label class="field-label">Freight Charge (RM)</label>
-                  <input formControlName="freightCharge" type="number" min="0" placeholder="0.00" class="field-input">
-                </div>
-                <div class="field-group">
-                  <label class="field-label">Shipping Address</label>
-                  <textarea formControlName="shippingAddress" rows="2" class="field-input field-textarea"
-                            placeholder="Full shipping address…"></textarea>
+                  <div class="field-group">
+                    <label class="field-label">Freight Charge (RM)</label>
+                    <input formControlName="freightCharge" type="number" min="0" placeholder="0.00" class="field-input">
+                  </div>
                 </div>
               </div>
             }
@@ -314,7 +380,7 @@
                     <input formControlName="payeeAccountNo" type="text" placeholder="e.g. 1234567890" class="field-input">
                   </div>
                 </div>
-                <div class="field-row-3">
+                <div class="field-row-2">
                   <div class="field-group">
                     <label class="field-label">Payment Terms</label>
                     <select formControlName="paymentTermType" class="field-input field-select">
@@ -355,11 +421,25 @@
               <div class="field-group">
                 <label class="field-label">Invoice Number <span class="req">*</span></label>
                 <div class="field-with-btn">
-                  <input formControlName="invoiceNumber" type="text" class="field-input" placeholder="INV-YYYYMM-0001">
-                  <button type="button" class="btn-regen" (click)="generateInvoiceNumber()" title="Regenerate">
-                    <span class="material-icons" style="font-size:15px">refresh</span>
+                  <input formControlName="invoiceNumber" type="text"
+                         class="field-input field-readonly"
+                         [class.field-conflict]="numberConflict()"
+                         readonly
+                         [placeholder]="numberLoading() ? 'Generating…' : 'Loading…'">
+                  <button type="button" class="btn-regen"
+                          [disabled]="numberLoading() || saving()"
+                          (click)="generateInvoiceNumber(false)"
+                          title="Get a new number">
+                    <span class="material-icons"
+                          [style.animation]="numberLoading() ? 'spin 1s linear infinite' : 'none'"
+                          style="font-size:15px">refresh</span>
                   </button>
                 </div>
+                @if (numberConflict()) {
+                  <span class="field-error">
+                    Number already taken — click <span class="material-icons" style="font-size:12px;vertical-align:middle">refresh</span> to get a new one
+                  </span>
+                }
               </div>
               <div class="field-group">
                 <label class="field-label">Reference No.</label>
@@ -394,7 +474,45 @@
               <textarea formControlName="description" rows="2" class="field-input field-textarea"
                         placeholder="Brief description of goods or services…"></textarea>
             </div>
-          </div>
+
+            <!-- Billing period (optional) -->
+            <div class="toggle-check-row">
+              <label class="toggle-check">
+                <input type="checkbox" formControlName="showBillingPeriod">
+                <span class="toggle-check-label">Specify billing period</span>
+              </label>
+            </div>
+            @if (fv('showBillingPeriod')) {
+              <div class="sub-section">
+                <div class="field-hint" style="margin-bottom:8px">
+                  Optional — for recurring services, subscriptions, or retainer invoices covering a specific period.
+                </div>
+                <div class="field-row-3">
+                  <div class="field-group">
+                    <label class="field-label">Period Start</label>
+                    <input formControlName="billingStart" type="date" class="field-input">
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">Period End</label>
+                    <input formControlName="billingEnd" type="date" class="field-input">
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">Frequency</label>
+                    <select formControlName="billingFrequency" class="field-input field-select">
+                      <option value="">Not specified</option>
+                      <option value="Daily">Daily</option>
+                      <option value="Weekly">Weekly</option>
+                      <option value="Biweekly">Biweekly</option>
+                      <option value="Monthly">Monthly</option>
+                      <option value="Quarterly">Quarterly</option>
+                      <option value="Annually">Annually</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            }
+
+          </div><!-- /sec-general -->
 
           <!-- ════ SECTION 3 — ITEMS ════ -->
           <div class="inv-card" id="sec-items">
@@ -666,10 +784,10 @@
           <!-- Bottom actions -->
           <div class="bottom-actions">
             <button type="button" class="btn-cancel" (click)="cancel()">Cancel</button>
-            <button type="button" class="btn-save-draft">Save as Draft</button>
+            <button type="button" class="btn-save-draft" [disabled]="saving()" (click)="saveAsDraft()">Save as Draft</button>
             <button type="submit" class="btn-submit" [disabled]="saving()">
               @if (saving()) { <span class="btn-spinner"></span> }
-              Create Invoice
+              {{ editMode() ? 'Submit for Approval' : 'Create Invoice' }}
             </button>
           </div>
 

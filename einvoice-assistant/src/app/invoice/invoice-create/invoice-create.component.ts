@@ -1,9 +1,10 @@
 import { Component, OnInit, signal, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule, FormBuilder, FormArray, Validators, FormGroup } from '@angular/forms';
-import { Router, RouterModule } from '@angular/router';
+import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
+import { InvoiceService } from '../../core/services/invoice.service';
 
 // ── Types ──────────────────────────────────────────────────────────
 interface Client {
@@ -43,6 +44,14 @@ export class InvoiceCreateComponent implements OnInit {
   readonly lhdn = inject(LhdnLookupService); 
 
   private readonly api = 'http://localhost:5001/api';
+  private route      = inject(ActivatedRoute);
+  private invoiceSvc = inject(InvoiceService);
+
+  // ── Edit mode ────────────────────────────────────────────────────
+  editMode       = signal(false);
+  editId         = signal<number | null>(null);
+  loadingInvoice = signal(false);
+  rejectionReason = signal<string | null>(null);
  
   get taxTypes() { return this.lhdn.taxTypes; } 
   get classifCodes() { return this.lhdn.classificationCodes;} 
@@ -69,6 +78,7 @@ export class InvoiceCreateComponent implements OnInit {
   clients = signal<Client[]>([]);
   saving = signal(false);
   error = signal('');
+  invoiceSettings = signal<any>(null);
  
   // ── Main invoice form ───────────────────────────────────────────
   form = this.fb.group({
@@ -80,8 +90,11 @@ export class InvoiceCreateComponent implements OnInit {
     clientAddress:   [''],
     // shipping
     showShipping:    [false],
-    recipientName:   [''], shipmentId: [''], freightCharge: [''],
-    shippingAddress: [''],
+    recipientName:   [''], recipientTin: [''], recipientBrn: [''],
+    shipmentId:      [''], freightCharge: [''],
+    shippingAddLine1: [''], shippingAddLine2: [''], shippingAddLine3: [''],
+    shippingCity:    [''], shippingState:   [''],
+    shippingPostcode: [''], shippingCountry: ['MYS'],
     // payment info
     showPaymentInfo: [false],
     paymentMode:     ['03'], payeeAccountNo: [''],
@@ -89,12 +102,17 @@ export class InvoiceCreateComponent implements OnInit {
     prepaymentRefId: [''], prepaidAmount: [''], prepaidDate: [''],
  
     // 2. General info
-    invoiceNumber:   ['', Validators.required],
-    referenceNo:     [''],
-    invoiceDate:     [new Date().toISOString().slice(0,10), Validators.required],
-    currency:        ['MYR'],
-    exchangeRate:    [1],
-    description:     [''],
+    invoiceNumber:    ['', Validators.required],
+    referenceNo:      [''],
+    invoiceDate:      [new Date().toISOString().slice(0,10), Validators.required],
+    currency:         ['MYR'],
+    exchangeRate:     [1],
+    description:      [''],
+    // Billing period (optional — for recurring/subscription invoices)
+    showBillingPeriod: [false],
+    billingStart:     [''],
+    billingEnd:       [''],
+    billingFrequency: [''],
  
     // 3. Items
     taxOption:       ['exclusive'],
@@ -116,42 +134,54 @@ export class InvoiceCreateComponent implements OnInit {
     // 6. Attachments (file names only — actual upload handled separately)
     attachments: this.fb.array([]),
   });
+
+  private _formValues = signal<any>(null);
+
+  private syncFormValues() {
+    this._formValues.set(this.form.getRawValue());
+  }
+
+  private subscribeFormSync() {
+    this.form.valueChanges.subscribe(() => this.syncFormValues());
+    this.syncFormValues();
+  }
  
   // ── Computed totals ─────────────────────────────────────────────
   subtotal = computed(() => {
-    let s = 0;
-    for (const item of this.items.controls) {
-      const qty = +item.get('quantity')?.value || 0;
-      const up = +item.get('unitPrice')?.value || 0;
-      const disc= +item.get('discount')?.value  || 0;
-      s += (qty * up) - disc;
-    }
-    return s;
+    const v = this._formValues();
+    if (!v?.items) return 0;
+    return (v.items as any[]).reduce((sum: number, item: any) => {
+      const qty = +item.quantity || 0;
+      const up = +item.unitPrice || 0;
+      const disc = +item.discount || 0;
+      return sum + (qty * up) - disc;
+    }, 0);
   });
  
   totalTax = computed(() => {
-    let t = 0;
-    for (const item of this.items.controls) {
-      const qty = +item.get('quantity')?.value || 0;
-      const up = +item.get('unitPrice')?.value || 0;
-      const disc = +item.get('discount')?.value || 0;
-      const taxPct= +item.get('taxPercent')?.value || 0;
-      const base = (qty * up) - disc;
-      t += base * taxPct / 100;
-    }
-    return t;
+    const v = this._formValues();
+    if (!v?.items) return 0;
+    return (v.items as any[]).reduce((t: number, it: any) => {
+      const qty    = +it.quantity   || 0;
+      const up     = +it.unitPrice  || 0;
+      const disc   = +it.discount   || 0;
+      const taxPct = +it.taxPercent || 0;
+      const base   = (qty * up) - disc;
+      return t + (base * taxPct / 100);
+    }, 0);
   });
  
-  chargeTotal = computed(() => +this.f('chargeAmount')?.value || 0);
-  discountGiven = computed(() => +this.f('discountAmount')?.value || 0);
- 
+  chargeTotal   = computed(() => +(this._formValues()?.chargeAmount  || 0));
+  discountGiven = computed(() => +(this._formValues()?.discountAmount || 0));
+
   taxExclusiveAmount = computed(() => this.subtotal() - this.discountGiven() + this.chargeTotal());
   taxInclusiveAmount = computed(() => this.taxExclusiveAmount() + this.totalTax());
- 
+
   rounding = computed(() => {
-    if (!this.form.get('roundingEnabled')?.value) return 0;
+    if (!this._formValues()?.roundingEnabled) return 0;
     const total = this.taxInclusiveAmount();
-    return Math.round(total * 100) / 100 - total;
+    const rounded = Math.round(total / 0.05) * 0.05;
+    return Math.round((rounded - total) * 100) / 100;
   });
  
   grandTotal = computed(() => this.taxInclusiveAmount() + this.rounding());
@@ -162,9 +192,91 @@ export class InvoiceCreateComponent implements OnInit {
   get attachments(): FormArray { return this.form.get('attachments') as FormArray; }
  
   ngOnInit() {
+    this.subscribeFormSync();
     this.loadClients();
-    this.generateInvoiceNumber();
-    this.addItem(); // start with one empty item row
+    const id = this.route.snapshot.paramMap.get('id');
+    if (id) {
+      this.editMode.set(true);
+      this.editId.set(+id);
+      this.loadingInvoice.set(true);
+      this.pageStep.set('form');
+      this.invoiceSvc.getInvoiceById(+id).subscribe({
+        next: (inv) => {
+          this.loadingInvoice.set(false);
+          while (this.items.length) this.items.removeAt(0);
+          this.form.patchValue({
+            clientId:     String(inv.client_id),
+            clientTin:    inv.client_tin      || '',
+            clientIdType: inv.client_reg_type || '',
+            clientIdNo:   inv.client_reg_no   || '',
+            clientSst:    inv.client_sst      || '',
+            clientPhone:  inv.client_phone    || '',
+            clientEmail:  inv.client_email    || '',
+            clientAddress: [
+              inv.client_add1, inv.client_add2, inv.client_add3,
+              inv.client_city,
+              this.lhdn.getState(inv.client_state || ''),
+              inv.client_postcode,
+              this.lhdn.getCountry(inv.client_country || ''),
+            ].filter(Boolean).join(', '),
+            invoiceNumber: inv.invoice_number,
+            invoiceDate:   inv.issue_date?.slice(0, 10) || '',
+            referenceNo:   inv.reference_no  || '',
+            currency:      inv.currency_code,
+            exchangeRate:  Number(inv.currency_exchange_rate),
+            description:   inv.description   || '',
+            taxOption:     inv.tax_option,
+            incoterms:     inv.incoterms      || '',
+            billingStart:  inv.billing_period_start?.slice(0, 10) || '',
+            billingEnd:    inv.billing_period_end?.slice(0, 10)   || '',
+            billingFrequency: (inv as any).billing_frequency || '',
+            showBillingPeriod: !!(inv.billing_period_start || inv.billing_period_end),
+          });
+          if (inv.rejection_reason) this.rejectionReason.set(inv.rejection_reason);
+          for (const line of inv.lines) {
+            const taxLine  = line.tax_lines?.[0];
+            const discount = line.allowance_charges?.find((ac: any) => !ac.charge_indicator);
+            this.addItem();
+            this.items.at(this.items.length - 1).patchValue({
+              itemName:    line.description,
+              classifCode: line.classification_code || '',
+              uom:         line.unit_code,
+              quantity:    line.quantity,
+              unitPrice:   line.unit_price,
+              discount:    discount?.amount || 0,
+              taxType:     taxLine?.tax_type_code || '01',
+              taxPercent:  taxLine?.tax_percent   || 0,
+            });
+          }
+          const docDiscount = inv.doc_allowance_charges?.find((ac: any) => !ac.charge_indicator);
+          const docCharge   = inv.doc_allowance_charges?.find((ac: any) =>  ac.charge_indicator);
+          if (docDiscount) this.form.patchValue({ discountAmount: docDiscount.amount });
+          if (docCharge)   this.form.patchValue({ chargeAmount:   docCharge.amount });
+          if (inv.shipping) {
+            this.form.patchValue({
+              showShipping:     true,
+              recipientName:    inv.shipping.recipient_name  || '',
+              recipientTin:     inv.shipping.recipient_tin   || '',
+              recipientBrn:     inv.shipping.recipient_brn   || '',
+              shipmentId:       inv.shipping.shipment_id     || '',
+              freightCharge:    inv.shipping.freight_charge_amount || 0,
+              shippingAddLine1: inv.shipping.add_line1       || '',
+              shippingAddLine2: inv.shipping.add_line2       || '',
+              shippingAddLine3: inv.shipping.add_line3       || '',
+              shippingCity:     inv.shipping.city            || '',
+              shippingState:    inv.shipping.state           || '',
+              shippingPostcode: inv.shipping.postcode        || '',
+              shippingCountry:  inv.shipping.country_code    || 'MYS',
+            });
+          }
+          if (inv.payment)  this.form.patchValue({ showPaymentInfo: true });
+        },
+        error: () => { this.loadingInvoice.set(false); this.error.set('Failed to load invoice.'); },
+      });
+    } else {
+      this.addItem();
+      this.generateInvoiceNumber(true);
+    }
   }
  
   // ── Clients ──────────────────────────────────────────────────────
@@ -210,13 +322,42 @@ export class InvoiceCreateComponent implements OnInit {
  
   goAddClient() { this.router.navigate(['/clients/add']); }
  
+  numberLoading = signal(false);
+  numberConflict = signal(false); // true when 409, prompt user to refresh
+
   // ── Invoice number ───────────────────────────────────────────────
-  generateInvoiceNumber() {
-    const now = new Date();
-    const yyyy = now.getFullYear();
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const seq = String(Math.floor(Math.random() * 9000) + 1000); // placeholder
-    this.form.patchValue({ invoiceNumber: `INV-${yyyy}${mm}-${seq}` });
+  generateInvoiceNumber(applySettings = false) {
+    this.numberLoading.set(true);
+    this.numberConflict.set(false);
+    this.invoiceSvc.getNextInvoiceNumber().subscribe({
+      next: (res) => {
+        this.form.patchValue({ invoiceNumber: res.invoiceNumber });
+
+        // Apply company defaults
+        if (applySettings && res.settings) {
+          const s = res.settings;
+          this.form.patchValue({
+            currency:        s.defaultCurrency    || 'MYR',
+            paymentMode:     s.defaultPaymentMode || '03',
+            paymentDays:     s.defaultPaymentTerms || 30,
+          });
+          // Apply default tax type and rate to the first item
+          if (this.items.length > 0) {
+            this.items.at(0).patchValue({
+              taxType:    s.defaultTaxType || '01',
+              taxPercent: s.defaultTaxRate ?? 6,
+            });
+          }
+          // isConsolidated can be set on the payload when saving
+          this.invoiceSettings.set(s);
+        }
+        this.numberLoading.set(false);
+      },
+      error: () => {
+        // Fallback if endpoint fails — keep existing value or use local format
+        this.numberLoading.set(false);
+      },
+    });
   }
  
   // ── Items ────────────────────────────────────────────────────────
@@ -234,6 +375,7 @@ export class InvoiceCreateComponent implements OnInit {
       lineTotal: [{ value: 0, disabled: true }],
     }));
     this.subscribeItemCalc(this.items.length - 1);
+    this.syncFormValues();
   }
  
   private subscribeItemCalc(idx: number) {
@@ -257,7 +399,12 @@ export class InvoiceCreateComponent implements OnInit {
     this.form.get('taxOption')?.valueChanges.subscribe(recalc);
   }
  
-  removeItem(i: number) { if (this.items.length > 1) this.items.removeAt(i); }
+  removeItem(i: number) { 
+    if (this.items.length > 1) {
+      this.items.removeAt(i); 
+      this.syncFormValues();
+    }
+  }
  
   lineTotal(i: number): number {
     const item = this.items.at(i);
@@ -282,8 +429,20 @@ export class InvoiceCreateComponent implements OnInit {
   onAttachment(event: Event) {
     const files = (event.target as HTMLInputElement).files;
     if (!files) return;
-    Array.from(files).forEach(f => {
-      this.attachments.push(this.fb.group({ name: [f.name], size: [f.size] }));
+    Array.from(files).forEach(file => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const dataUrl = e.target?.result as string;
+        // dataUrl = "data:image/png;base64,AAAA..." — strip the prefix
+        const base64 = dataUrl.split(',')[1];
+        this.attachments.push(this.fb.group({
+          name:     [file.name],
+          size:     [file.size],
+          mimeType: [file.type],
+          data:     [base64],
+        }));
+      };
+      reader.readAsDataURL(file);
     });
   }
   removeAttachment(i: number) { this.attachments.removeAt(i); }
@@ -373,12 +532,136 @@ export class InvoiceCreateComponent implements OnInit {
   }
  
   // ── Submit ────────────────────────────────────────────────────────
+  saveAsDraft() {
+    const inv = this.form.get('invoiceNumber');
+    const cid = this.form.get('clientId');
+    // Draft only requires invoice number and a client to associate it with
+    if (!inv?.value || !cid?.value) {
+      this.error.set('Please enter an invoice number and select a client before saving as draft.');
+      return;
+    }
+    this.error.set('');
+    this.postInvoice(true);
+  }
+
   submit() {
     this.form.markAllAsTouched();
     if (this.form.invalid) { this.scrollTo('billing'); return; }
+    this.postInvoice(false);
+  }
+
+  private postInvoice(saveAsDraft: boolean) {
     this.saving.set(true);
-    // TODO: POST to /api/invoices
-    setTimeout(() => { this.saving.set(false); this.router.navigate(['/invoices']); }, 1000);
+    this.error.set('');
+    const f = this.form.getRawValue();
+
+    const payload: any = {
+      clientId:            Number(f.clientId!),
+      invoiceNumber:       f.invoiceNumber,
+      issueDate:           f.invoiceDate,
+      referenceNo:         f.referenceNo     || undefined,
+      typeCode:            '01',
+      isConsolidated:      this.invoiceSettings()?.consolidatedInvoice ?? false,
+      currency:            f.currency,
+      exchangeRate:        f.exchangeRate,
+      description:         f.description     || undefined,
+      taxOption:           f.taxOption,
+      totalExcludingTax:   this.taxExclusiveAmount(),
+      totalTaxAmount:      this.totalTax(),
+      totalIncludingTax:   this.taxInclusiveAmount(),
+      allowanceTotalAmount: this.discountGiven(),
+      chargeTotalAmount:    this.chargeTotal(),
+      roundingAmount:       this.rounding(),
+      totalPayableAmount:   this.grandTotal(),
+      chargeAmount:    f.chargeAmount   || 0,
+      chargeReason:    f.chargeReason   || undefined,
+      discountAmount:  f.discountAmount || 0,
+      discountReason:  f.discountReason || undefined,
+      customFormNo:    f.customFormNo   || undefined,
+      customK2FormNo:  f.customK2FormNo || undefined,
+      incoterms:            f.incoterms       || undefined,
+      billingPeriodStart:   f.billingStart    || undefined,
+      billingPeriodEnd:     f.billingEnd      || undefined,
+      billingFrequency:     f.billingFrequency || undefined,
+      saveAsDraft,
+      items: (f.items as any[]).map((it: any) => ({
+        itemName:    it.itemName,    classifCode: it.classifCode,
+        unitPrice:   it.unitPrice,   uom:         it.uom,
+        quantity:    it.quantity,    discount:    it.discount || 0,
+        taxType:     it.taxType,     taxPercent:  it.taxPercent,
+      })),
+    };
+    if (f.showShipping) {
+      payload.shipping = {
+        recipientName:  f.recipientName    || undefined,
+        recipientTin:   f.recipientTin     || undefined,
+        recipientBrn:   f.recipientBrn     || undefined,
+        shipmentId:     f.shipmentId       || undefined,
+        freightCharge:  f.freightCharge    || 0,
+        addLine1:       f.shippingAddLine1 || undefined,
+        addLine2:       f.shippingAddLine2 || undefined,
+        addLine3:       f.shippingAddLine3 || undefined,
+        city:           f.shippingCity     || undefined,
+        state:          f.shippingState    || undefined,
+        postcode:       f.shippingPostcode || undefined,
+        countryCode:    f.shippingCountry  || 'MYS',
+      };
+    }
+    if (f.showPaymentInfo) {
+      payload.payment = {
+        paymentModeCode: f.paymentMode,
+        payeeAccountNo:  f.payeeAccountNo  || undefined,
+        paymentTermType: f.paymentTermType,
+        paymentDays:     f.paymentDays,
+        prepaymentRefId: f.prepaymentRefId || undefined,
+        prepaidAmount:   f.prepaidAmount   || 0,
+        prepaidDate:     f.prepaidDate     || undefined,
+      };
+    }
+
+    // Payment terms array
+    if ((f.terms as any[]).length > 0) {
+      payload.terms = (f.terms as any[]).map((t: any) => ({
+        termType:    t.termType,
+        days:        Number(t.days   || 0),
+        dueOn:       t.dueOn        || undefined,
+        amount:      Number(t.amount || 0),
+        description: t.description  || undefined,
+      }));
+    }
+
+    // Additional info / remarks
+    if (f.additionalInfo) payload.additionalInfo = f.additionalInfo;
+
+    // Attachments (base64)
+    if ((f.attachments as any[]).length > 0) {
+      payload.attachments = (f.attachments as any[]).map((a: any) => ({
+        name:     a.name,
+        size:     a.size,
+        mimeType: a.mimeType,
+        data:     a.data,
+      }));
+    }
+
+    const request$ = this.editMode()
+      ? this.invoiceSvc.updateInvoice(this.editId()!, payload)
+      : this.invoiceSvc.createInvoice(payload);
+
+    request$.subscribe({
+      next: () => { this.saving.set(false); this.router.navigate(['/invoices']); },
+      error: (e: any) => {
+        this.saving.set(false);
+        const msg = e.error?.message || e.message || `Failed to ${this.editMode() ? 'update' : 'create'} invoice.`;
+        console.error('Invoice save error:', e.status, e.error);
+        if (e.status === 409) {
+          this.numberConflict.set(true);
+          this.error.set('Invoice number already exists. Please refresh and try again.');
+          return;
+        } else {
+          this.error.set(`${e.status ? `[${e.status}] ` : ''}${msg}`);
+        }
+      },
+    });
   }
  
   cancel() { this.router.navigate(['/invoices']); }

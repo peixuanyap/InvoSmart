@@ -1,0 +1,289 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { map } from 'rxjs/operators';
+
+export interface ApiResponse<T> {
+  statusCode: number;
+  message: string;
+  data: T;
+}
+
+// ── Invoice list item (from GET /api/invoices) ──────────────────
+export interface InvoiceListItem {
+  id: number;
+  invoice_number: string;
+  type_code: string;
+  status: string;
+  lhdn_status: string | null;
+  issue_date: string;
+  currency_code: string;
+  total_payable_amount: number;
+  total_tax_amount: number;
+  is_self_billed: boolean;
+  is_consolidated: boolean;
+  lhdn_uuid: string | null;
+  created_at: string;
+  updated_at: string;
+  created_by: number;
+  client_id: number;
+  client_name: string;
+  client_tin: string | null;
+  created_by_name: string | null;
+  approved_by_name: string | null;
+}
+
+export interface InvoiceStats {
+  total: string;
+  drafts: string;
+  pending_approval: string;
+  approved: string;
+  submitted: string;
+  validated: string;
+  cancelled: string;
+  rejected: string;
+  total_revenue: string;
+}
+
+export interface InvoiceListResponse {
+  invoices: InvoiceListItem[];
+  total: number;
+  page: number;
+  limit: number;
+  stats: InvoiceStats;
+}
+
+// ── Full invoice detail (from GET /api/invoices/:id) ────────────
+export interface InvoiceLine {
+  id: number;
+  invoice_id: number;
+  line_number: number;
+  description: string;
+  classification_code: string;
+  ptc_code: string | null;
+  quantity: string;
+  unit_code: string;
+  unit_price: string;
+  line_extension_amount: string;
+  origin_country_code: string;
+  allowance_charges: any[] | null;
+  tax_lines: any[] | null;
+}
+
+export interface InvoiceDetail {
+  id: number;
+  company_id: number;
+  client_id: number;
+  invoice_number: string;
+  reference_no: string | null;
+  lhdn_uuid: string | null;
+  lhdn_status: string | null;
+  validation_datetime: string | null;
+  type_code: string;
+  version: string;
+  is_self_billed: boolean;
+  is_consolidated: boolean;
+  issue_date: string;
+  issue_time: string;
+  currency_code: string;
+  tax_currency_code: string;
+  currency_exchange_rate: string;
+  billing_frequency: string | null;
+  billing_period_start: string | null;
+  billing_period_end: string | null;
+  description: string | null;
+  total_excluding_tax: string;
+  total_tax_amount: string;
+  total_including_tax: string;
+  allowance_total_amount: string;
+  charge_total_amount: string;
+  rounding_amount: string;
+  total_payable_amount: string;
+  tax_option: string;
+  incoterms: string | null;
+  status: string;
+  created_by: number;
+  approved_by: number | null;
+  created_at: string;
+  updated_at: string;
+  original_invoice_id: number | null;
+  original_invoice_uuid: string | null;
+
+  // Joined client fields
+  client_name: string;
+  client_tin: string | null;
+  client_reg_type: string | null;
+  client_reg_no: string | null;
+  client_sst: string | null;
+  client_phone: string | null;
+  client_email: string | null;
+  client_add1: string | null;
+  client_add2: string | null;
+  client_add3: string | null;
+  client_city: string | null;
+  client_state: string | null;
+  client_postcode: string | null;
+  client_country: string | null;
+
+  // Audit names (joined)
+  created_by_name: string | null;
+  approved_by_name: string | null;
+
+  // Joined company (seller) fields
+  comp_name: string | null;
+  comp_tin: string | null;
+  comp_reg_type: string | null;
+  comp_reg_no: string | null;
+  comp_sst: string | null;
+  comp_phone: string | null;
+  comp_email: string | null;
+  comp_add1: string | null;
+  comp_add2: string | null;
+  comp_add3: string | null;
+  comp_city: string | null;
+  comp_state: string | null;
+  comp_postcode: string | null;
+  comp_country: string | null;
+
+  // Nested data
+  lines: InvoiceLine[];
+  shipping: any | null;
+  payment: any | null;
+  document_references: any[];
+  doc_allowance_charges: any[];
+  doc_tax_lines: any[];
+  attachments: {
+    id: number;
+    file_name: string;
+    file_size: number;
+    mime_type: string | null;
+    created_at: string;
+  }[];
+  // Additional fields stored on invoices row
+  rejection_reason: string | null;
+  additional_info: string | null;
+}
+
+// ── Query filters ───────────────────────────────────────────────
+export interface InvoiceListParams {
+  search?: string;
+  status?: string;
+  typeCode?: string;
+  page?: number;
+  limit?: number;
+  unapprovedOnly?: boolean;
+  createdByMe?: boolean;
+}
+
+@Injectable({
+  providedIn: 'root',
+})
+export class InvoiceService {
+  private readonly http = inject(HttpClient);
+  private readonly api = 'http://localhost:5001/api/invoices';
+
+  /** Get the next sequential document number based on company settings and doc type */
+  getNextInvoiceNumber(typeCode = '01'): Observable<{
+    invoiceNumber: string;
+    nextSeq: number;
+    settings: {
+      defaultCurrency: string;
+      defaultTaxType: string;
+      defaultTaxRate: number;
+      defaultPaymentMode: string;
+      defaultPaymentTerms: number;
+      autoValidateLhdn: boolean;
+      digitalSignature: boolean;
+      consolidatedInvoice: boolean;
+    };
+  }> {
+    return this.http
+      .get<ApiResponse<any>>(`${this.api}/next-number`, { params: { typeCode } })
+      .pipe(map((res) => res.data));
+  }
+
+  /** Fetch paginated invoice list with optional filters */
+  getInvoices(params: InvoiceListParams = {}): Observable<InvoiceListResponse> {
+    let httpParams = new HttpParams();
+    if (params.search) httpParams = httpParams.set('search', params.search);
+    if (params.status) httpParams = httpParams.set('status', params.status);
+    if (params.typeCode) httpParams = httpParams.set('typeCode', params.typeCode);
+    if (params.page) httpParams = httpParams.set('page', params.page.toString());
+    if (params.limit) httpParams = httpParams.set('limit', params.limit.toString());
+    if (params.unapprovedOnly) httpParams = httpParams.set('unapprovedOnly', 'true');
+    if (params.createdByMe) httpParams = httpParams.set('createdByMe', 'true');
+
+    return this.http
+      .get<ApiResponse<InvoiceListResponse>>(this.api, { params: httpParams })
+      .pipe(map((res) => res.data));
+  }
+
+  /** Fetch full invoice detail by ID */
+  getInvoiceById(id: number): Observable<InvoiceDetail> {
+    return this.http
+      .get<ApiResponse<InvoiceDetail>>(`${this.api}/${id}`)
+      .pipe(map((res) => res.data));
+  }
+
+  /** Create a new invoice (or CN/DN/RN) */
+  createInvoice(payload: any): Observable<any> {
+    return this.http.post<ApiResponse<any>>(this.api, payload).pipe(map((res) => res.data));
+  }
+
+  /** Update LHDN status after submission */
+  updateLhdnStatus(
+    id: number,
+    data: {
+      lhdnUuid?: string;
+      lhdnStatus?: string;
+      validationDatetime?: string;
+      status?: string;
+    },
+  ): Observable<any> {
+    return this.http
+      .patch<ApiResponse<any>>(`${this.api}/${id}/lhdn`, data)
+      .pipe(map((res) => res.data));
+  }
+
+  /** Cancel an invoice */
+  cancelInvoice(id: number): Observable<any> {
+    return this.http
+      .patch<ApiResponse<any>>(`${this.api}/${id}/cancel`, {})
+      .pipe(map((res) => res.data));
+  }
+
+  /** Update an existing draft or rejected invoice */
+  updateInvoice(id: number, payload: any): Observable<any> {
+    return this.http
+      .put<ApiResponse<any>>(`${this.api}/${id}`, payload)
+      .pipe(map((res) => res.data));
+  }
+
+  /** Submit a draft invoice into the approval queue */
+  submitForApproval(id: number): Observable<any> {
+    return this.http
+      .patch<ApiResponse<any>>(`${this.api}/${id}/submit`, {})
+      .pipe(map((res) => res.data));
+  }
+
+  /** Approve an invoice for LHDN submission */
+  approveInvoice(id: number): Observable<any> {
+    return this.http
+      .patch<ApiResponse<any>>(`${this.api}/${id}/approve`, {})
+      .pipe(map((res) => res.data));
+  }
+
+  /** Resubmit a rejected invoice back to draft for editing */
+  resubmitInvoice(id: number): Observable<any> {
+    return this.http
+      .patch<ApiResponse<any>>(`${this.api}/${id}/resubmit`, {})
+      .pipe(map((res) => res.data));
+  }
+
+  /** Reject an invoice back to rejected state */
+  rejectInvoice(id: number, reason?: string): Observable<any> {
+    return this.http
+      .patch<ApiResponse<any>>(`${this.api}/${id}/reject`, { reason })
+      .pipe(map((res) => res.data));
+  }
+}

@@ -1,0 +1,358 @@
+<div class="page-wrap">
+
+  @if (loading()) {
+    <div class="loading-state">
+      <span class="material-icons spin">autorenew</span> Loading invoice…
+    </div>
+  } @else if (error()) {
+    <div class="error-state"><span class="material-icons">error_outline</span> {{ error() }}</div>
+  } @else if (invoice()) {
+
+    <!-- ── Top bar ── -->
+    <div class="top-bar">
+      <button class="btn-back" (click)="goBack()">
+        <span class="material-icons">arrow_back</span> Back
+      </button>
+      <span class="breadcrumb">
+        Invoices / <strong>{{ inv.invoice_number }}</strong>
+      </span>
+    </div>
+
+    <!-- ── Hero card ── -->
+    <div class="hero">
+      <div class="hero-top">
+        <div>
+          <div class="hero-inv-num">{{ inv.invoice_number }}</div>
+          <div class="hero-sub">
+            {{ inv.type_code | lhdnCode:'invoiceType' }}
+            &nbsp;·&nbsp; Issued {{ fmt(inv.issue_date) }}
+            @if (inv.reference_no) { &nbsp;·&nbsp; Ref: {{ inv.reference_no }} }
+          </div>
+        </div>
+        <span class="status-pill" [class]="statusClass(inv.status)">{{ statusLabel(inv.status) }}</span>
+      </div>
+
+      <!-- 4 key metrics -->
+      <div class="hero-meta">
+        <div class="meta-cell">
+          <div class="meta-label">Total Payable</div>
+          <div class="meta-val meta-val-accent">{{ fmtAmt(inv.total_payable_amount) }}</div>
+        </div>
+        <div class="meta-cell">
+          <div class="meta-label">Tax Amount</div>
+          <div class="meta-val">{{ fmtAmt(inv.total_tax_amount) }}</div>
+        </div>
+        <div class="meta-cell">
+          <div class="meta-label">Currency</div>
+          <div class="meta-val">{{ inv.currency_code }}</div>
+        </div>
+        <div class="meta-cell">
+          <div class="meta-label">Tax Option</div>
+          <div class="meta-val" style="text-transform:capitalize">{{ inv.tax_option }}</div>
+        </div>
+      </div>
+
+      <!-- Rejection reason -->
+      @if (inv.rejection_reason) {
+        <div class="rejection-banner">
+          <span class="material-icons">report_problem</span>
+          <div><strong>Invoice Rejected</strong> — {{ inv.rejection_reason }}</div>
+        </div>
+      }
+
+      <!-- Actions -->
+      <div class="action-bar">
+        @if (canEdit()) {
+          <button class="btn" (click)="edit()">
+            <span class="material-icons">edit_note</span> Edit
+          </button>
+        }
+        @if (canSubmit()) {
+          <button class="btn btn-pri" [disabled]="submitting()" (click)="submit()">
+            @if (submitting()) { <span class="btn-spin"></span> }
+            <span class="material-icons">send</span> Submit for Approval
+          </button>
+        }
+        @if (canApprove()) {
+          <button class="btn btn-approve" [disabled]="approving()" (click)="approve()">
+            @if (approving()) { <span class="btn-spin btn-spin-dk"></span> }
+            <span class="material-icons">check_circle</span> Approve
+          </button>
+        }
+        <div class="act-sep"></div>
+        <button class="btn" (click)="openPdf()">
+          <span class="material-icons">picture_as_pdf</span> View PDF
+        </button>
+        <button class="btn" (click)="downloadPdf()">
+          <span class="material-icons">download</span> Download
+        </button>
+        <div class="act-sep"></div>
+        @if (canCancel()) {
+          <button class="btn btn-danger" [disabled]="cancelling()" (click)="cancel()">
+            @if (cancelling()) { <span class="btn-spin"></span> }
+            <span class="material-icons">cancel</span> Cancel
+          </button>
+        }
+      </div>
+    </div>
+
+    <!-- ── Body: main + sidebar ── -->
+    <div class="body-grid">
+
+      <!-- ── LEFT: main column ── -->
+      <div class="main-col">
+
+        <!-- Parties -->
+        <div class="panel">
+          <div class="panel-head">
+            <span class="material-icons ph-icon">people</span>
+            <span class="ph-title">Parties</span>
+          </div>
+          <div class="parties">
+            <div class="party">
+              <div class="party-role">Seller (Your Company)</div>
+              <div class="party-name">{{ inv.comp_name || '—' }}</div>
+              <div class="party-detail">
+                @if (inv.comp_tin)    { <span>TIN: {{ inv.comp_tin }}</span> }
+                @if (inv.comp_reg_no) { <span>Reg: {{ inv.comp_reg_no }}</span> }
+                @if (inv.comp_sst)   { <span>SST: {{ inv.comp_sst }}</span> }
+                @if (inv.comp_email || inv.comp_phone) {
+                  <span>{{ inv.comp_email || '' }}{{ inv.comp_email && inv.comp_phone ? ' · ' : '' }}{{ inv.comp_phone || '' }}</span>
+                }
+                <span>{{ compAddress() || '—' }}</span>
+              </div>
+            </div>
+            <div class="party">
+              <div class="party-role">Buyer (Client)</div>
+              <div class="party-name">{{ inv.client_name || '—' }}</div>
+              <div class="party-detail">
+                @if (inv.client_tin)    { <span>TIN: {{ inv.client_tin }}</span> }
+                @if (inv.client_reg_no) { <span>{{ inv.client_reg_type || 'Reg' }}: {{ inv.client_reg_no }}</span> }
+                @if (inv.client_sst)   { <span>SST: {{ inv.client_sst }}</span> }
+                @if (inv.client_email || inv.client_phone) {
+                  <span>{{ inv.client_email || '' }}{{ inv.client_email && inv.client_phone ? ' · ' : '' }}{{ inv.client_phone || '' }}</span>
+                }
+                <span>{{ clientAddress() || '—' }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Line items -->
+        <div class="panel">
+          <div class="panel-head">
+            <span class="material-icons ph-icon">list_alt</span>
+            <span class="ph-title">Line items</span>
+          </div>
+          <div class="table-scroll">
+            <table class="items-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Item / Description</th>
+                  <th>UOM</th>
+                  <th class="tr">Qty</th>
+                  <th class="tr">Unit Price</th>
+                  <th class="tr">Disc</th>
+                  <th>Tax</th>
+                  <th class="tr">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (line of inv.lines; track line.id) {
+                  <tr>
+                    <td class="line-num">{{ line.line_number }}</td>
+                    <td>
+                      <div class="item-name">{{ line.description }}</div>
+                      <div class="item-class">{{ line.classification_code | lhdnCode:'classification' }}</div>
+                    </td>
+                    <td>{{ line.unit_code | lhdnCode:'uom' }}</td>
+                    <td class="tr">{{ line.quantity }}</td>
+                    <td class="tr">{{ fmtAmt(line.unit_price) }}</td>
+                    <td class="tr">
+                      @if (line.allowance_charges?.[0]; as ac) { {{ fmtAmt(ac.amount) }} }
+                      @else { — }
+                    </td>
+                    <td>
+                      @if (line.tax_lines?.[0]; as tax) {
+                        <span class="tax-badge">
+                          {{ tax.tax_type_code | lhdnCode:'taxType' }} {{ tax.tax_percent }}%
+                        </span>
+                      } @else { — }
+                    </td>
+                    <td class="tr line-amt">{{ fmtAmt(line.line_extension_amount) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <!-- Totals -->
+          <div class="totals">
+            <div class="tot-row"><span>Subtotal (excl. tax)</span><span>{{ fmtAmt(inv.total_excluding_tax) }}</span></div>
+            <div class="tot-row"><span>Tax</span><span>{{ fmtAmt(inv.total_tax_amount) }}</span></div>
+            @if (Number(inv.allowance_total_amount) > 0) {
+              <div class="tot-row tot-disc"><span>Discount</span><span>− {{ fmtAmt(inv.allowance_total_amount) }}</span></div>
+            } @else {
+              <div class="tot-row"><span>Discount</span><span>—</span></div>
+            }
+            @if (Number(inv.charge_total_amount) > 0) {
+              <div class="tot-row"><span>Charges</span><span>{{ fmtAmt(inv.charge_total_amount) }}</span></div>
+            } @else {
+              <div class="tot-row"><span>Charges</span><span>—</span></div>
+            }
+            <div class="tot-row"><span>Rounding</span><span>{{ Number(inv.rounding_amount) !== 0 ? fmtAmt(inv.rounding_amount) : '—' }}</span></div>
+            <div class="tot-row tot-grand"><span>Total Payable</span><span>{{ fmtAmt(inv.total_payable_amount) }}</span></div>
+          </div>
+        </div>
+
+        <!-- Shipping -->
+        <div class="panel">
+          <div class="panel-head">
+            <span class="material-icons ph-icon">local_shipping</span>
+            <span class="ph-title">Shipping</span>
+          </div>
+          <div class="field-grid">
+            <div class="field"><span class="fl">Recipient</span><span class="fv">{{ inv.shipping?.recipient_name || '—' }}</span></div>
+            <div class="field"><span class="fl">Recipient TIN</span><span class="fv mono">{{ inv.shipping?.recipient_tin || '—' }}</span></div>
+            <div class="field"><span class="fl">Recipient ID</span><span class="fv">{{ inv.shipping?.recipient_brn || '—' }}</span></div>
+            <div class="field"><span class="fl">Shipment ID</span><span class="fv">{{ inv.shipping?.shipment_id || '—' }}</span></div>
+            <div class="field"><span class="fl">Freight charge</span><span class="fv">{{ inv.shipping && Number(inv.shipping.freight_charge_amount) > 0 ? fmtAmt(inv.shipping.freight_charge_amount) : '—' }}</span></div>
+            <div class="field"></div>
+            <div class="field field-full"><span class="fl">Ship-to address</span><span class="fv">{{ shippingAddress() || '—' }}</span></div>
+          </div>
+        </div>
+
+        <!-- Doc references + attachments (conditional, side by side) -->
+        @if (inv.document_references?.length || inv.attachments?.length) {
+          <div class="two-subpanel">
+            @if (inv.document_references?.length) {
+              <div class="panel">
+                <div class="panel-head">
+                  <span class="material-icons ph-icon">link</span>
+                  <span class="ph-title">Document references</span>
+                </div>
+                <div class="kv-list">
+                  @for (ref of inv.document_references; track ref.id) {
+                    <div class="kv-row">
+                      <span class="kl" style="text-transform:capitalize">{{ ref.ref_type.replace('_',' ') }}</span>
+                      <span class="kv-val">{{ ref.ref_id }}
+                        @if (ref.ref_uuid) { <span class="mono text-muted"> ({{ ref.ref_uuid }})</span> }
+                      </span>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+            @if (inv.attachments?.length) {
+              <div class="panel">
+                <div class="panel-head">
+                  <span class="material-icons ph-icon">attach_file</span>
+                  <span class="ph-title">Attachments ({{ inv.attachments.length }})</span>
+                </div>
+                <div class="att-list">
+                  @for (att of inv.attachments; track att.id) {
+                    <div class="att-row">
+                      <span class="material-icons att-icon">insert_drive_file</span>
+                      <div class="att-info">
+                        <span class="att-name">{{ att.file_name }}</span>
+                        <span class="att-meta">{{ att.mime_type || 'file' }} ·
+                          {{ att.file_size > 1048576 ? (att.file_size/1048576).toFixed(1)+' MB' :
+                             att.file_size > 1024    ? (att.file_size/1024).toFixed(1)+' KB' :
+                             att.file_size+' B' }}
+                        </span>
+                      </div>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+        <!-- Remarks -->
+        <div class="panel">
+          <div class="panel-head">
+            <span class="material-icons ph-icon">notes</span>
+            <span class="ph-title">Remarks</span>
+          </div>
+          <div class="remarks">{{ inv.additional_info || '—' }}</div>
+        </div>
+
+      </div><!-- /main-col -->
+
+      <!-- ── RIGHT: sidebar ── -->
+      <div class="side-col">
+
+        <!-- Document details -->
+        <div class="panel">
+          <div class="panel-head">
+            <span class="material-icons ph-icon">receipt_long</span>
+            <span class="ph-title">Document details</span>
+          </div>
+          <div class="kv-list">
+            <div class="kv-row"><span class="kl">Invoice no</span><span class="kv-val fw">{{ inv.invoice_number }}</span></div>
+            <div class="kv-row"><span class="kl">Document type</span><span class="kv-val">{{ inv.type_code | lhdnCode:'invoiceType' }}</span></div>
+            <div class="kv-row"><span class="kl">Issue date</span><span class="kv-val">{{ fmt(inv.issue_date) }}</span></div>
+            <div class="kv-row"><span class="kl">Reference no</span><span class="kv-val">{{ inv.reference_no || '—' }}</span></div>
+            <div class="kv-row"><span class="kl">Currency</span><span class="kv-val">{{ inv.currency_code }}</span></div>
+            <div class="kv-row"><span class="kl">Exchange rate</span><span class="kv-val">{{ Number(inv.currency_exchange_rate) !== 1 ? inv.currency_exchange_rate : '1.0 (MYR)' }}</span></div>
+            <div class="kv-row"><span class="kl">Billing period</span><span class="kv-val">{{ inv.billing_period_start ? fmt(inv.billing_period_start)+' – '+fmt(inv.billing_period_end) : '—' }}</span></div>
+            <div class="kv-row"><span class="kl">Frequency</span><span class="kv-val">{{ inv.billing_frequency || '—' }}</span></div>
+            <div class="kv-row"><span class="kl">Incoterms</span><span class="kv-val">{{ inv.incoterms || '—' }}</span></div>
+            <div class="kv-row"><span class="kl">Self-billed</span><span class="kv-val">{{ inv.is_self_billed ? 'Yes' : 'No' }}</span></div>
+            <div class="kv-row"><span class="kl">Consolidated</span><span class="kv-val">{{ inv.is_consolidated ? 'Yes' : 'No' }}</span></div>
+            <div class="kv-row"><span class="kl">Description</span><span class="kv-val">{{ inv.description || '—' }}</span></div>
+            <div class="kv-row"><span class="kl">Version</span><span class="kv-val">{{ inv.version }}</span></div>
+          </div>
+        </div>
+
+        <!-- Payment -->
+        <div class="panel">
+          <div class="panel-head">
+            <span class="material-icons ph-icon">credit_card</span>
+            <span class="ph-title">Payment</span>
+          </div>
+          <div class="kv-list">
+            <div class="kv-row"><span class="kl">Mode</span><span class="kv-val">{{ inv.payment ? (inv.payment.payment_mode_code | lhdnCode:'paymentMode') : '—' }}</span></div>
+            <div class="kv-row"><span class="kl">Account no</span><span class="kv-val">{{ inv.payment?.payee_account_no || '—' }}</span></div>
+            <div class="kv-row"><span class="kl">Terms note</span><span class="kv-val">{{ inv.payment?.payment_terms_note || '—' }}</span></div>
+            <div class="kv-row"><span class="kl">Prepayment ref</span><span class="kv-val mono sm">{{ inv.payment?.prepayment_ref_id || '—' }}</span></div>
+            <div class="kv-row"><span class="kl">Prepaid amount</span><span class="kv-val">{{ inv.payment && Number(inv.payment.prepayment_amount) > 0 ? fmtAmt(inv.payment.prepayment_amount) : '—' }}</span></div>
+            <div class="kv-row"><span class="kl">Prepaid date</span><span class="kv-val">{{ fmt(inv.payment?.prepayment_date) }}</span></div>
+            <div class="kv-row"><span class="kl">Billing ref no</span><span class="kv-val">{{ inv.payment?.billing_reference_no || '—' }}</span></div>
+          </div>
+        </div>
+
+        <!-- LHDN -->
+        <div class="panel">
+          <div class="lhdn-head">
+            <span class="material-icons lhdn-icon">verified</span>
+            <span class="lhdn-title">LHDN MyInvois</span>
+          </div>
+          <div class="kv-list">
+            <div class="kv-row"><span class="kl">UUID</span><span class="kv-val mono sm">{{ inv.lhdn_uuid || '—' }}</span></div>
+            <div class="kv-row"><span class="kl">LHDN status</span><span class="kv-val">{{ inv.lhdn_status || '—' }}</span></div>
+            <div class="kv-row"><span class="kl">Validated at</span><span class="kv-val">{{ fmt(inv.validation_datetime) }}</span></div>
+            @if (inv.original_invoice_id) {
+              <div class="kv-row"><span class="kl">Original UUID</span><span class="kv-val mono sm">{{ inv.original_invoice_uuid || inv.original_invoice_id }}</span></div>
+            }
+          </div>
+        </div>
+
+        <!-- Audit trail -->
+        <div class="panel">
+          <div class="panel-head">
+            <span class="material-icons ph-icon">history</span>
+            <span class="ph-title">Audit trail</span>
+          </div>
+          <div class="kv-list">
+            <div class="kv-row"><span class="kl">Created by</span><span class="kv-val">{{ inv.created_by_name || '—' }}</span></div>
+            <div class="kv-row"><span class="kl">Created at</span><span class="kv-val">{{ fmt(inv.created_at) }}</span></div>
+            <div class="kv-row"><span class="kl">Last updated</span><span class="kv-val">{{ fmt(inv.updated_at) }}</span></div>
+            <div class="kv-row"><span class="kl">Approved by</span><span class="kv-val">{{ inv.approved_by_name || '—' }}</span></div>
+          </div>
+        </div>
+
+      </div><!-- /side-col -->
+    </div><!-- /body-grid -->
+  }
+</div>

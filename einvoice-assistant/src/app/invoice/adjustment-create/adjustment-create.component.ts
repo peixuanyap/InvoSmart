@@ -8,6 +8,8 @@ import {
 import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
+import { InvoiceService } from '../../core/services/invoice.service';
+import { AuthService } from '../../core/services/auth.service';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -116,17 +118,29 @@ interface InvoiceSearchResult {
   styleUrls:   ['./adjustment-create.component.css'],
 })
 export class AdjustmentCreateComponent implements OnInit {
-  private fb     = inject(FormBuilder);
-  private http   = inject(HttpClient);
-  private router = inject(Router);
-  private route  = inject(ActivatedRoute);
-  readonly lhdn  = inject(LhdnLookupService);
+  private fb         = inject(FormBuilder);
+  private http       = inject(HttpClient);
+  private router     = inject(Router);
+  private route      = inject(ActivatedRoute);
+  readonly lhdn      = inject(LhdnLookupService);
+  private invoiceSvc = inject(InvoiceService);
+  private auth       = inject(AuthService);
 
   private readonly api = 'http://localhost:5001/api';
 
   // ── Doc type — resolved from route data ──────────────────────────
   adjType = signal<AdjType>('credit_note');
   cfg     = computed(() => ADJ_CONFIGS[this.adjType()]);
+
+  // ── Edit mode ─────────────────────────────────────────────────────
+  editMode        = signal(false);
+  editId          = signal<number | null>(null);
+  loadingInvoice  = signal(false);
+  rejectionReason = signal<string | null>(null);
+
+  // ── Document number state ─────────────────────────────────────────
+  numberLoading  = signal(false);
+  numberConflict = signal(false);
 
   get taxTypes()     { return this.lhdn.taxTypes; }
   get classifCodes() { return this.lhdn.classificationCodes; }
@@ -185,29 +199,27 @@ export class AdjustmentCreateComponent implements OnInit {
     customK2FormNo:  [''],
   });
 
-  // ── Computed totals ───────────────────────────────────────────────
+  // ── Signal bridge — makes computed() reactive to form changes ─────
+  private _fv = signal<any>(null);
+  private syncFv() { this._fv.set(this.form.getRawValue()); }
+  private startFvSync() {
+    this.form.valueChanges.subscribe(() => this.syncFv());
+    this.syncFv();
+  }
+
+  // ── Computed totals (read from signal, never from FormControl) ────
   subtotal = computed(() => {
-    let s = 0;
-    for (const item of this.items.controls) {
-      const qty  = +item.get('quantity')?.value  || 0;
-      const up   = +item.get('unitPrice')?.value || 0;
-      const disc = +item.get('discount')?.value  || 0;
-      s += (qty * up) - disc;
-    }
-    return s;
+    const items = this._fv()?.items as any[] ?? [];
+    return items.reduce((s: number, it: any) =>
+      s + ((+it.quantity || 0) * (+it.unitPrice || 0)) - (+it.discount || 0), 0);
   });
 
   totalTax = computed(() => {
-    let t = 0;
-    for (const item of this.items.controls) {
-      const qty    = +item.get('quantity')?.value   || 0;
-      const up     = +item.get('unitPrice')?.value  || 0;
-      const disc   = +item.get('discount')?.value   || 0;
-      const taxPct = +item.get('taxPercent')?.value || 0;
-      const base   = (qty * up) - disc;
-      t += base * taxPct / 100;
-    }
-    return t;
+    const items = this._fv()?.items as any[] ?? [];
+    return items.reduce((t: number, it: any) => {
+      const base = ((+it.quantity || 0) * (+it.unitPrice || 0)) - (+it.discount || 0);
+      return t + (it.taxType === 'E' ? 0 : base * (+it.taxPercent || 0) / 100);
+    }, 0);
   });
 
   taxExclusiveAmount = computed(() => this.subtotal());
@@ -227,22 +239,82 @@ export class AdjustmentCreateComponent implements OnInit {
 
   // ─────────────────────────────────────────────────────────────────
   ngOnInit() {
-    // Resolve type from route data: { adjType: 'credit_note' | ... }
     const routeType = this.route.snapshot.data['adjType'] as AdjType;
     if (routeType) this.adjType.set(routeType);
 
-    this.generateDocNumber();
-    this.addItem();
+    this.startFvSync();
+
+    const id = this.route.snapshot.paramMap.get('id');
+    if (id) {
+      // ── Edit mode ──────────────────────────────────────────────
+      this.editMode.set(true);
+      this.editId.set(+id);
+      this.loadingInvoice.set(true);
+      this.invoiceSvc.getInvoiceById(+id).subscribe({
+        next: (inv: any) => {
+          this.loadingInvoice.set(false);
+          while (this.items.length) this.items.removeAt(0);
+
+          // Populate original invoice ref (show in search bar)
+          this.invSearchQuery.set(inv.original_invoice_number || String(inv.original_invoice_id || ''));
+
+          this.form.patchValue({
+            origInvoiceId:     String(inv.original_invoice_id || ''),
+            origInvoiceNumber: inv.original_invoice_number || '',
+            origLhdnUuid:      inv.original_invoice_uuid   || '',
+            origIssueDate:     inv.original_issue_date     || '',
+            origTotal:         String(inv.original_total   || ''),
+            origCurrency:      inv.currency_code,
+            clientName:        inv.client_name    || '',
+            clientTin:         inv.client_tin     || '',
+            clientIdType:      inv.client_reg_type || '',
+            clientIdNo:        inv.client_reg_no   || '',
+            clientSst:         inv.client_sst      || '',
+            clientPhone:       inv.client_phone    || '',
+            clientEmail:       inv.client_email    || '',
+            docNumber:         inv.invoice_number,
+            issueDate:         inv.issue_date?.slice(0, 10) || '',
+            reason:            inv.description || '',
+            taxOption:         inv.tax_option,
+            additionalInfo:    inv.additional_info || '',
+          });
+
+          if (inv.rejection_reason) this.rejectionReason.set(inv.rejection_reason);
+
+          for (const line of inv.lines) {
+            const taxLine  = line.tax_lines?.[0];
+            const discount = line.allowance_charges?.find((ac: any) => !ac.charge_indicator);
+            this.addItem();
+            this.items.at(this.items.length - 1).patchValue({
+              itemName:    line.description,
+              classifCode: line.classification_code || '004',
+              uom:         line.unit_code,
+              quantity:    line.quantity,
+              unitPrice:   line.unit_price,
+              discount:    discount?.amount || 0,
+              taxType:     taxLine?.tax_type_code || '01',
+              taxPercent:  taxLine?.tax_percent   || 0,
+            });
+          }
+          this.syncFv();
+        },
+        error: () => { this.loadingInvoice.set(false); this.error.set('Failed to load document.'); },
+      });
+    } else {
+      // ── Create mode ────────────────────────────────────────────
+      this.addItem();
+      this.generateDocNumber();
+    }
   }
 
-  // ── Document number ───────────────────────────────────────────────
+  // ── Document number — sequential from backend ─────────────────────
   generateDocNumber() {
-    const now  = new Date();
-    const yyyy = now.getFullYear();
-    const mm   = String(now.getMonth() + 1).padStart(2, '0');
-    const seq  = String(Math.floor(Math.random() * 9000) + 1000);
-    const pfx  = this.cfg().prefix;
-    this.form.patchValue({ docNumber: `${pfx}-${yyyy}${mm}-${seq}` });
+    this.numberLoading.set(true);
+    this.numberConflict.set(false);
+    this.invoiceSvc.getNextInvoiceNumber(this.cfg().typeCode).subscribe({
+      next: (res) => { this.form.patchValue({ docNumber: res.invoiceNumber }); this.numberLoading.set(false); },
+      error: () => { this.numberLoading.set(false); },
+    });
   }
 
   // ── Original invoice search ───────────────────────────────────────
@@ -365,66 +437,87 @@ export class AdjustmentCreateComponent implements OnInit {
   }
 
   // ── Submit ────────────────────────────────────────────────────────
+  saveAsDraft() {
+    if (!this.form.get('docNumber')?.value) {
+      this.error.set('Document number is required before saving as draft.'); return;
+    }
+    if (!this.form.get('origInvoiceId')?.value && !this.editMode()) {
+      this.error.set('Please select an original invoice before saving as draft.'); return;
+    }
+    this.postAdjustment(true);
+  }
+
   submit() {
     this.form.markAllAsTouched();
-    if (!this.f('origLhdnUuid')?.value) {
+    if (!this.f('origLhdnUuid')?.value && !this.editMode()) {
       this.error.set('Please select a validated original invoice before submitting.');
       this.scrollTo('reference');
       return;
     }
     if (this.form.invalid) { this.scrollTo('reference'); return; }
+    this.postAdjustment(false);
+  }
 
+  private postAdjustment(saveAsDraft: boolean) {
     this.saving.set(true);
     this.error.set('');
-
     const f   = this.form.getRawValue();
     const cfg = this.cfg();
 
-    if (!f.origInvoiceId) {
-        this.error.set('Original invoice is required');
-        return;
-    }
-
-    const payload = {
-      typeCode:             cfg.typeCode,
-      originalInvoiceId:    +f.origInvoiceId,
-      originalInvoiceUuid:  f.origLhdnUuid,
-      originalInvoiceNumber: f.origInvoiceNumber,
-      docNumber:            f.docNumber,
-      issueDate:            f.issueDate,
-      reason:               f.reason,
-      currency:             f.origCurrency,
-      taxOption:            f.taxOption,
-      totalExcludingTax:    this.taxExclusiveAmount(),
-      totalTaxAmount:       this.totalTax(),
-      totalIncludingTax:    this.taxInclusiveAmount(),
-      totalPayableAmount:   this.grandTotal(),
+    const payload: any = {
+      typeCode:            cfg.typeCode,
+      originalInvoiceId:   f.origInvoiceId   ? +f.origInvoiceId : undefined,
+      originalInvoiceUuid: f.origLhdnUuid    || undefined,
+      docNumber:           f.docNumber,
+      issueDate:           f.issueDate,
+      reason:              f.reason,
+      description:         f.reason,          // stored in DB description column
+      currency:            f.origCurrency     || 'MYR',
+      taxOption:           f.taxOption,
+      totalExcludingTax:   this.taxExclusiveAmount(),
+      totalTaxAmount:      this.totalTax(),
+      totalIncludingTax:   this.taxInclusiveAmount(),
+      allowanceTotalAmount: 0,
+      chargeTotalAmount:   0,
+      roundingAmount:      0,
+      totalPayableAmount:  this.grandTotal(),
+      additionalInfo:      f.additionalInfo  || undefined,
+      customFormNo:        f.customFormNo    || undefined,
+      customK2FormNo:      f.customK2FormNo  || undefined,
+      saveAsDraft,
+      userRole:            this.auth.currentUser()?.role,
       items: f.items.map((it: any) => ({
-        itemName:    it.itemName,
-        classifCode: it.classifCode,
-        unitPrice:   it.unitPrice,
-        uom:         it.uom,
-        quantity:    it.quantity,
-        discount:    it.discount || 0,
-        taxType:     it.taxType,
-        taxPercent:  it.taxPercent,
+        itemName:    it.itemName,    classifCode: it.classifCode,
+        unitPrice:   it.unitPrice,   uom:         it.uom,
+        quantity:    it.quantity,    discount:    it.discount || 0,
+        taxType:     it.taxType,     taxPercent:  it.taxPercent,
       })),
-      ...(cfg.showRefundPayment && f.showRefundPayment ? {
-        payment: {
-          paymentModeCode: f.refundPaymentMode,
-          payeeAccountNo:  f.refundAccountRef,
-          prepaymentDate:  f.refundDate,
-          prepaymentAmount: f.refundAmount,
-        }
-      } : {}),
-      additionalInfo:  f.additionalInfo || undefined,
-      customFormNo:    f.customFormNo   || undefined,
-      customK2FormNo:  f.customK2FormNo || undefined,
     };
 
-    this.http.post(`${this.api}/invoices`, payload).subscribe({
-      next:  () => { this.saving.set(false); this.router.navigate([cfg.backRoute]); },
-      error: (e) => { this.saving.set(false); this.error.set(e.error?.message || 'Failed to save. Please try again.'); },
+    if (cfg.showRefundPayment && f.showRefundPayment) {
+      payload.payment = {
+        paymentModeCode:  f.refundPaymentMode,
+        payeeAccountNo:   f.refundAccountRef,
+        prepaymentDate:   f.refundDate,
+        prepaymentAmount: f.refundAmount,
+      };
+    }
+
+    const req$ = this.editMode()
+      ? this.invoiceSvc.updateInvoice(this.editId()!, payload)
+      : this.invoiceSvc.createInvoice(payload);
+
+    req$.subscribe({
+      next: () => { this.saving.set(false); this.router.navigate([cfg.backRoute]); },
+      error: (e: any) => {
+        this.saving.set(false);
+        if (e.status === 409) {
+          this.numberConflict.set(true);
+          this.error.set('Document number already exists. Click refresh to get a new one.');
+        } else {
+          this.error.set(e.error?.message || 'Failed to save. Please try again.');
+        }
+      },
     });
   }
 
