@@ -472,13 +472,27 @@
   gap: 6px;
   flex-wrap: wrap;
 }
-.result-validated {
-  display: flex;
+.result-status-badge {
+  display: inline-flex;
   align-items: center;
   gap: 3px;
-  color: var(--purple);
-  font-weight: 600;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 20px;
 }
+.status-approved {
+  background: #dbeafe;
+  color: #1d4ed8;
+} /* blue  — internal approval done */
+.status-submitted {
+  background: #ede9fe;
+  color: #6d28d9;
+} /* purple — sent to LHDN, awaiting validation */
+.status-validated {
+  background: #dcfce7;
+  color: #15803d;
+} /* green — LHDN confirmed valid */
 .search-empty {
   padding: 18px 14px;
   font-size: 0.82rem;
@@ -520,7 +534,15 @@
   gap: 4px;
   font-size: 0.7rem;
   font-weight: 600;
-  color: var(--purple);
+}
+.orig-status-approved {
+  color: #1d4ed8;
+}
+.orig-status-submitted {
+  color: #6d28d9;
+}
+.orig-status-validated {
+  color: #15803d;
 }
 .orig-inv-grid {
   display: grid;
@@ -982,4 +1004,33 @@
   to {
     transform: rotate(360deg);
   }
+}
+
+/* ── UUID warning (no UUID on selected invoice) ── */
+.uuid-warn {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-left: 3px solid #3b82f6;
+  color: #1e40af;
+  padding: 10px 14px;
+  border-radius: 6px;
+  margin-top: 12px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.uuid-warn .material-icons {
+  font-size: 16px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* ── UUID missing indicator ── */
+.oif-uuid-missing {
+  font-size: 0.78rem;
+  color: #d97706;
+  font-style: italic;
+  font-family: inherit;
 }

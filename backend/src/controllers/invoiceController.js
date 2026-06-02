@@ -31,8 +31,19 @@ export const getNextInvoiceNumber = async (req, res, next) => {
       [companyId],
     );
     const settings = companyRes.rows[0]?.invoice_settings || {};
-    const prefix = settings.invoicePrefix || "INV";
+												   
     const format = settings.invoiceNumberFormat || "PREFIX-YYYY-NNNN";
+
+    const { typeCode = "01" } = req.query;
+
+    // Prefix is fixed per document type — only invoices (01/11) use the company setting
+    let prefix;
+    switch (typeCode) {
+      case "02": case "12": prefix = "CN"; break;  // Credit Note
+      case "03": case "13": prefix = "DN"; break;  // Debit Note
+      case "04": case "14": prefix = "RN"; break;  // Refund Note
+      default:              prefix = settings.invoicePrefix || "INV"; break;
+    }
 
     // Build the pattern to search existing invoice numbers for THIS period
     const now = new Date();
@@ -184,13 +195,24 @@ export const createInvoice = async (req, res, next) => {
     let { clientId } = req.body;
     const { saveAsDraft = false } = req.body;
 
+    const isAdjTypeCheck = ['02','03','04','12','13','14'].includes(typeCode);
+    if (isAdjTypeCheck && !clientId && req.body.originalInvoiceId) {
+      const origInvoice = await getInvoiceByIdService(
+        parseInt(req.body.originalInvoiceId), companyId
+      );
+      if (origInvoice) {
+        clientId = origInvoice.client_id;
+        req.body.clientId = clientId;
+      }
+    }
+
     // ── Draft validation: only invoice number required ────────────────
     // Drafts are works-in-progress — empty items, missing dates and
     // client are all acceptable. Full validation runs on submit only.
     if (saveAsDraft) {
       if (!invoiceNumber)
         return handleResponse(res, 400, "Invoice number is required");
-      if (!clientId) return handleResponse(res, 400, "Client is required");
+      if (!clientId && !isAdjTypeCheck) return handleResponse(res, 400, "Client is required");
       // Ensure at least one item row exists (can be empty/placeholder)
       if (!items.length)
         req.body.items = [

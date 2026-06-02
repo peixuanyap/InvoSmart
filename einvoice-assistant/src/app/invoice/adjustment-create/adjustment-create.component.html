@@ -146,9 +146,22 @@
                         {{ formatDate(r.issue_date) }}
                         &bull;
                         {{ formatAmount(r.total_payable_amount) }}
-                        <span class="result-validated">
-                          <span class="material-icons" style="font-size: 12px">verified</span>
-                          Validated
+                        <span
+                          class="result-status-badge"
+                          [class.status-approved]="r.status === 'approved'"
+                          [class.status-submitted]="r.status === 'submitted'"
+                          [class.status-validated]="r.status === 'validated'"
+                        >
+                          <span class="material-icons" style="font-size: 11px">
+                            {{
+                              r.status === 'validated'
+                                ? 'verified'
+                                : r.status === 'submitted'
+                                  ? 'cloud_done'
+                                  : 'check_circle'
+                            }}
+                          </span>
+                          {{ r.status | titlecase }}
                         </span>
                       </div>
                     </div>
@@ -166,10 +179,6 @@
                 </div>
               }
             </div>
-            <span class="field-hint">
-              Only validated invoices can be referenced. Invoices within 72 hours can be cancelled
-              directly instead.
-            </span>
           </div>
 
           <!-- Original invoice snapshot (shown after selection) -->
@@ -180,11 +189,28 @@
                   <span class="material-icons" style="font-size: 14px">receipt_long</span>
                   Original invoice
                 </div>
-                <div class="orig-inv-status">
-                  <span class="material-icons" style="font-size: 14px; color: #16a34a"
-                    >verified</span
-                  >
-                  Validated by LHDN
+                <div
+                  class="orig-inv-status"
+                  [class.orig-status-approved]="inv.status === 'approved'"
+                  [class.orig-status-submitted]="inv.status === 'submitted'"
+                  [class.orig-status-validated]="inv.status === 'validated'"
+                >
+                  <span class="material-icons" style="font-size: 14px">
+                    {{
+                      inv.status === 'validated'
+                        ? 'verified'
+                        : inv.status === 'submitted'
+                          ? 'cloud_done'
+                          : 'check_circle'
+                    }}
+                  </span>
+                  {{
+                    inv.status === 'validated'
+                      ? 'Validated by LHDN'
+                      : inv.status === 'submitted'
+                        ? 'Submitted to LHDN — awaiting validation'
+                        : 'Approved internally'
+                  }}
                 </div>
               </div>
               <div class="orig-inv-grid">
@@ -209,10 +235,20 @@
               </div>
               <div class="orig-inv-uuid">
                 <span class="oif-label"
-                  >LHDN UUID <span class="tag-mandatory">Required for submission</span></span
+                  >LHDN UUID</span
                 >
-                <span class="oif-uuid">{{ inv.lhdn_uuid }}</span>
+                @if (inv.lhdn_uuid) {
+                  <span class="oif-uuid">{{ inv.lhdn_uuid }}</span>
+                } @else {
+                  <span class="oif-uuid-missing">Not yet validated by LHDN</span>
+                }
               </div>
+              @if (origHasNoUuid()) {
+                <div class="uuid-warn">
+                  <span class="material-icons">info</span>
+                  This invoice has not been validated by LHDN yet. You can <strong>save as draft</strong> now, but cannot submit this document to LHDN until the original invoice is validated.
+                </div>
+              }
             </div>
           } @else {
             <div class="orig-invoice-placeholder">
@@ -220,99 +256,12 @@
                 >receipt_long</span
               >
               <p>
-                Search and select a validated invoice above to auto-fill client details and enable
-                submission.
+                Search and select an invoice above. <strong>Approved, submitted, and validated</strong> can be referenced.
               </p>
             </div>
           }
-
-          <!-- Client details (read-only, populated from original) -->
-          @if (originalInvoice()) {
-            <div class="section-divider">
-              <span>Client details — locked to original invoice</span>
-            </div>
-            <div class="field-row-3">
-              <div class="field-group">
-                <label class="field-label">Client name</label>
-                <input
-                  formControlName="clientName"
-                  type="text"
-                  class="field-input field-readonly"
-                  readonly
-                />
-              </div>
-              <div class="field-group">
-                <label class="field-label">TIN</label>
-                <input
-                  formControlName="clientTin"
-                  type="text"
-                  class="field-input field-readonly"
-                  readonly
-                />
-              </div>
-              <div class="field-group">
-                <label class="field-label">ID type / number</label>
-                <div class="field-readonly-pair">
-                  <input
-                    formControlName="clientIdType"
-                    type="text"
-                    class="field-input field-readonly"
-                    readonly
-                    style="width: 70px"
-                  />
-                  <input
-                    formControlName="clientIdNo"
-                    type="text"
-                    class="field-input field-readonly"
-                    readonly
-                  />
-                </div>
-              </div>
-            </div>
-            <div class="field-row-3">
-              <div class="field-group">
-                <label class="field-label">SST</label>
-                <input
-                  formControlName="clientSst"
-                  type="text"
-                  class="field-input field-readonly"
-                  readonly
-                />
-              </div>
-              <div class="field-group">
-                <label class="field-label">Phone</label>
-                <input
-                  formControlName="clientPhone"
-                  type="text"
-                  class="field-input field-readonly"
-                  readonly
-                />
-              </div>
-              <div class="field-group">
-                <label class="field-label">Email</label>
-                <input
-                  formControlName="clientEmail"
-                  type="text"
-                  class="field-input field-readonly"
-                  readonly
-                />
-              </div>
-            </div>
-            <div class="field-group">
-              <label class="field-label">Address</label>
-              <input
-                formControlName="clientAddress"
-                type="text"
-                class="field-input field-readonly"
-                readonly
-              />
-            </div>
-            <div class="readonly-note">
-              <span class="material-icons" style="font-size: 14px">lock</span>
-              Client details are inherited from the original invoice and cannot be changed.
-            </div>
-          }
-        </div>
+          
+          </div>
 
         <!-- ══ SECTION 2 — DOCUMENT INFO ══ -->
         <div class="inv-card" id="sec-docinfo">
@@ -325,18 +274,28 @@
                 <input
                   formControlName="docNumber"
                   type="text"
-                  class="field-input"
-                  [placeholder]="cfg().prefix + '-YYYYMM-0001'"
+                  class="field-input field-readonly"
+                  [class.field-conflict]="numberConflict()"
+                  readonly
+                  [placeholder]="numberLoading() ? 'Generating…' : cfg().prefix + '-YYYY-0001'"
                 />
                 <button
                   type="button"
                   class="btn-regen"
+                  [disabled]="numberLoading() || saving()"
                   (click)="generateDocNumber()"
-                  title="Regenerate"
+                  title="Get a new number"
                 >
-                  <span class="material-icons" style="font-size: 15px">refresh</span>
+                  <span class="material-icons"
+                        [style.animation]="numberLoading() ? 'spin 1s linear infinite' : 'none'"
+                        style="font-size: 15px">refresh</span>
                 </button>
               </div>
+              @if (numberConflict()) {
+                <span class="field-error">
+                  Number already taken — click refresh to get a new one
+                </span>
+              }
             </div>
             <div class="field-group">
               <label class="field-label">Issue date <span class="req">*</span></label>

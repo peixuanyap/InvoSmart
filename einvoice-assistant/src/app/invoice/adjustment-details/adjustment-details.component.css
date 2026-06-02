@@ -143,7 +143,7 @@
 .of-val.fw { font-weight: 700; }
 .orig-uuid { display: flex; gap: 10px; align-items: baseline; }
 .orig-uuid .of-label { flex-shrink: 0; }
-.orig-uuid .of-val { font-family: 'Courier New', monospace; font-size: 0.72rem; word-break: break-all; }
+.orig-uuid .of-val { font-size: 0.72rem; word-break: break-all; }
 
 /* Reason box */
 .reason-box {
@@ -201,7 +201,7 @@
 .kl { color: var(--text-3); flex-shrink: 0; font-size: 0.75rem; min-width: 90px; }
 .kv-val { color: var(--text-1); font-weight: 600; text-align: right; word-break: break-word; }
 .fw { font-weight: 700; }
-.mono { font-family: 'Courier New', monospace; font-size: 0.72rem !important; word-break: break-all; }
+.mono { font-size: 0.72rem !important; word-break: break-all; }
 .sm { font-size: 0.72rem !important; }
 
 /* LHDN panel */

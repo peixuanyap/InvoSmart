@@ -1,0 +1,334 @@
+<div class="page-wrap" (click)="closeDownloadMenu()">
+  <!-- ── Header ── -->
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">My Documents</h1>
+      <p class="page-sub">All documents you have created</p>
+    </div>
+    @if (canUpload()) {
+      <div class="split-btn-container">
+        <!-- Primary: context-aware based on active tab -->
+        <button class="btn-primary-trigger" (click)="newDocument()">
+          <span class="material-icons">add</span>
+          {{ primaryNewLabel() }}
+        </button>
+        <!-- Dropdown toggle -->
+        <div class="dropdown-wrapper">
+          <button class="btn-dropdown-toggle" (click)="toggleDropdown($event)">
+            <span class="material-icons">arrow_drop_down</span>
+          </button>
+          <div class="dropdown-menu" [class.show]="isDropdownOpen()">
+            <button class="dropdown-item" (click)="nav('/invoices/new')">
+              <span class="material-icons">receipt_long</span> Invoice
+            </button>
+            <div class="dropdown-divider"></div>
+            <button class="dropdown-item" (click)="nav('/credit-notes/new')">
+              <span class="material-icons">note_alt</span> Credit Note
+            </button>
+            <button class="dropdown-item" (click)="nav('/debit-notes/new')">
+              <span class="material-icons">request_quote</span> Debit Note
+            </button>
+            <button class="dropdown-item" (click)="nav('/refunds/new')">
+              <span class="material-icons">currency_exchange</span> Refund Note
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+
+  <!-- ── Type tabs ── -->
+  <div class="type-tabs">
+    @for (tab of TABS; track tab.key) {
+      <button class="type-tab" [class.active]="typeFilter() === tab.key" (click)="setType(tab.key)">
+        {{ tab.label }}
+        @if (counts()[tab.key] > 0) {
+          <span class="tab-count" [class.active]="typeFilter() === tab.key">
+            {{ counts()[tab.key] }}
+          </span>
+        }
+      </button>
+    }
+  </div>
+
+  <!-- ── Filter card (identical to document-list) ── -->
+  <div class="filter-card">
+    <div class="filter-row">
+      <div class="filter-group filter-search">
+        <div class="filter-label">SEARCH</div>
+        <div class="search-wrap">
+          <span class="material-icons search-icon">search</span>
+          <input
+            [ngModel]="searchQuery"
+            (input)="onSearchChange($any($event.target).value)"
+            type="text"
+            placeholder="Doc ID, client or created by…"
+            class="filter-input"
+          />
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <div class="filter-label">DATE FROM</div>
+        <input
+          [ngModel]="dateFrom"
+          (change)="dateFrom = $any($event.target).value; syncChips()"
+          type="date"
+          class="filter-input filter-date"
+        />
+      </div>
+
+      <div class="filter-group">
+        <div class="filter-label">DATE TO</div>
+        <input
+          [ngModel]="dateTo"
+          (change)="dateTo = $any($event.target).value; syncChips()"
+          type="date"
+          class="filter-input filter-date"
+        />
+      </div>
+
+      <div class="filter-group filter-status">
+        <div class="filter-label">STATUS</div>
+        <select
+          [ngModel]="statusFilter"
+          (ngModelChange)="statusFilter = $event; onFilterChange()"
+          class="filter-input filter-select"
+        >
+          @for (s of STATUSES; track s) {
+            <option [value]="s">{{ s }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="filter-group filter-amount">
+        <div class="filter-label">AMOUNT (RM)</div>
+        <div class="amount-range">
+          <input
+            [(ngModel)]="amountMin"
+            type="number"
+            placeholder="Min"
+            class="filter-input amount-input"
+          />
+          <span class="amount-sep">–</span>
+          <input
+            [(ngModel)]="amountMax"
+            type="number"
+            placeholder="Max"
+            class="filter-input amount-input"
+          />
+        </div>
+      </div>
+
+      <div class="filter-btns">
+        <button class="btn-apply" (click)="onFilterChange()">Apply</button>
+        <button class="btn-clear-filter" (click)="clearAll()">Clear</button>
+      </div>
+    </div>
+
+    @if (activeFilters().length > 0) {
+      <div class="chips-row">
+        <span class="chips-label">Active filters:</span>
+        @for (chip of activeFilters(); track chip.key) {
+          <span class="chip">
+            {{ chip.label }}
+            <button class="chip-remove" (click)="removeFilter(chip.key)">✕</button>
+          </span>
+        }
+        <button class="btn-clear-all" (click)="clearAll()">Clear all</button>
+      </div>
+    }
+  </div>
+
+  <!-- ── Table card ── -->
+  <div class="table-card">
+    <div class="table-scroll">
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th class="col-id">Document</th>
+            <th class="col-type">Type</th>
+            <th class="col-client">Client</th>
+            <th class="col-amount">Amount</th>
+            <th class="col-date">Date</th>
+            <th class="col-status">Status</th>
+            <th class="col-created">Created by</th>
+            <th class="col-approved">Approved by</th>
+            <th class="col-submitted">Submitted</th>
+            <th class="col-actions">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading()) {
+            <tr>
+              <td colspan="10" class="td-loading">Loading…</td>
+            </tr>
+          } @else if (filteredDocs().length === 0) {
+            <tr>
+              <td colspan="10" class="td-empty">
+                <div class="td-empty-content">
+                  <span class="material-icons empty-icon">inbox</span>
+                  <span>No documents found</span>
+                </div>
+              </td>
+            </tr>
+          } @else {
+            @for (doc of filteredDocs(); track doc.id) {
+              <tr class="doc-row">
+                <td class="col-id">
+                  <a class="doc-id-link" (click)="viewDocument(doc)">{{ doc.docNumber }}</a>
+                </td>
+
+                <td class="col-type">
+                  <span class="type-pill" [class]="doc.typeClass">{{ doc.typeLabel }}</span>
+                </td>
+
+                <td class="col-client">
+                  <div class="client-cell">
+                    <div class="client-avatar">{{ doc.clientInitial }}</div>
+                    <span class="client-name">{{ doc.clientName }}</span>
+                  </div>
+                </td>
+
+                <td class="col-amount">{{ formatAmount(doc.amount) }}</td>
+
+                <td class="col-date">{{ formatDate(doc.date) }}</td>
+
+                <td class="col-status">
+                  <span class="status-badge" [class]="statusClass(doc.status)">
+                    {{ statusLabel(doc.status) }}
+                  </span>
+                </td>
+
+                <td class="col-created">
+                  <span class="audit-name">{{ doc.createdBy || '—' }}</span>
+                </td>
+
+                <td class="col-approved">
+                  @if (doc.approvedBy) {
+                    <div class="audit-approved">
+                      <span class="material-icons" style="font-size: 13px; color: #16a34a"
+                        >check_circle</span
+                      >
+                      <span class="audit-name">{{ doc.approvedBy }}</span>
+                    </div>
+                  } @else {
+                    <span class="audit-pending">—</span>
+                  }
+                </td>
+
+                <td class="col-submitted">
+                  @if (doc.submittedAt) {
+                    <span class="submitted-date">{{ formatDate(doc.submittedAt) }}</span>
+                  } @else {
+                    <span class="not-submitted">Not submitted</span>
+                  }
+                </td>
+
+                <td class="col-actions" (click)="$event.stopPropagation()">
+                  <div class="action-icons">
+                    <button class="icon-btn" title="View" (click)="viewDocument(doc)">
+                      <span class="material-icons">visibility</span>
+                    </button>
+
+                    @if (canEdit(doc)) {
+                      <button class="icon-btn" title="Edit" (click)="editDocument(doc)">
+                        <span class="material-icons">edit_note</span>
+                      </button>
+                    }
+
+                    @if (canSubmitDoc(doc)) {
+                      <button
+                        class="icon-btn icon-btn-approve"
+                        title="Submit for approval"
+                        (click)="submitDocument(doc)"
+                      >
+                        <span class="material-icons">send</span>
+                      </button>
+                    }
+
+                    @if (canApproveDoc(doc)) {
+                      <button
+                        class="icon-btn icon-btn-approve"
+                        title="Approve"
+                        (click)="approveDocument(doc)"
+                      >
+                        <span class="material-icons">check_circle</span>
+                      </button>
+                    }
+
+                    <div class="download-wrap">
+                      <button
+                        class="icon-btn"
+                        title="Download"
+                        (click)="toggleDownloadMenu(doc.id, $event)"
+                      >
+                        <span class="material-icons">download</span>
+                      </button>
+                      @if (activeDownloadId() === doc.id) {
+                        <div class="download-menu">
+                          <button class="dl-item" (click)="downloadDocument(doc.id, 'pdf')">
+                            <span class="material-icons">picture_as_pdf</span> PDF
+                          </button>
+                          <button class="dl-item" (click)="downloadDocument(doc.id, 'json')">
+                            <span class="material-icons">data_object</span> JSON
+                          </button>
+                        </div>
+                      }
+                    </div>
+
+                    @if (canCancelDoc(doc)) {
+                      <button
+                        class="icon-btn icon-btn-cancel"
+                        title="Cancel"
+                        (click)="cancelDocument(doc)"
+                      >
+                        <span class="material-icons">cancel</span>
+                      </button>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+
+    @if (!loading() && filteredDocs().length > 0) {
+      <div class="table-footer">
+        <span
+          >Showing <strong>{{ filteredDocs().length }}</strong> of
+          <strong>{{ totalItems() }}</strong> documents</span
+        >
+        @if (totalPages() > 1) {
+          <div class="pagination">
+            <button
+              class="page-btn"
+              [disabled]="currentPage() <= 1"
+              (click)="goToPage(currentPage() - 1)"
+            >
+              <span class="material-icons">chevron_left</span>
+            </button>
+            @for (p of [].constructor(totalPages()); track $index) {
+              <button
+                class="page-btn"
+                [class.active]="currentPage() === $index + 1"
+                (click)="goToPage($index + 1)"
+              >
+                {{ $index + 1 }}
+              </button>
+            }
+            <button
+              class="page-btn"
+              [disabled]="currentPage() >= totalPages()"
+              (click)="goToPage(currentPage() + 1)"
+            >
+              <span class="material-icons">chevron_right</span>
+            </button>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</div>
