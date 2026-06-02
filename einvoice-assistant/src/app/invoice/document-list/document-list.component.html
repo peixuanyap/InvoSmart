@@ -1,6 +1,5 @@
 <!-- document-list.component.html -->
 <div class="page-wrap" (click)="closeDownloadMenu()">
-
   <!-- ── Header ─────────────────────────────────────────────── -->
   <div class="page-header">
     <div>
@@ -22,21 +21,40 @@
         <div class="filter-label">SEARCH</div>
         <div class="search-wrap">
           <span class="material-icons search-icon">search</span>
-          <input [ngModel]="searchQuery" (input)="onSearchChange($any($event.target).value)" type="text"
-                 placeholder="Doc ID, client or created by…" class="filter-input">
+          <input
+            [ngModel]="searchQuery"
+            (input)="onSearchChange($any($event.target).value)"
+            type="text"
+            placeholder="Doc ID, client or created by…"
+            class="filter-input"
+          />
         </div>
       </div>
       <div class="filter-group">
         <div class="filter-label">DATE FROM</div>
-        <input [ngModel]="dateFrom" (change)="dateFrom=$any($event.target).value; syncChips()" type="date" class="filter-input filter-date">
+        <input
+          [ngModel]="dateFrom"
+          (change)="dateFrom = $any($event.target).value; syncChips()"
+          type="date"
+          class="filter-input filter-date"
+        />
       </div>
       <div class="filter-group">
         <div class="filter-label">DATE TO</div>
-        <input [ngModel]="dateTo" (change)="dateTo=$any($event.target).value; syncChips()" type="date" class="filter-input filter-date">
+        <input
+          [ngModel]="dateTo"
+          (change)="dateTo = $any($event.target).value; syncChips()"
+          type="date"
+          class="filter-input filter-date"
+        />
       </div>
       <div class="filter-group filter-status">
         <div class="filter-label">STATUS</div>
-        <select [ngModel]="statusFilter" (ngModelChange)="statusFilter=$event; onFilterChange()" class="filter-input filter-select">
+        <select
+          [ngModel]="statusFilter"
+          (ngModelChange)="statusFilter = $event; onFilterChange()"
+          class="filter-input filter-select"
+        >
           @for (s of cfg().statuses; track s) {
             <option [value]="s">{{ s }}</option>
           }
@@ -45,9 +63,19 @@
       <div class="filter-group filter-amount">
         <div class="filter-label">AMOUNT (RM)</div>
         <div class="amount-range">
-          <input [(ngModel)]="amountMin" type="number" placeholder="Min" class="filter-input amount-input">
+          <input
+            [(ngModel)]="amountMin"
+            type="number"
+            placeholder="Min"
+            class="filter-input amount-input"
+          />
           <span class="amount-sep">–</span>
-          <input [(ngModel)]="amountMax" type="number" placeholder="Max" class="filter-input amount-input">
+          <input
+            [(ngModel)]="amountMax"
+            type="number"
+            placeholder="Max"
+            class="filter-input amount-input"
+          />
         </div>
       </div>
       <div class="filter-btns">
@@ -78,7 +106,9 @@
           <tr>
             <th class="col-id">{{ isRefType ? 'Document ID' : 'Invoice ID' }}</th>
             <th class="col-client">Client</th>
-            @if (isRefType) { <th class="col-ref">Ref. Invoice</th> }
+            @if (isRefType) {
+              <th class="col-ref">Ref. Invoice</th>
+            }
             <th class="col-amount">Amount</th>
             <th class="col-date">Date</th>
             <th class="col-status">Status</th>
@@ -90,7 +120,9 @@
         </thead>
         <tbody>
           @if (loading()) {
-            <tr><td colspan="10" class="td-loading">Loading…</td></tr>
+            <tr>
+              <td colspan="10" class="td-loading">Loading…</td>
+            </tr>
           } @else if (filteredDocs().length === 0) {
             <tr>
               <td colspan="10" class="td-empty">
@@ -103,7 +135,6 @@
           } @else {
             @for (doc of filteredDocs(); track doc.id) {
               <tr class="doc-row">
-
                 <!-- Doc ID -->
                 <td class="col-id">
                   <a class="doc-id-link" (click)="viewDocument(doc.id)">{{ doc.docId }}</a>
@@ -146,7 +177,9 @@
                 <td class="col-approved">
                   @if (doc.approvedBy) {
                     <div class="audit-approved">
-                      <span class="material-icons" style="font-size:13px;color:#16a34a">check_circle</span>
+                      <span class="material-icons" style="font-size: 13px; color: #16a34a"
+                        >check_circle</span
+                      >
                       <span class="audit-name">{{ doc.approvedBy }}</span>
                     </div>
                   } @else {
@@ -166,7 +199,6 @@
                 <!-- Actions -->
                 <td class="col-actions">
                   <div class="action-icons">
-
                     <!-- View — always visible -->
                     <button class="icon-btn" title="View" (click)="viewDocument(doc.id)">
                       <span class="material-icons">visibility</span>
@@ -181,49 +213,65 @@
 
                     <!-- Submit for approval — draft only -->
                     @if (canSubmitDoc(doc)) {
-                      <button class="icon-btn icon-btn-approve" title="Submit for approval"
-                              (click)="submitDocument(doc)">
+                      <button
+                        class="icon-btn icon-btn-approve"
+                        title="Submit for approval"
+                        (click)="submitDocument(doc)"
+                      >
                         <span class="material-icons">send</span>
                       </button>
                     }
 
                     <!-- Approve — can_approve_invoices AND status is Pending -->
                     @if (canApprovDoc(doc)) {
-                      <button class="icon-btn icon-btn-approve" title="Approve for LHDN"
-                              (click)="approveDocument(doc)">
+                      <button
+                        class="icon-btn icon-btn-approve"
+                        title="Approve for LHDN"
+                        (click)="approveDocument(doc)"
+                      >
                         <span class="material-icons">check_circle</span>
                       </button>
                     }
 
-                    <!-- Download dropdown -->
-                    <div class="download-wrap" (click)="$event.stopPropagation()">
-                      <button class="icon-btn" title="Download"
-                              (click)="toggleDownloadMenu(doc.id, $event)">
-                        <span class="material-icons">download</span>
-                      </button>
-                      @if (activeDownloadId() === doc.id) {
-                        <div class="download-menu">
-                          <button class="dl-item" (click)="downloadDocument(doc.id, 'pdf')">
-                            <span class="material-icons">picture_as_pdf</span> PDF
-                          </button>
-                          <button class="dl-item" (click)="downloadDocument(doc.id, 'json')">
-                            <span class="material-icons">data_object</span> JSON
-                          </button>
-                        </div>
-                      }
-                    </div>
+                    <!-- Download dropdown — only shown when user has can_export permission -->
+                    @if (canExport()) {
+                      <div class="download-wrap" (click)="$event.stopPropagation()">
+                        <button
+                          class="icon-btn"
+                          title="Download"
+                          (click)="toggleDownloadMenu(doc.id, $event)"
+                        >
+                          <span class="material-icons">download</span>
+                        </button>
+                        @if (activeDownloadId() === doc.id) {
+                          <div
+                            class="download-menu"
+                            [style.top.px]="dropdownPos()?.top"
+                            [style.right.px]="dropdownPos()?.right"
+                          >
+                            <button class="dl-item" (click)="downloadDocument(doc.id, 'pdf')">
+                              <span class="material-icons">picture_as_pdf</span> PDF
+                            </button>
+                            <button class="dl-item" (click)="downloadDocument(doc.id, 'json')">
+                              <span class="material-icons">data_object</span> JSON
+                            </button>
+                          </div>
+                        }
+                      </div>
+                    }
 
                     <!-- Cancel — can_upload AND status is Draft or Pending -->
                     @if (canCancel(doc)) {
-                      <button class="icon-btn icon-btn-cancel" title="Cancel"
-                              (click)="cancelDocument(doc)">
+                      <button
+                        class="icon-btn icon-btn-cancel"
+                        title="Cancel"
+                        (click)="cancelDocument(doc)"
+                      >
                         <span class="material-icons">cancel</span>
                       </button>
                     }
-
                   </div>
                 </td>
-
               </tr>
             }
           }
@@ -233,18 +281,33 @@
 
     @if (!loading() && filteredDocs().length > 0) {
       <div class="table-footer">
-        <span>Showing <strong>{{ filteredDocs().length }}</strong> of <strong>{{ totalItems() }}</strong> {{ cfg().title.toLowerCase() }}</span>
+        <span
+          >Showing <strong>{{ filteredDocs().length }}</strong> of
+          <strong>{{ totalItems() }}</strong> {{ cfg().title.toLowerCase() }}</span
+        >
         @if (totalPages() > 1) {
           <div class="pagination">
-            <button class="page-btn" [disabled]="currentPage() <= 1" (click)="goToPage(currentPage() - 1)">
+            <button
+              class="page-btn"
+              [disabled]="currentPage() <= 1"
+              (click)="goToPage(currentPage() - 1)"
+            >
               <span class="material-icons">chevron_left</span>
             </button>
             @for (p of [].constructor(totalPages()); track $index) {
-              <button class="page-btn" [class.active]="currentPage() === $index + 1" (click)="goToPage($index + 1)">
+              <button
+                class="page-btn"
+                [class.active]="currentPage() === $index + 1"
+                (click)="goToPage($index + 1)"
+              >
                 {{ $index + 1 }}
               </button>
             }
-            <button class="page-btn" [disabled]="currentPage() >= totalPages()" (click)="goToPage(currentPage() + 1)">
+            <button
+              class="page-btn"
+              [disabled]="currentPage() >= totalPages()"
+              (click)="goToPage(currentPage() + 1)"
+            >
               <span class="material-icons">chevron_right</span>
             </button>
           </div>
@@ -252,5 +315,4 @@
       </div>
     }
   </div>
-
 </div>

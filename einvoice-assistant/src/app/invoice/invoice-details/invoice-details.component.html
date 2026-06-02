@@ -79,13 +79,15 @@
             <span class="material-icons">check_circle</span> Approve
           </button>
         }
-        <div class="act-sep"></div>
-        <button class="btn" (click)="openPdf()">
-          <span class="material-icons">picture_as_pdf</span> View PDF
-        </button>
-        <button class="btn" (click)="downloadPdf()">
-          <span class="material-icons">download</span> Download
-        </button>
+        @if (canExport()) {
+          <div class="act-sep"></div>
+          <button class="btn" (click)="openPdf()">
+            <span class="material-icons">picture_as_pdf</span> View PDF
+          </button>
+          <button class="btn" (click)="downloadPdf()">
+            <span class="material-icons">download</span> Download
+          </button>
+        }
         <div class="act-sep"></div>
         @if (canCancel()) {
           <button class="btn btn-danger" [disabled]="cancelling()" (click)="cancel()">

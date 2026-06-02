@@ -25,6 +25,7 @@ export class InvoiceDetailsComponent implements OnInit {
   private readonly auth = inject(AuthService);
 
   canApprovePerm = computed(() => this.perms.canApproveInvoices());
+  canExport = computed(() => this.perms.canExport());
   isAdmin = computed(() => ['admin', 'super_admin'].includes(this.auth.currentUser()?.role ?? ''));
   currentUserId = computed(() => this.auth.currentUser()?.id);
 

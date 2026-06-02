@@ -99,6 +99,7 @@ export class MyInvoicesComponent implements OnInit {
   totalPages = computed(() => Math.ceil(this.totalItems() / this.pageSize) || 1);
   activeFilters = signal<{ label: string; key: string }[]>([]);
   activeDownloadId = signal<number | null>(null);
+  dropdownPos = signal<{ top: number; right: number } | null>(null);
 
   // Client-side amount/date filtering (mirrors document-list)
   filteredDocs = computed(() => {
@@ -113,6 +114,7 @@ export class MyInvoicesComponent implements OnInit {
   // ── Permissions ──────────────────────────────────────────────────
   canUpload = computed(() => this.perms.canUpload());
   canApprove = computed(() => this.perms.canApproveInvoices());
+  canExport = computed(() => this.perms.canExport());
   currentUserId = computed(() => this.auth.currentUser()?.id);
   isAdmin = computed(() => ['admin', 'super_admin'].includes(this.auth.currentUser()?.role ?? ''));
 
@@ -129,8 +131,11 @@ export class MyInvoicesComponent implements OnInit {
   }
 
   @HostListener('document:click')
+  @HostListener('window:scroll')
   clickOutside() {
     this.isDropdownOpen.set(false);
+    this.activeDownloadId.set(null);
+    this.dropdownPos.set(null);
   }
 
   // ── Loaders ──────────────────────────────────────────────────────
@@ -327,10 +332,23 @@ export class MyInvoicesComponent implements OnInit {
 
   toggleDownloadMenu(id: number, e: MouseEvent) {
     e.stopPropagation();
-    this.activeDownloadId.set(this.activeDownloadId() === id ? null : id);
+    if (this.activeDownloadId() === id) {
+      this.activeDownloadId.set(null);
+      this.dropdownPos.set(null);
+      return;
+    }
+    const btn = e.currentTarget as HTMLElement;
+    const rect = btn.getBoundingClientRect();
+    this.dropdownPos.set({
+      top: rect.bottom + 4,
+      right: window.innerWidth - rect.right,
+    });
+    this.activeDownloadId.set(id);
   }
+
   closeDownloadMenu() {
     this.activeDownloadId.set(null);
+    this.dropdownPos.set(null);
   }
 
   downloadDocument(id: number, format: 'pdf' | 'json') {
