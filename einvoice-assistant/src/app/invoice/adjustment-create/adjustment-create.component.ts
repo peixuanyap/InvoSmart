@@ -302,10 +302,9 @@ export class AdjustmentCreateComponent implements OnInit {
           this.loadingInvoice.set(false);
           while (this.items.length) this.items.removeAt(0);
 
-          // Populate original invoice ref (show in search bar)
-          this.invSearchQuery.set(
-            inv.original_invoice_number || String(inv.original_invoice_id || ''),
-          );
+          // Set search query: use original_invoice_number if the backend returns it,
+          // otherwise leave blank — the fetch below will fill in the correct number.
+          this.invSearchQuery.set(inv.original_invoice_number || '');
 
           this.form.patchValue({
             origInvoiceId: String(inv.original_invoice_id || ''),
@@ -329,6 +328,50 @@ export class AdjustmentCreateComponent implements OnInit {
           });
 
           if (inv.rejection_reason) this.rejectionReason.set(inv.rejection_reason);
+
+          // ── Restore originalInvoice signal so the snapshot card renders ──
+          // Fetch the full original invoice to repopulate the card.
+          // Falls back to a lightweight object built from the draft's own
+          // snapshot columns if the original can't be loaded.
+          if (inv.original_invoice_id) {
+            this.http.get<any>(`${this.api}/invoices/${inv.original_invoice_id}`).subscribe({
+              next: (res) => {
+                const origData = res.data ?? res;
+                this.originalInvoice.set(origData);
+                this.origHasNoUuid.set(!origData.lhdn_uuid);
+                // Replace the raw ID/fallback text with the actual invoice number
+                this.invSearchQuery.set(origData.invoice_number || '');
+              },
+              error: () => {
+                // Original invoice may have been deleted or access denied.
+                // Build a minimal snapshot from the columns stored on the draft.
+                this.originalInvoice.set({
+                  id: inv.original_invoice_id,
+                  invoice_number: inv.original_invoice_number || '',
+                  status: 'unknown',
+                  lhdn_uuid: inv.original_invoice_uuid || null,
+                  issue_date: inv.original_issue_date || '',
+                  currency_code: inv.currency_code,
+                  total_payable_amount: inv.original_total || 0,
+                  client_name: inv.client_name || '',
+                  client_tin: inv.client_tin || '',
+                  client_reg_type: inv.client_reg_type || '',
+                  client_reg_no: inv.client_reg_no || '',
+                  client_sst: inv.client_sst || '',
+                  client_phone: inv.client_phone || '',
+                  client_email: inv.client_email || '',
+                  client_add1: '',
+                  client_add2: '',
+                  client_add3: '',
+                  client_city: '',
+                  client_state: '',
+                  client_postcode: '',
+                  client_country: '',
+                } as OriginalInvoice);
+                this.origHasNoUuid.set(!inv.original_invoice_uuid);
+              },
+            });
+          }
 
           for (const line of inv.lines) {
             const taxLine = line.tax_lines?.[0];
