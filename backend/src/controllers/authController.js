@@ -309,6 +309,18 @@ export const login = async (req, res, next) => {
     const { password: _pw, ...safeUser } = user;
     const token = generateJWT(user);
     console.log(`User ${email} logged in successfully.`);
+
+    // If company setup was never completed, tell the frontend to redirect there.
+    // We still issue the token so the company registration endpoint can
+    // authenticate the request (it needs userId from the session).
+    if (!user.company_id) {
+      return handleResponse(res, 200, 'Login successful — company setup required', {
+        ...safeUser,
+        token,
+        requireCompanySetup: true,
+      });
+    }
+
     handleResponse(res, 200, 'Login successful', { ...safeUser, token });
   } catch (error) {
     next(error);
@@ -385,6 +397,31 @@ export const getMe = async (req, res, next) => {
     const { password: _pw, ...safeUser } = user;
     res.json(safeUser);
 
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Check a user's verification + company status.
+// Called by the frontend before showing the company registration form,
+// so unverified users are caught before they waste time filling fields.
+export const checkUserStatus = async (req, res, next) => {
+  try {
+    const userId = parseInt(req.params.userId, 10);
+    if (!userId || isNaN(userId)) {
+      return handleResponse(res, 400, 'Valid user ID is required');
+    }
+
+    const user = await getUserByIdService(userId);
+    if (!user) {
+      return handleResponse(res, 404, 'User not found');
+    }
+
+    return handleResponse(res, 200, 'Status retrieved', {
+      is_verified:  user.is_verified,
+      has_company:  !!user.company_id,
+      email:        user.email,
+    });
   } catch (error) {
     next(error);
   }

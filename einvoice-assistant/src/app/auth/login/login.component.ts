@@ -76,6 +76,12 @@ export class LoginComponent {
                     this.perms.loadFromRole(role);
                 }
 
+                // Backend signals company setup was never completed
+                if (res.data?.requireCompanySetup) {
+                    this.router.navigate(['/register'], { queryParams: { step: 'company' } });
+                    return;
+                }
+                
                 this.router.navigate(['/dashboard']);
             },
             error: (err: any) => {

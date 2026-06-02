@@ -10,6 +10,7 @@ import {
   resetPassword,
   getMe,
   verifyResetOtp,
+  checkUserStatus,
 } from '../controllers/authController.js';
 
 import { requireAuth } from '../middlewares/authMiddleware.js'
@@ -25,5 +26,6 @@ router.post("/login", login);
 router.post("/forgot-password", forgotPassword);
 router.post("/reset-password", resetPassword);
 router.get("/me", requireAuth, getMe);
+router.get("/check-status/:userId", checkUserStatus);
 
 export default router;

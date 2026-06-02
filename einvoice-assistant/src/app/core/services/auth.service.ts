@@ -40,6 +40,13 @@ export class AuthService {
     return this.http.post(`${this.apiUrl}/register/admin`, adminData);
   }
 
+  // Checks the user's real is_verified + has_company status from the DB.
+  // Called before showing the company registration form so unverified
+  // users are caught at the gate rather than on form submit.
+  checkUserStatus(userId: number): Observable<any> {
+    return this.http.get<any>(`${this.apiUrl}/check-status/${userId}`);
+  }
+
   verifyEmail(userId: number, otp: string): Observable<any> {
     return this.http.post(`${this.apiUrl}/verify-email`, { userId, otp });
   }

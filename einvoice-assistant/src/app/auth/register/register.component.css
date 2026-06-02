@@ -320,3 +320,46 @@ input::-webkit-textfield-decoration-container { display: none !important; }
   .field-row-2, .field-row-3 { grid-template-columns: 1fr; }
   .register-wrap { max-width: 100%; }
 }
+
+/* ── Verify-email not-verified banner ── */
+.error-banner-verify {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-left: 4px solid #f59e0b;
+  color: #92400e;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.verify-icon { font-size: 1.2rem; flex-shrink: 0; }
+
+.btn-verify-link {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 6px 14px;
+  border: 1.5px solid #f59e0b;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #92400e;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+.btn-verify-link:hover:not(:disabled) { background: #fef3c7; }
+.btn-verify-link:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.btn-spinner-sm {
+  width: 11px; height: 11px;
+  border: 2px solid rgba(146,64,14,0.3);
+  border-top-color: #92400e;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+  display: inline-block;
+}

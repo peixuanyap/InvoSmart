@@ -21,7 +21,7 @@ export const routes: Routes = [
     // Private — login needed
     { path: 'dashboard', canActivate: [authGuard], loadComponent: () => import('./dashboard/dashboard.component').then(m => m.DashboardComponent) },
 
-    { path: 'my-invoices', canActivate: [authGuard], loadComponent: () => import('./invoice/my-invoices.component').then(m => m.MyInvoicesComponent), data: { myInvoices: true } },
+    { path: 'my-invoices', canActivate: [authGuard], loadComponent: () => import('./invoice/my-invoices/my-invoices.component').then(m => m.MyInvoicesComponent), data: { myInvoices: true } },
 
     { path: 'invoices',  canActivate: [authGuard, permission('can_view_history')], loadComponent: () => import('./invoice/invoice.component').then(m => m.InvoicesComponent) },
     { path: 'invoices/new', canActivate: [authGuard, permission('can_upload')], loadComponent: () => import('./invoice/invoice-create/invoice-create.component').then(m => m.InvoiceCreateComponent) },
@@ -39,7 +39,7 @@ export const routes: Routes = [
     { path: 'credit-notes/:id/edit', component: AdjustmentCreateComponent, data: { adjType: 'credit_note', editMode: true }, canActivate: [authGuard, permission('can_upload')] },
     { path: 'debit-notes/:id/edit', component: AdjustmentCreateComponent, data: { adjType: 'debit_note', editMode: true }, canActivate: [authGuard, permission('can_upload')] },
     { path: 'refunds/:id/edit', component: AdjustmentCreateComponent, data: { adjType: 'refund', editMode: true }, canActivate: [authGuard, permission('can_upload')] },
-    
+
     { path: 'credit-notes/:id', component: AdjustmentDetailsComponent, data: { adjType: 'credit_note' }, canActivate: [authGuard, permission('can_view_history')] },
     { path: 'debit-notes/:id', component: AdjustmentDetailsComponent, data: { adjType: 'debit_note' }, canActivate: [authGuard, permission('can_view_history')] },
     { path: 'refunds/:id', component: AdjustmentDetailsComponent, data: { adjType: 'refund' }, canActivate: [authGuard, permission('can_view_history')] },

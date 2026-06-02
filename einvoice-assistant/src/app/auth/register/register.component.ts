@@ -37,6 +37,10 @@ export class RegisterComponent implements OnInit {
     error = signal('');
     showPw = signal(false);
     showCpw = signal(false);
+    needsVerification = signal(false);
+    resendingOtp = signal(false);
+
+    checking = signal(false);   // true while the status API call is in flight
 
     private userId: number | null = null;
     private userEmail = '';
@@ -83,12 +87,74 @@ export class RegisterComponent implements OnInit {
     ngOnInit() {
         if (!this.isBrowser) return;
 
-        const userId = sessionStorage.getItem('pendingCompanyUserId');
-
-        if (userId) {
-            this.userId = Number(userId);
-            this.currentStep = 2;
+        // ── Resolve userId from storage ────────────────────────────────────
+        const sessionUserId = sessionStorage.getItem('pendingCompanyUserId');
+        if (sessionUserId) {
+            this.userId    = Number(sessionUserId);
+            this.userEmail = sessionStorage.getItem('pendingCompanyEmail') || '';
+        } else {
+            // Fallback: logged-in user with null company_id (e.g. came via login flow)
+            const storedUser = localStorage.getItem('user');
+            if (storedUser) {
+                try {
+                    const parsed = JSON.parse(storedUser);
+                    if (parsed?.id && !parsed?.company_id) {
+                        this.userId    = parsed.id;
+                        this.userEmail = parsed.email || '';
+                        sessionStorage.setItem('pendingCompanyUserId', String(parsed.id));
+                        sessionStorage.setItem('pendingCompanyEmail',  parsed.email || '');
+                    }
+                } catch { /* ignore */ }
+            }
         }
+
+        if (!this.userId) {
+            // No userId found at all — show step 1 (start fresh)
+            this.currentStep = 1;
+            return;
+        }
+
+        // ── Gate: verify email status in DB before showing the company form ─
+        // This catches the case where the user navigated here without verifying,
+        // or returned after verifying in another tab.
+        this.checking.set(true);
+        this.auth.checkUserStatus(this.userId).subscribe({
+            next: (res) => {
+                this.checking.set(false);
+                const { is_verified, has_company } = res.data;
+
+                if (has_company) {
+                    // Already registered — clear pending keys and go to login
+                    sessionStorage.removeItem('pendingCompanyUserId');
+                    sessionStorage.removeItem('pendingCompanyEmail');
+                    this.router.navigate(['/login']);
+                    return;
+                }
+
+                if (!is_verified) {
+                    // Email not verified — redirect to verify-email immediately
+                    // and resend the OTP so they get a fresh code
+                    this.auth.resendOTP(this.userEmail, 'email_verification').subscribe();
+                    this.router.navigate(['/verify-email'], {
+                        state: {
+                            userId:   this.userId,
+                            email:    this.userEmail,
+                            nextStep: 'company',
+                        }
+                    });
+                    return;
+                }
+
+                // Email is verified + no company → show the form
+                this.currentStep = 2;
+            },
+            error: () => {
+                // If the status check fails (network error etc.), still show the
+                // form — the backend will enforce verification on submit anyway.
+                this.checking.set(false);
+                this.currentStep = 2;
+            }
+        });
     }
 
     adminFormSubmit() {
@@ -133,6 +199,7 @@ export class RegisterComponent implements OnInit {
 
         this.loading.set(true);
         this.error.set('');
+        this.needsVerification.set(false);
 
         const v = this.companyForm.value;
 
@@ -166,7 +233,24 @@ export class RegisterComponent implements OnInit {
             },
             error: (err) => {
                 this.loading.set(false);
-                this.error.set(err.error?.message || 'Company setup failed')
+                const status  = err.status;
+                const message = err.error?.message || '';
+
+                // Backend returns 403 when the email hasn't been verified yet.
+                // Show a special banner with a link instead of a generic error.
+                if (status === 403 && message.toLowerCase().includes('not verified')) {
+                    this.needsVerification.set(true);
+                    this.error.set('');
+                } else {
+                    this.needsVerification.set(false);
+                    this.error.set(message || 'Company setup failed');
+                }
+
+                // Scroll to top so the banner is visible —
+                // the form is long and the user has likely scrolled down
+                if (this.isBrowser) {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
             }
         });
     }
@@ -183,4 +267,26 @@ export class RegisterComponent implements OnInit {
     get pwHasNumber() { return /\d/.test(this.pwValue); }
     get pwHasSpecial() { return /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(this.pwValue); }
     get pwLongEnough() { return this.pwValue.length >= 8; }
+
+    // Called when user clicks "Verify email" link from the not-verified banner.
+    // Resends the OTP automatically so the user lands on a fresh OTP page.
+    goVerifyEmail() {
+        this.resendingOtp.set(true);
+
+        const doNavigate = () => {
+            this.resendingOtp.set(false);
+            this.needsVerification.set(false);
+            this.router.navigate(['/verify-email'], {
+                state: { userId: this.userId, email: this.userEmail, nextStep: 'company' }
+            });
+        };
+
+        if (!this.userEmail) { doNavigate(); return; }
+
+        // Resend OTP first — navigate regardless of success or failure
+        this.auth.resendOTP(this.userEmail, 'email_verification').subscribe({
+            next:  () => doNavigate(),
+            error: () => doNavigate(),
+        });
+    }
 }

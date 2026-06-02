@@ -141,6 +141,17 @@
     }
 
     <!-- ══ STEP 2 — Company Details ══ -->
+
+    <!-- Status check in progress — shown while we verify email status from DB -->
+    @if (checking()) {
+      <div class="auth-card" style="text-align:center; padding: 48px 36px;">
+        <div class="checking-spinner"></div>
+        <p style="margin-top:16px; color: var(--gray-500); font-size: 0.875rem;">
+          Checking account status…
+        </p>
+      </div>
+    }
+
     @if (currentStep === 2) {
       <div class="auth-card">
         <h2 class="step-title">Step 2: Company Details</h2>
@@ -275,7 +286,7 @@
               }
             </div>
             <div class="field-group">
-              <label class="field-label">Country</label>
+              <label class="field-label">Country <span class="req">*</span></label>
               <select formControlName="country" class="field-input-plain field-select">
                 @for (c of lhdn.countryCodes; track c.Code) {
                   <option [value]="c.Code">{{ c.Description }}</option>
@@ -283,6 +294,26 @@
               </select>
             </div>
           </div>
+
+          @if (needsVerification()) {
+            <div class="error-banner error-banner-verify" style="margin-bottom: 20px;">
+              <div>
+                <strong>Your email is not verified yet.</strong><br>
+                <span style="font-size: 0.85rem; opacity: 0.9;">
+                  Verify your email before completing company setup.
+                </span>
+              </div>
+              <button class="btn-verify-link" (click)="goVerifyEmail()" [disabled]="resendingOtp()">
+                @if (resendingOtp()) {
+                  <span class="btn-spinner-sm"></span> Sending OTP…
+                } @else {
+                  Verify email →
+                }
+              </button>
+            </div>
+          } @else if (error()) {
+            <div class="error-banner" style="margin-bottom: 20px;">{{ error() }}</div>
+          }
 
           <button type="submit" class="btn-primary" [disabled]="loading()">
             @if (loading()) { <span class="btn-spinner"></span> }

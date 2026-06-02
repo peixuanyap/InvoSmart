@@ -196,7 +196,7 @@
 
 /* Main invoice button */
 .btn-primary-trigger {
-  background: #5B21B6;
+  background: #7c3aed;
   color: white;
   border: none;
 
@@ -220,7 +220,7 @@
 
 /* Dropdown arrow button */
 .btn-dropdown-toggle {
-  background: #5B21B6;
+  background: #7c3aed;
   color: white;
   border: none;
 
@@ -300,7 +300,7 @@
 
 .dropdown-item:hover {
   background: #F5F3FF;
-  color: #5B21B6;
+  color: #7c3aed;
 }
 
 /* ── Responsive ── */
