@@ -1,6 +1,5 @@
 <!-- user-management.component.html -->
 <div class="page-wrap">
-
   <!-- ── Page header ────────────────────────────────────────── -->
   <div class="page-header">
     <div>
@@ -14,13 +13,12 @@
        Inline — no popup — tells them upfront what they can do. -->
   @if (canInviteUsers() && !canManageUsers()) {
     <div class="access-notice">
-      <span class="material-icons" style="font-size:18px;flex-shrink:0">info</span>
+      <span class="material-icons" style="font-size: 18px; flex-shrink: 0">info</span>
       <div>
         <div class="access-notice-title">Invite-only access</div>
         <div class="access-notice-sub">
-          You can invite new staff members and resend pending invitations.
-          Editing users, changing roles, deactivating, and revoking invitations
-          require the Manage Users permission.
+          You can invite new staff members and resend pending invitations. Editing users, changing
+          roles, deactivating, and revoking invitations require the Manage Users permission.
         </div>
       </div>
     </div>
@@ -29,13 +27,13 @@
   <!-- Success / Error banners -->
   @if (successMsg()) {
     <div class="banner banner-success">
-      <span class="material-icons" style="font-size:16px">check_circle</span>
+      <span class="material-icons" style="font-size: 16px">check_circle</span>
       {{ successMsg() }}
     </div>
   }
   @if (errorMsg() && !showModal() && !showEdit()) {
     <div class="banner banner-error">
-      <span class="material-icons" style="font-size:16px">error_outline</span>
+      <span class="material-icons" style="font-size: 16px">error_outline</span>
       {{ errorMsg() }}
     </div>
   }
@@ -48,12 +46,16 @@
       <div class="stat-label">Total Users</div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon stat-icon-purple"><span class="material-icons">manage_accounts</span></div>
+      <div class="stat-icon stat-icon-purple">
+        <span class="material-icons">manage_accounts</span>
+      </div>
       <div class="stat-value">{{ stats().admins }}</div>
       <div class="stat-label">Admins</div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon stat-icon-indigo"><span class="material-icons">person_outline</span></div>
+      <div class="stat-icon stat-icon-indigo">
+        <span class="material-icons">person_outline</span>
+      </div>
       <div class="stat-value">{{ stats().staffOfficers }}</div>
       <div class="stat-label">Staff Officers</div>
     </div>
@@ -67,7 +69,6 @@
   <!-- ── Filter bar ────────────────────────────────────────────── -->
   <div class="filter-card">
     <div class="filter-row">
-
       <!-- Search — debounced, triggers backend reload after 350 ms idle -->
       <div class="filter-group filter-search">
         <div class="filter-label">SEARCH</div>
@@ -78,15 +79,19 @@
             (input)="onSearchChange($any($event.target).value)"
             type="text"
             placeholder="Name or email…"
-            class="filter-input">
+            class="filter-input"
+          />
         </div>
       </div>
 
       <!-- Role — instant local filter via computed() -->
       <div class="filter-group">
         <div class="filter-label">ROLE</div>
-        <select [ngModel]="roleFilter()" (ngModelChange)="roleFilter.set($event); onDropdownChange()"
-                class="filter-input filter-select">
+        <select
+          [ngModel]="roleFilter()"
+          (ngModelChange)="roleFilter.set($event); onDropdownChange()"
+          class="filter-input filter-select"
+        >
           <option value="">All roles</option>
           <option value="super_admin">Super Admin</option>
           <option value="admin">Admin</option>
@@ -97,8 +102,11 @@
       <!-- Status — instant local filter via computed() -->
       <div class="filter-group">
         <div class="filter-label">STATUS</div>
-        <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event); onDropdownChange()"
-                class="filter-input filter-select">
+        <select
+          [ngModel]="statusFilter()"
+          (ngModelChange)="statusFilter.set($event); onDropdownChange()"
+          class="filter-input filter-select"
+        >
           <option value="">All statuses</option>
           <option value="active">Active</option>
           <option value="inactive">Inactive</option>
@@ -110,8 +118,11 @@
       <!-- Type — instant local filter via computed() -->
       <div class="filter-group">
         <div class="filter-label">TYPE</div>
-        <select [ngModel]="typeFilter()" (ngModelChange)="typeFilter.set($event); onDropdownChange()"
-                class="filter-input filter-select">
+        <select
+          [ngModel]="typeFilter()"
+          (ngModelChange)="typeFilter.set($event); onDropdownChange()"
+          class="filter-input filter-select"
+        >
           <option value="">All</option>
           <option value="users">Users only</option>
           <option value="invitations">Invitations only</option>
@@ -162,104 +173,118 @@
       </div>
     } @else {
       <div class="table-scroll">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>User</th>
-            <th>Role</th>
-            <th>Status</th>
-            <th>Last Login / Note</th>
-            <th>Created By</th>
-            @if (canManageUsers() || canInviteUsers()) {
-              <th>Actions</th>
-            }
-          </tr>
-        </thead>
-        <tbody>
-          @for (row of filteredRows(); track row.id + row._kind) {
-
-            @if (row._kind === 'user') {
-              <tr>
-                <td>
-                  <div class="user-cell">
-                    <div class="avatar" [class]="avatarColor(row.role)">{{ initials(row.name) }}</div>
-                    <div>
-                      <div class="user-name">{{ row.name }}</div>
-                      <div class="user-email">{{ row.email }}</div>
-                    </div>
-                  </div>
-                </td>
-                <td><span class="badge" [class]="roleBadge(row.role)">{{ roleLabel(row.role) }}</span></td>
-                <td>
-                  @if (row.is_active) {
-                    <span class="badge badge-active">Active</span>
-                  } @else {
-                    <span class="badge badge-inactive">Inactive</span>
-                  }
-                </td>
-                <td class="text-muted">{{ row.last_login ? formatDate(row.last_login) : '—' }}</td>
-                <td class="text-muted">{{ row.created_by_name || 'System' }}</td>
-                @if (canManageUsers() || canInviteUsers()) {
-                  <td>
-                    @if (canManageUsers() && row.role !== 'super_admin' && !isCurrentUser(row)) {
-                      <div class="action-btns">
-                        <button class="btn-action btn-edit" (click)="openEdit(row)">Edit</button>
-                        @if (row.is_active) {
-                          <button class="btn-action btn-deactivate" (click)="deactivate(row)">Deactivate</button>
-                      } @else {
-                        <button class="btn-action btn-activate" (click)="activate(row)">Reactivate</button>
-                      }
-                    </div>
-                  }
-                  @if (isCurrentUser(row)) {
-                    <span class="text-muted" style="font-size:0.75rem">You</span>
-                  }
-                </td>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th>Last Login / Note</th>
+              <th>Created By</th>
+              @if (canManageUsers() || canInviteUsers()) {
+                <th>Actions</th>
               }
-              </tr>
-            }
-
-            @if (row._kind === 'invitation') {
-              <tr class="row-invitation">
-                <td>
-                  <div class="user-cell">
-                    <div class="avatar avatar-amber">{{ initials(row.name) }}</div>
-                    <div>
-                      <div class="user-name">{{ row.name }}</div>
-                      <div class="user-email">{{ row.email }}</div>
-                    </div>
-                  </div>
-                </td>
-                <td><span class="badge badge-staff">{{ roleLabel(row.role) }}</span></td>
-                <td>
-                  @if (isExpired(row)) {
-                    <span class="badge badge-expired">Invite Expired</span>
-                  } @else {
-                    <span class="badge badge-pending">Invite Pending</span>
-                  }
-                </td>
-                <td class="text-muted">Not yet accepted</td>
-                <td class="text-muted">{{ row.invited_by_name }}</td>
-                @if (canManageUsers() || canInviteUsers()) {
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of filteredRows(); track row.id + row._kind) {
+              @if (row._kind === 'user') {
+                <tr>
                   <td>
-                    <div class="action-btns">
-                      @if (canInviteUsers()) {
-                        <button class="btn-action btn-resend" (click)="resendInvite(row)">
-                          {{ isExpired(row) ? 'Re-invite' : 'Resend' }}
-                        </button>
-                      }
-                      @if (canManageUsers()) {
-                        <button class="btn-action btn-revoke" (click)="revokeInvite(row)">Revoke</button>
-                      }
+                    <div class="user-cell">
+                      <div class="avatar" [class]="avatarColor(row.role)">
+                        {{ initials(row.name) }}
+                      </div>
+                      <div>
+                        <div class="user-name">{{ row.name }}</div>
+                        <div class="user-email">{{ row.email }}</div>
+                      </div>
                     </div>
                   </td>
-                }
-              </tr>
-            }
+                  <td>
+                    <span class="badge" [class]="roleBadge(row.role)">{{
+                      roleLabel(row.role)
+                    }}</span>
+                  </td>
+                  <td>
+                    @if (row.is_active) {
+                      <span class="badge badge-active">Active</span>
+                    } @else {
+                      <span class="badge badge-inactive">Inactive</span>
+                    }
+                  </td>
+                  <td class="text-muted">
+                    {{ row.last_login ? formatDate(row.last_login) : '—' }}
+                  </td>
+                  <td class="text-muted">{{ row.created_by_name || 'System' }}</td>
+                  @if (canManageUsers() || canInviteUsers()) {
+                    <td>
+                      @if (canManageUsers() && row.role !== 'super_admin' && !isCurrentUser(row)) {
+                        <div class="action-btns">
+                          <button class="btn-action btn-edit" (click)="openEdit(row)">Edit</button>
+                          @if (row.is_active) {
+                            <button class="btn-action btn-deactivate" (click)="deactivate(row)">
+                              Deactivate
+                            </button>
+                          } @else {
+                            <button class="btn-action btn-activate" (click)="activate(row)">
+                              Reactivate
+                            </button>
+                          }
+                        </div>
+                      }
+                      @if (isCurrentUser(row)) {
+                        <span class="text-muted" style="font-size: 0.75rem">You</span>
+                      }
+                    </td>
+                  }
+                </tr>
+              }
 
-          }
-        </tbody>
-      </table>
+              @if (row._kind === 'invitation') {
+                <tr class="row-invitation">
+                  <td>
+                    <div class="user-cell">
+                      <div class="avatar avatar-amber">{{ initials(row.name) }}</div>
+                      <div>
+                        <div class="user-name">{{ row.name }}</div>
+                        <div class="user-email">{{ row.email }}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <span class="badge badge-staff">{{ roleLabel(row.role) }}</span>
+                  </td>
+                  <td>
+                    @if (isExpired(row)) {
+                      <span class="badge badge-expired">Invite Expired</span>
+                    } @else {
+                      <span class="badge badge-pending">Invite Pending</span>
+                    }
+                  </td>
+                  <td class="text-muted">Not yet accepted</td>
+                  <td class="text-muted">{{ row.invited_by_name }}</td>
+                  @if (canManageUsers() || canInviteUsers()) {
+                    <td>
+                      <div class="action-btns">
+                        @if (canInviteUsers()) {
+                          <button class="btn-action btn-resend" (click)="resendInvite(row)">
+                            {{ isExpired(row) ? 'Re-invite' : 'Resend' }}
+                          </button>
+                        }
+                        @if (canManageUsers()) {
+                          <button class="btn-action btn-revoke" (click)="revokeInvite(row)">
+                            Revoke
+                          </button>
+                        }
+                      </div>
+                    </td>
+                  }
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
       </div>
 
       <div class="table-footer">
@@ -274,7 +299,6 @@
 @if (showModal()) {
   <div class="modal-backdrop" (click)="closeModal()">
     <div class="modal" (click)="$event.stopPropagation()">
-
       <div class="modal-header">
         <div>
           <h2 class="modal-title">Invite new staff officer</h2>
@@ -287,7 +311,7 @@
 
       <div class="modal-body">
         @if (errorMsg()) {
-          <div class="banner banner-error" style="margin-bottom:16px">{{ errorMsg() }}</div>
+          <div class="banner banner-error" style="margin-bottom: 16px">{{ errorMsg() }}</div>
         }
 
         <form [formGroup]="inviteForm" (ngSubmit)="submitInvite()" novalidate>
@@ -295,16 +319,30 @@
 
           <div class="field-group">
             <label class="field-label">Full Name <span class="req">*</span></label>
-            <input formControlName="name" type="text" placeholder="e.g. Lee Kai Xin"
-                   class="field-input" [class.field-input-err]="inv('name')">
-            @if (inv('name')) { <span class="field-hint-err">Full name is required</span> }
+            <input
+              formControlName="name"
+              type="text"
+              placeholder="e.g. Lee Kai Xin"
+              class="field-input"
+              [class.field-input-err]="inv('name')"
+            />
+            @if (inv('name')) {
+              <span class="field-hint-err">Full name is required</span>
+            }
           </div>
 
           <div class="field-group">
             <label class="field-label">Email Address <span class="req">*</span></label>
-            <input formControlName="email" type="email" placeholder="e.g. lee.kai@company.com"
-                   class="field-input" [class.field-input-err]="inv('email')">
-            @if (inv('email')) { <span class="field-hint-err">Valid email is required</span> }
+            <input
+              formControlName="email"
+              type="email"
+              placeholder="e.g. lee.kai@company.com"
+              class="field-input"
+              [class.field-input-err]="inv('email')"
+            />
+            @if (inv('email')) {
+              <span class="field-hint-err">Valid email is required</span>
+            }
             <span class="field-hint">Invitation link will be sent to this address</span>
           </div>
 
@@ -312,14 +350,20 @@
             <label class="field-label">Role to Assign <span class="req">*</span></label>
             <select formControlName="role" class="field-input field-select">
               <option value="staff">Staff Officer</option>
-              @if (isSuperAdmin()) { <option value="admin">Admin</option> }
+              @if (isSuperAdmin()) {
+                <option value="admin">Admin</option>
+              }
             </select>
           </div>
 
           <div class="field-group">
             <label class="field-label">Department / Branch</label>
-            <input formControlName="department" type="text"
-                   placeholder="e.g. KL Sentral Branch" class="field-input">
+            <input
+              formControlName="department"
+              type="text"
+              placeholder="e.g. KL Sentral Branch"
+              class="field-input"
+            />
           </div>
 
           <div class="field-group">
@@ -327,45 +371,73 @@
             <div class="perms-box">
               <div class="perm-row">
                 <span>Upload &amp; process invoices</span>
-                <button type="button" class="toggle" [class.on]="f('can_upload')?.value"
-                        [disabled]="inviteForm.get('role')?.value === 'admin'"
-                        (click)="togglePerm('can_upload')"></button>
+                <button
+                  type="button"
+                  class="toggle"
+                  [class.on]="f('can_upload')?.value"
+                  [disabled]="inviteForm.get('role')?.value === 'admin'"
+                  (click)="togglePerm('can_upload')"
+                ></button>
               </div>
               <div class="perm-row">
                 <span>View invoice history</span>
-                <button type="button" class="toggle" [class.on]="f('can_view_history')?.value"
-                        [disabled]="inviteForm.get('role')?.value === 'admin'"
-                        (click)="togglePerm('can_view_history')"></button>
+                <button
+                  type="button"
+                  class="toggle"
+                  [class.on]="f('can_view_history')?.value"
+                  [disabled]="inviteForm.get('role')?.value === 'admin'"
+                  (click)="togglePerm('can_view_history')"
+                ></button>
               </div>
               <div class="perm-row">
                 <span>Export documents</span>
-                <button type="button" class="toggle" [class.on]="f('can_export')?.value"
-                        [disabled]="inviteForm.get('role')?.value === 'admin'"
-                        (click)="togglePerm('can_export')"></button>
+                <button
+                  type="button"
+                  class="toggle"
+                  [class.on]="f('can_export')?.value"
+                  [disabled]="inviteForm.get('role')?.value === 'admin'"
+                  (click)="togglePerm('can_export')"
+                ></button>
               </div>
               <div class="perm-row">
                 <span>Invite users</span>
-                <button type="button" class="toggle" [class.on]="f('can_invite_users')?.value"
-                        [disabled]="inviteForm.get('role')?.value === 'admin'"
-                        (click)="togglePerm('can_invite_users')"></button>
+                <button
+                  type="button"
+                  class="toggle"
+                  [class.on]="f('can_invite_users')?.value"
+                  [disabled]="inviteForm.get('role')?.value === 'admin'"
+                  (click)="togglePerm('can_invite_users')"
+                ></button>
               </div>
               <div class="perm-row">
                 <span>Manage users</span>
-                <button type="button" class="toggle" [class.on]="f('can_manage_users')?.value"
-                        [disabled]="inviteForm.get('role')?.value === 'admin'"
-                        (click)="togglePerm('can_manage_users')"></button>
+                <button
+                  type="button"
+                  class="toggle"
+                  [class.on]="f('can_manage_users')?.value"
+                  [disabled]="inviteForm.get('role')?.value === 'admin'"
+                  (click)="togglePerm('can_manage_users')"
+                ></button>
               </div>
               <div class="perm-row">
                 <span>Manage company settings</span>
-                <button type="button" class="toggle" [class.on]="f('can_manage_companies')?.value"
-                        [disabled]="inviteForm.get('role')?.value === 'admin'"
-                        (click)="togglePerm('can_manage_companies')"></button>
+                <button
+                  type="button"
+                  class="toggle"
+                  [class.on]="f('can_manage_companies')?.value"
+                  [disabled]="inviteForm.get('role')?.value === 'admin'"
+                  (click)="togglePerm('can_manage_companies')"
+                ></button>
               </div>
               <div class="perm-row">
                 <span>Approve invoices</span>
-                <button type="button" class="toggle" [class.on]="f('can_approve_invoices')?.value"
-                        [disabled]="inviteForm.get('role')?.value === 'admin'"
-                        (click)="togglePerm('can_approve_invoices')"></button>
+                <button
+                  type="button"
+                  class="toggle"
+                  [class.on]="f('can_approve_invoices')?.value"
+                  [disabled]="inviteForm.get('role')?.value === 'admin'"
+                  (click)="togglePerm('can_approve_invoices')"
+                ></button>
               </div>
             </div>
             <span class="field-hint">Default permissions for the selected role</span>
@@ -373,14 +445,19 @@
 
           <div class="field-group">
             <label class="field-label">Personal Message (optional)</label>
-            <textarea formControlName="personalMessage" rows="3"
-                      class="field-input field-textarea"
-                      placeholder="Add a personal message to the invitation email…"></textarea>
+            <textarea
+              formControlName="personalMessage"
+              rows="3"
+              class="field-input field-textarea"
+              placeholder="Add a personal message to the invitation email…"
+            ></textarea>
           </div>
 
           <div class="modal-footer">
             <button type="submit" class="btn-send" [disabled]="saving()">
-              @if (saving()) { <span class="btn-spinner"></span> }
+              @if (saving()) {
+                <span class="btn-spinner"></span>
+              }
               Send Invitation
             </button>
             <button type="button" class="btn-cancel" (click)="closeModal()">Cancel</button>
@@ -395,7 +472,6 @@
 @if (showEdit() && canManageUsers()) {
   <div class="modal-backdrop" (click)="closeEdit()">
     <div class="modal" (click)="$event.stopPropagation()">
-
       <div class="modal-header">
         <div>
           <h2 class="modal-title">Edit User</h2>
@@ -409,16 +485,18 @@
       <div class="modal-body">
         @if (editingUser()) {
           <div class="edit-user-info">
-            <div class="avatar" [class]="avatarColor(editingUser().role)">{{ initials(editingUser().name) }}</div>
+            <div class="avatar" [class]="avatarColor(editingUser().role)">
+              {{ initials(editingUser().name) }}
+            </div>
             <div>
-              <div style="font-weight:700;color:#111">{{ editingUser().name }}</div>
-              <div style="font-size:0.8rem;color:#6b7280">{{ editingUser().email }}</div>
+              <div style="font-weight: 700; color: #111">{{ editingUser().name }}</div>
+              <div style="font-size: 0.8rem; color: #6b7280">{{ editingUser().email }}</div>
             </div>
           </div>
         }
 
         @if (errorMsg()) {
-          <div class="banner banner-error" style="margin-bottom:16px">{{ errorMsg() }}</div>
+          <div class="banner banner-error" style="margin-bottom: 16px">{{ errorMsg() }}</div>
         }
 
         <form [formGroup]="editForm" (ngSubmit)="submitEdit()" novalidate>
@@ -433,8 +511,12 @@
 
           <div class="field-group">
             <label class="field-label">Department / Branch</label>
-            <input formControlName="department" type="text"
-                  placeholder="e.g. KL Sentral Branch" class="field-input">
+            <input
+              formControlName="department"
+              type="text"
+              placeholder="e.g. KL Sentral Branch"
+              class="field-input"
+            />
           </div>
 
           <div class="field-group">
@@ -442,45 +524,82 @@
             <div class="perms-box">
               <div class="perm-row">
                 <span>Upload &amp; process invoices</span>
-                <button type="button" class="toggle" [class.on]="ef('can_upload')?.value"
-                        (click)="ef('can_upload')?.setValue(!ef('can_upload')?.value)"></button>
+                <button
+                  type="button"
+                  class="toggle"
+                  [class.on]="ef('can_upload')?.value"
+                  [disabled]="ef('role')?.value === 'admin'"
+                  (click)="ef('can_upload')?.setValue(!ef('can_upload')?.value)"
+                ></button>
               </div>
               <div class="perm-row">
                 <span>View invoice history</span>
-                <button type="button" class="toggle" [class.on]="ef('can_view_history')?.value"
-                        (click)="ef('can_view_history')?.setValue(!ef('can_view_history')?.value)"></button>
+                <button
+                  type="button"
+                  class="toggle"
+                  [class.on]="ef('can_view_history')?.value"
+                  [disabled]="ef('role')?.value === 'admin'"
+                  (click)="ef('can_view_history')?.setValue(!ef('can_view_history')?.value)"
+                ></button>
               </div>
               <div class="perm-row">
                 <span>Export documents</span>
-                <button type="button" class="toggle" [class.on]="ef('can_export')?.value"
-                        (click)="ef('can_export')?.setValue(!ef('can_export')?.value)"></button>
+                <button
+                  type="button"
+                  class="toggle"
+                  [class.on]="ef('can_export')?.value"
+                  [disabled]="ef('role')?.value === 'admin'"
+                  (click)="ef('can_export')?.setValue(!ef('can_export')?.value)"
+                ></button>
               </div>
               <div class="perm-row">
                 <span>Invite users</span>
-                <button type="button" class="toggle" [class.on]="ef('can_invite_users')?.value"
-                        (click)="ef('can_invite_users')?.setValue(!ef('can_invite_users')?.value)"></button>
+                <button
+                  type="button"
+                  class="toggle"
+                  [class.on]="ef('can_invite_users')?.value"
+                  [disabled]="ef('role')?.value === 'admin'"
+                  (click)="ef('can_invite_users')?.setValue(!ef('can_invite_users')?.value)"
+                ></button>
               </div>
               <div class="perm-row">
                 <span>Manage users</span>
-                <button type="button" class="toggle" [class.on]="ef('can_manage_users')?.value"
-                        (click)="ef('can_manage_users')?.setValue(!ef('can_manage_users')?.value)"></button>
+                <button
+                  type="button"
+                  class="toggle"
+                  [class.on]="ef('can_manage_users')?.value"
+                  [disabled]="ef('role')?.value === 'admin'"
+                  (click)="ef('can_manage_users')?.setValue(!ef('can_manage_users')?.value)"
+                ></button>
               </div>
               <div class="perm-row">
                 <span>Manage company settings</span>
-                <button type="button" class="toggle" [class.on]="ef('can_manage_companies')?.value"
-                        (click)="ef('can_manage_companies')?.setValue(!ef('can_manage_companies')?.value)"></button>
+                <button
+                  type="button"
+                  class="toggle"
+                  [class.on]="ef('can_manage_companies')?.value"
+                  [disabled]="ef('role')?.value === 'admin'"
+                  (click)="ef('can_manage_companies')?.setValue(!ef('can_manage_companies')?.value)"
+                ></button>
               </div>
               <div class="perm-row">
                 <span>Approve invoices</span>
-                <button type="button" class="toggle" [class.on]="ef('can_approve_invoices')?.value"
-                        (click)="ef('can_approve_invoices')?.setValue(!ef('can_approve_invoices')?.value)"></button>
+                <button
+                  type="button"
+                  class="toggle"
+                  [class.on]="ef('can_approve_invoices')?.value"
+                  [disabled]="ef('role')?.value === 'admin'"
+                  (click)="ef('can_approve_invoices')?.setValue(!ef('can_approve_invoices')?.value)"
+                ></button>
               </div>
             </div>
           </div>
 
           <div class="modal-footer">
             <button type="submit" class="btn-send" [disabled]="saving()">
-              @if (saving()) { <span class="btn-spinner"></span> }
+              @if (saving()) {
+                <span class="btn-spinner"></span>
+              }
               Save Changes
             </button>
             <button type="button" class="btn-cancel" (click)="closeEdit()">Cancel</button>
@@ -495,11 +614,12 @@
 @if (confirmState(); as state) {
   <div class="modal-backdrop confirm-backdrop" (click)="closeConfirm()">
     <div class="confirm-modal" (click)="$event.stopPropagation()">
-
       <!-- Icon -->
-      <div class="confirm-icon-wrap"
-           [class.confirm-icon-danger]="state.variant === 'danger'"
-           [class.confirm-icon-warning]="state.variant === 'warning'">
+      <div
+        class="confirm-icon-wrap"
+        [class.confirm-icon-danger]="state.variant === 'danger'"
+        [class.confirm-icon-warning]="state.variant === 'warning'"
+      >
         <span class="material-icons">{{ state.icon }}</span>
       </div>
 
@@ -515,15 +635,19 @@
         <button class="btn-confirm-cancel" (click)="closeConfirm()" [disabled]="confirmBusy()">
           Cancel
         </button>
-        <button class="btn-confirm-action"
-                [class.btn-confirm-danger]="state.variant === 'danger'"
-                [class.btn-confirm-warning]="state.variant === 'warning'"
-                [disabled]="confirmBusy()" (click)="runConfirm()">
-          @if (confirmBusy()) { <span class="btn-spinner"></span> }
+        <button
+          class="btn-confirm-action"
+          [class.btn-confirm-danger]="state.variant === 'danger'"
+          [class.btn-confirm-warning]="state.variant === 'warning'"
+          [disabled]="confirmBusy()"
+          (click)="runConfirm()"
+        >
+          @if (confirmBusy()) {
+            <span class="btn-spinner"></span>
+          }
           {{ state.confirmLabel }}
         </button>
       </div>
-
     </div>
   </div>
 }
