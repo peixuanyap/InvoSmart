@@ -183,6 +183,16 @@
 
           <!-- Original invoice snapshot (shown after selection) -->
           @if (originalInvoice(); as inv) {
+            @if (isSelfBilledAdjustment()) {
+              <div class="selfbilled-note">
+                <span class="material-icons">swap_horiz</span>
+                <span>
+                  The original is a <strong>self-billed</strong> invoice, so this note will
+                  be issued as self-billed too (type {{ effectiveTypeCode() }}). The parties
+                  invert: the counterparty is the supplier and your company is the buyer.
+                </span>
+              </div>
+            }
             <div class="orig-invoice-card">
               <div class="orig-inv-header">
                 <div class="orig-inv-badge">

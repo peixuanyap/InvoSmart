@@ -95,6 +95,7 @@ export const getInvoiceByIdService = async (id, companyId) => {
   const inv = await pool.query(
     `SELECT i.*,
                 c.name AS client_name, c.tin AS client_tin,
+                c.category AS client_category,
                 c.registration_type AS client_reg_type,
                 c.registration_no  AS client_reg_no,
                 c.sst AS client_sst, c.phone AS client_phone,
@@ -603,7 +604,7 @@ export const createInvoiceService = async (
 export const updateInvoiceLhdnStatusService = async (
   invoiceId,
   companyId,
-  { lhdnUuid, lhdnStatus, validationDatetime, status },
+  { lhdnUuid, lhdnStatus, validationDatetime, status, lhdnLongId },
 ) => {
   const res = await pool.query(
     `UPDATE invoices SET
@@ -611,10 +612,11 @@ export const updateInvoiceLhdnStatusService = async (
             lhdn_status = COALESCE($2, lhdn_status),
             validation_datetime = COALESCE($3, validation_datetime),
             status = COALESCE($4, status),
+            lhdn_long_id = COALESCE($5, lhdn_long_id),
             updated_at = NOW()
-         WHERE id = $5 AND company_id = $6
+         WHERE id = $6 AND company_id = $7
          RETURNING *`,
-    [lhdnUuid, lhdnStatus, validationDatetime, status, invoiceId, companyId],
+    [lhdnUuid, lhdnStatus, validationDatetime, status, lhdnLongId, invoiceId, companyId],
   );
   return res.rows[0] ?? null;
 };
@@ -624,7 +626,8 @@ export const cancelInvoiceService = async (invoiceId, companyId) => {
     `UPDATE invoices SET status = 'cancelled', updated_at = NOW()
          WHERE id = $1 AND company_id = $2
            AND status NOT IN ('cancelled','submitted','validated')
-         RETURNING id, status`,
+         RETURNING id, status, company_id, invoice_number, created_by, approved_by,
+                   type_code, total_payable_amount, currency_code, client_id`,
     [invoiceId, companyId],
   );
   return res.rows[0] ?? null;
@@ -640,18 +643,43 @@ export const updateInvoiceService = async (
   try {
     await client.query("BEGIN");
 
-    // Only draft or rejected invoices can be edited
+    // Editable states: anything not yet lodged with LHDN.
+    //
+    //   draft / rejected  — edit freely, no approval to invalidate
+    //   pending / approved — edit allowed, but the approval is VOIDED and the
+    //                        document returns to draft for re-approval
+    //   submitted / validated / cancelled — immutable
+    //
+    // Approval is a financial control: if an approved invoice could be edited
+    // and still count as approved, someone could get a small amount signed off
+    // and then raise it before submission. Reverting to draft keeps the
+    // flexibility without breaking segregation of duties.
+    //
+    // Once a document reaches LHDN it can never be edited — LHDN's own model
+    // requires a credit, debit or refund note to adjust it.
+    const EDITABLE = ["draft", "rejected", "pending", "approved"];
+    const VOIDS_APPROVAL = ["pending", "approved"];
+
     const existing = await client.query(
       `SELECT id, status, client_id FROM invoices WHERE id = $1 AND company_id = $2`,
       [invoiceId, companyId],
     );
     if (!existing.rows[0])
       throw Object.assign(new Error("Invoice not found"), { statusCode: 404 });
-    if (!["draft", "rejected"].includes(existing.rows[0].status))
+
+    const currentStatus = existing.rows[0].status;
+    if (!EDITABLE.includes(currentStatus)) {
+      const why = ["submitted", "validated"].includes(currentStatus)
+        ? "It has already been sent to LHDN — issue a credit, debit or refund note instead."
+        : "Cancelled invoices cannot be edited.";
       throw Object.assign(
-        new Error("Only draft or rejected invoices can be edited"),
+        new Error(`This invoice can no longer be edited. ${why}`),
         { statusCode: 400 },
       );
+    }
+
+    /** True when this edit invalidates an existing approval. */
+    const approvalVoided = VOIDS_APPROVAL.includes(currentStatus);
 
     const {
       clientId,
@@ -688,6 +716,12 @@ export const updateInvoiceService = async (
       saveAsDraft = false,
     } = data;
 
+    // An approval attaches to a specific version of the document, so an edit
+    // always re-derives the status rather than preserving the old one.
+    // An editor who holds approval rights re-approves by their own authority;
+    // anyone else sends it back for approval. Either way the previous
+    // approved_by is cleared, so the record shows who signed off on THIS
+    // version.
     const isAdminRole = ["super_admin", "admin"].includes(data.userRole || "");
     const newStatus = saveAsDraft
       ? "draft"
@@ -695,6 +729,13 @@ export const updateInvoiceService = async (
         ? "approved"
         : "pending";
     const approvedBy = !saveAsDraft && isAdminRole ? userId : null;
+
+    if (approvalVoided) {
+      console.log(
+        `  Invoice ${invoiceId} was ${currentStatus}; edit voids that approval ` +
+        `\u2192 now ${newStatus}`,
+      );
+    }
 
     // ── Resolve clientId ─────────────────────────────────────────────────
     // Adjustment notes (CN/DN/RN) never send clientId in the payload —
@@ -1055,7 +1096,8 @@ export const submitForApprovalService = async (invoiceId, companyId) => {
             updated_at = NOW()
          WHERE id = $1 AND company_id = $2
            AND status = 'draft'
-         RETURNING id, status`,
+         RETURNING id, status, company_id, invoice_number, created_by, approved_by,
+                   type_code, total_payable_amount, currency_code, client_id`,
     [invoiceId, companyId],
   );
   return res.rows[0] ?? null;
@@ -1075,7 +1117,8 @@ export const approveInvoiceService = async (
          WHERE id = $2 AND company_id = $3
            AND status = 'pending'
            AND approved_by IS NULL
-         RETURNING id, status, approved_by`,
+         RETURNING id, status, company_id, invoice_number, created_by, approved_by,
+                   type_code, total_payable_amount, currency_code, client_id`,
     [approvedBy, invoiceId, companyId],
   );
   return res.rows[0] ?? null;
@@ -1095,7 +1138,8 @@ export const rejectInvoiceService = async (
             updated_at = NOW()
          WHERE id = $2 AND company_id = $3
            AND status = 'pending'
-         RETURNING id, status`,
+         RETURNING id, status, company_id, invoice_number, created_by, approved_by,
+                   type_code, total_payable_amount, currency_code, client_id`,
     [reason || null, invoiceId, companyId],
   );
   return res.rows[0] ?? null;
@@ -1109,7 +1153,8 @@ export const resubmitInvoiceService = async (invoiceId, companyId) => {
             updated_at = NOW()
          WHERE id = $1 AND company_id = $2
            AND status = 'rejected'
-         RETURNING id, status`,
+         RETURNING id, status, company_id, invoice_number, created_by, approved_by,
+                   type_code, total_payable_amount, currency_code, client_id`,
     [invoiceId, companyId],
   );
   return res.rows[0] ?? null;
@@ -1133,4 +1178,303 @@ export const getInvoiceStatsService = async (companyId) => {
     [companyId],
   );
   return res.rows[0];
+};
+
+// ── Dashboard aggregate ───────────────────────────────────────────────────────
+// One round trip that returns every figure the dashboard renders. Each CTE maps
+// to one widget, so adding a widget means adding a CTE rather than another
+// endpoint and another network round trip.
+//
+// Status vocabulary note: `status` is our internal workflow state
+// (draft → pending → approved → submitted → validated), while `lhdn_status` is
+// the verdict LHDN returned (Valid / Invalid / Submitted / Cancelled). The
+// dashboard reports the LHDN view where one exists and falls back to the
+// workflow state otherwise.
+export const getDashboardDataService = async (companyId, { months = 12 } = {}) => {
+  const { rows } = await pool.query(
+    `
+    WITH base AS (
+      SELECT i.*,
+             c.name AS client_name
+        FROM invoices i
+        LEFT JOIN clients c ON c.id = i.client_id
+       WHERE i.company_id = $1
+    ),
+    -- Headline counters
+    totals AS (
+      SELECT
+        COUNT(*)                                                          AS total,
+        COUNT(*) FILTER (WHERE status IN ('submitted','validated'))        AS submitted,
+        COUNT(*) FILTER (WHERE lhdn_status = 'Valid')                      AS valid,
+        COUNT(*) FILTER (WHERE status = 'submitted'
+                           AND COALESCE(lhdn_status,'') <> 'Valid'
+                           AND COALESCE(lhdn_status,'') <> 'Invalid')      AS pending,
+        COUNT(*) FILTER (WHERE lhdn_status = 'Invalid'
+                            OR status = 'rejected')                        AS invalid,
+        COUNT(*) FILTER (WHERE status = 'cancelled')                       AS cancelled,
+        COUNT(*) FILTER (WHERE status = 'draft')                           AS drafts,
+        COUNT(*) FILTER (WHERE status = 'pending')                         AS pending_approval,
+        COUNT(*) FILTER (WHERE status = 'approved')                        AS approved,
+        COUNT(*) FILTER (WHERE created_at >= date_trunc('month', CURRENT_DATE))
+                                                                           AS this_month,
+        COALESCE(SUM(total_payable_amount) FILTER (
+          WHERE status IN ('submitted','validated')), 0)                   AS total_value,
+        COALESCE(SUM(total_tax_amount) FILTER (
+          WHERE status IN ('submitted','validated')), 0)                   AS total_tax
+      FROM base
+    ),
+    -- Submissions per month, zero-filled so the chart never has gaps
+    month_series AS (
+      SELECT generate_series(
+               date_trunc('month', CURRENT_DATE) - ($2::int - 1) * INTERVAL '1 month',
+               date_trunc('month', CURRENT_DATE),
+               INTERVAL '1 month'
+             ) AS m
+    ),
+    monthly AS (
+      SELECT
+        to_char(ms.m, 'Mon')                                              AS label,
+        to_char(ms.m, 'YYYY-MM')                                          AS ym,
+        COUNT(b.id) FILTER (WHERE b.status IN ('submitted','validated'))   AS submitted,
+        COUNT(b.id) FILTER (WHERE b.lhdn_status = 'Valid')                 AS valid
+      FROM month_series ms
+      LEFT JOIN base b
+        ON date_trunc('month', b.created_at) = ms.m
+      GROUP BY ms.m
+      ORDER BY ms.m
+    ),
+    -- Document type mix
+    types AS (
+      SELECT type_code, COUNT(*) AS count
+        FROM base
+       WHERE status IN ('submitted','validated')
+       GROUP BY type_code
+       ORDER BY count DESC
+    ),
+    -- Classification mix, derived from line items
+    classes AS (
+      SELECT l.classification_code AS code, COUNT(*) AS count
+        FROM invoice_lines l
+        JOIN base b ON b.id = l.invoice_id
+       WHERE l.classification_code IS NOT NULL
+       GROUP BY l.classification_code
+       ORDER BY count DESC
+       LIMIT 7
+    ),
+    -- Busiest clients by submitted document count
+    top_clients AS (
+      SELECT COALESCE(client_name, 'Unknown') AS name,
+             COUNT(*) AS count,
+             COALESCE(SUM(total_payable_amount), 0) AS value
+        FROM base
+       WHERE status IN ('submitted','validated')
+       GROUP BY client_name
+       ORDER BY count DESC
+       LIMIT 5
+    ),
+    -- Anything the user needs to act on
+    attention AS (
+      SELECT id, invoice_number, COALESCE(client_name,'Unknown') AS client,
+             CASE
+               WHEN lhdn_status = 'Invalid' THEN 'Invalid'
+               WHEN status = 'rejected'     THEN 'Rejected'
+               WHEN status = 'submitted'    THEN 'Pending'
+               ELSE COALESCE(lhdn_status, status)
+             END AS status,
+             COALESCE(rejection_reason,
+                      CASE WHEN status = 'submitted'
+                           THEN 'Awaiting LHDN validation' END) AS reason,
+             updated_at
+        FROM base
+       WHERE lhdn_status = 'Invalid'
+          OR status IN ('rejected','submitted')
+       ORDER BY updated_at DESC
+       LIMIT 6
+    ),
+    -- Latest activity
+    recent AS (
+      SELECT id, invoice_number, COALESCE(client_name,'Unknown') AS client,
+             total_payable_amount AS amount, currency_code,
+             COALESCE(lhdn_status, status) AS status,
+             type_code, created_at
+        FROM base
+       ORDER BY created_at DESC
+       LIMIT 6
+    )
+    SELECT
+      (SELECT row_to_json(t)            FROM totals t)                     AS totals,
+      (SELECT json_agg(m)               FROM monthly m)                    AS monthly,
+      (SELECT json_agg(t)               FROM types t)                      AS types,
+      (SELECT json_agg(c)               FROM classes c)                    AS classes,
+      (SELECT json_agg(tc)              FROM top_clients tc)               AS top_clients,
+      (SELECT json_agg(a)               FROM attention a)                  AS attention,
+      (SELECT json_agg(r)               FROM recent r)                     AS recent
+    `,
+    [companyId, months],
+  );
+
+  const r = rows[0] || {};
+  return {
+    totals: r.totals || {},
+    monthly: r.monthly || [],
+    types: r.types || [],
+    classes: r.classes || [],
+    topClients: r.top_clients || [],
+    attention: r.attention || [],
+    recent: r.recent || [],
+  };
+};
+
+// ── Global search ─────────────────────────────────────────────────────────────
+// Searches every meaningful text and numeric field on an invoice, its client,
+// its line items and the people who touched it.
+//
+// Design notes:
+//   • Line items are matched via EXISTS rather than a JOIN, so an invoice with
+//     five matching lines still comes back once instead of five times.
+//   • Amounts are matched by casting to text, which lets "1060" find both
+//     1060.00 and 21060.50. A numeric equality check is layered on top so an
+//     exact amount ranks higher than an incidental substring.
+//   • `rank` orders results by how direct the match is: an invoice number match
+//     is what the user almost always meant; a line-item description match is
+//     the loosest.
+//   • Dates are deliberately excluded, as requested — they are better served by
+//     the existing date filters on the invoice list.
+export const searchInvoicesService = async (companyId, term, { limit = 30 } = {}) => {
+  const q = String(term || '').trim();
+  if (q.length < 2) return [];
+
+  const like = `%${q}%`;
+  // Only treat the term as a number when it is entirely numeric, so "INV-01"
+  // doesn't get parsed as 1.
+  const asNumber = /^\d+(\.\d+)?$/.test(q) ? Number(q) : null;
+
+  const { rows } = await pool.query(
+    `
+    SELECT
+      i.id,
+      i.invoice_number,
+      i.reference_no,
+      i.lhdn_uuid,
+      i.type_code,
+      i.status,
+      i.lhdn_status,
+      i.issue_date,
+      i.currency_code,
+      i.total_payable_amount,
+      c.name  AS client_name,
+      c.tin   AS client_tin,
+      u.name  AS created_by_name,
+
+      -- What actually matched, so the UI can show the user why this row is here
+      CASE
+        WHEN i.invoice_number ILIKE $2 THEN 'Invoice number'
+        WHEN i.reference_no   ILIKE $2 THEN 'Reference'
+        WHEN i.lhdn_uuid      ILIKE $2 THEN 'LHDN UUID'
+        WHEN c.name           ILIKE $2 THEN 'Client'
+        WHEN c.tin            ILIKE $2 THEN 'Client TIN'
+        WHEN c.registration_no ILIKE $2 THEN 'Client registration no.'
+        WHEN c.email          ILIKE $2 THEN 'Client email'
+        WHEN c.phone          ILIKE $2 THEN 'Client phone'
+        WHEN u.name           ILIKE $2 THEN 'Created by'
+        WHEN $3::numeric IS NOT NULL
+             AND i.total_payable_amount = $3::numeric THEN 'Amount'
+        WHEN i.total_payable_amount::text ILIKE $2 THEN 'Amount'
+        WHEN i.total_excluding_tax::text ILIKE $2 THEN 'Amount'
+        WHEN i.description      ILIKE $2 THEN 'Description'
+        WHEN i.additional_info  ILIKE $2 THEN 'Notes'
+        WHEN i.rejection_reason ILIKE $2 THEN 'Rejection reason'
+        WHEN i.status           ILIKE $2 THEN 'Status'
+        WHEN i.lhdn_status      ILIKE $2 THEN 'LHDN status'
+        WHEN i.currency_code    ILIKE $2 THEN 'Currency'
+        WHEN i.incoterms        ILIKE $2 THEN 'Incoterms'
+        WHEN u.email            ILIKE $2 THEN 'Created by'
+        WHEN EXISTS (SELECT 1 FROM invoice_lines l
+                      WHERE l.invoice_id = i.id AND l.description ILIKE $2)
+             THEN 'Line item'
+        WHEN EXISTS (SELECT 1 FROM invoice_lines l
+                      WHERE l.invoice_id = i.id
+                        AND (l.classification_code ILIKE $2 OR l.ptc_code ILIKE $2))
+             THEN 'Item code'
+        WHEN EXISTS (SELECT 1 FROM invoice_lines l
+                      WHERE l.invoice_id = i.id
+                        AND (l.unit_price::text ILIKE $2
+                          OR ($3::numeric IS NOT NULL AND (
+                                l.unit_price = $3::numeric
+                             OR l.line_extension_amount = $3::numeric))))
+             THEN 'Line amount'
+        ELSE 'Other'
+      END AS matched_on,
+
+      -- Lower rank = more direct match
+      CASE
+        WHEN i.invoice_number ILIKE $2 THEN 1
+        WHEN c.name           ILIKE $2 THEN 2
+        WHEN $3::numeric IS NOT NULL
+             AND i.total_payable_amount = $3::numeric THEN 3
+        WHEN i.reference_no   ILIKE $2 OR i.lhdn_uuid ILIKE $2 THEN 4
+        WHEN c.tin ILIKE $2 OR c.registration_no ILIKE $2 THEN 5
+        ELSE 6
+      END AS rank
+
+    FROM invoices i
+    LEFT JOIN clients c ON c.id = i.client_id
+    LEFT JOIN users   u ON u.id = i.created_by
+    WHERE i.company_id = $1
+      AND (
+        -- Invoice identifiers
+        i.invoice_number ILIKE $2
+        OR i.reference_no ILIKE $2
+        OR i.lhdn_uuid    ILIKE $2
+        OR i.description  ILIKE $2
+        OR i.additional_info ILIKE $2
+        OR i.incoterms    ILIKE $2
+        OR i.rejection_reason ILIKE $2
+
+        -- Status vocabulary, so "rejected" or "valid" works as a search
+        OR i.status      ILIKE $2
+        OR i.lhdn_status ILIKE $2
+        OR i.currency_code ILIKE $2
+
+        -- Client
+        OR c.name            ILIKE $2
+        OR c.tin             ILIKE $2
+        OR c.registration_no ILIKE $2
+        OR c.email           ILIKE $2
+        OR c.phone           ILIKE $2
+
+        -- People
+        OR u.name  ILIKE $2
+        OR u.email ILIKE $2
+
+        -- Amounts: exact numeric match, or substring of the rendered value
+        OR ($3::numeric IS NOT NULL AND (
+              i.total_payable_amount  = $3::numeric
+           OR i.total_excluding_tax   = $3::numeric
+           OR i.total_including_tax   = $3::numeric
+           OR i.total_tax_amount      = $3::numeric))
+        OR i.total_payable_amount::text ILIKE $2
+        OR i.total_excluding_tax::text  ILIKE $2
+
+        -- Line items (EXISTS, so one invoice appears once)
+        OR EXISTS (
+             SELECT 1 FROM invoice_lines l
+              WHERE l.invoice_id = i.id
+                AND (l.description         ILIKE $2
+                  OR l.classification_code ILIKE $2
+                  OR l.ptc_code            ILIKE $2
+                  OR l.unit_price::text    ILIKE $2
+                  OR ($3::numeric IS NOT NULL AND (
+                        l.unit_price            = $3::numeric
+                     OR l.line_extension_amount = $3::numeric
+                     OR l.quantity              = $3::numeric)))
+           )
+      )
+    ORDER BY rank, i.issue_date DESC, i.id DESC
+    LIMIT $4
+    `,
+    [companyId, like, asNumber, limit],
+  );
+
+  return rows;
 };

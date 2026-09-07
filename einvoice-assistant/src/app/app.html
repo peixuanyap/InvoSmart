@@ -197,14 +197,108 @@
           </button>
         </div>
         <div class="topbar-right">
+          <!-- ── Global search ─────────────────────────────────── -->
           <div class="topbar-search">
             <span class="material-icons topbar-search-icon">search</span>
-            <input type="text" placeholder="Search invoices..." class="topbar-search-input" />
+            <input type="text"
+                   class="topbar-search-input"
+                   placeholder="Search number, client, item, amount…"
+                   [ngModel]="searchQuery"
+                   (ngModelChange)="onSearchInput($event)"
+                   (focus)="searchResults().length && searchOpen.set(true)" />
+
+            @if (searching()) {
+              <span class="topbar-search-spin"></span>
+            } @else if (searchQuery) {
+              <button class="topbar-search-clear" (click)="clearSearch()">
+                <span class="material-icons">close</span>
+              </button>
+            }
+
+            @if (searchOpen() && searchQuery.trim().length >= 2) {
+              <div class="search-panel">
+                @if (searchResults().length === 0 && !searching()) {
+                  <div class="search-empty">
+                    No matches for &ldquo;{{ searchQuery }}&rdquo;
+                  </div>
+                } @else {
+                  @for (r of searchResults(); track r.id) {
+                    <button class="search-row" (click)="openSearchResult(r)">
+                      <div class="sr-main">
+                        <span class="sr-num">{{ r.invoice_number }}</span>
+                        <span class="sr-type">{{ typeLabel(r.type_code) }}</span>
+                        <span class="sr-why">{{ r.matched_on }}</span>
+                      </div>
+                      <div class="sr-sub">
+                        <span class="sr-client">{{ r.client_name || 'Unknown client' }}</span>
+                        <span class="sr-amt">{{ money(r.total_payable_amount, r.currency_code) }}</span>
+                      </div>
+                    </button>
+                  }
+                }
+              </div>
+            }
           </div>
-          <button class="topbar-icon-btn">
-            <span class="material-icons">notifications</span>
-            <span class="notif-dot"></span>
-          </button>
+
+          <!-- ── Notifications ────────────────────────────────── -->
+          <div class="notif-wrap">
+            <button class="topbar-icon-btn" (click)="toggleNotifications()">
+              <span class="material-icons">notifications</span>
+              @if (notifSvc.hasUnread()) {
+                <span class="notif-badge">{{ notifSvc.badge() }}</span>
+              }
+            </button>
+
+            @if (notifOpen()) {
+              <div class="notif-panel">
+                <div class="notif-head">
+                  <span class="notif-title">Notifications</span>
+                  @if (notifSvc.hasUnread()) {
+                    <button class="notif-mark" (click)="notifSvc.markAllRead()">
+                      Mark all read
+                    </button>
+                  }
+                </div>
+
+                @if (notifSvc.loading()) {
+                  <div class="notif-state">
+                    <span class="topbar-search-spin"></span> Loading…
+                  </div>
+                } @else if (notifSvc.error()) {
+                  <div class="notif-state notif-err">{{ notifSvc.error() }}</div>
+                } @else if (notifSvc.items().length === 0) {
+                  <div class="notif-state">
+                    <span class="material-icons notif-empty-ico">notifications_none</span>
+                    <div>You're all caught up</div>
+                  </div>
+                } @else {
+                  <div class="notif-list">
+                    @for (n of notifSvc.items(); track n.id) {
+                      <div class="notif-item"
+                           [class.is-unread]="!n.read_at"
+                           (click)="openNotification(n)">
+                        <span class="material-icons notif-ico"
+                              [class]="'sev-' + n.severity">
+                          {{ notifSvc.iconFor(n) }}
+                        </span>
+                        <div class="notif-body">
+                          <div class="notif-item-title">{{ n.title }}</div>
+                          @if (n.body) {
+                            <div class="notif-item-sub">{{ n.body }}</div>
+                          }
+                          <div class="notif-time">{{ notifSvc.timeAgo(n.created_at) }}</div>
+                        </div>
+                        <button class="notif-x"
+                                (click)="$event.stopPropagation(); notifSvc.dismiss(n.id)">
+                          <span class="material-icons">close</span>
+                        </button>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
         </div>
       </header>
 

@@ -46,7 +46,7 @@ export const updateCompany = async (req, res, next) => {
     try {
         const {
             name, tin, registrationType, registrationNo,
-            sst, tourismTaxRegNo, msicCode, businessDescription,
+            sst, tourismTaxRegNo, msicCode, businessDescription, certexNo,
             phone, email,
             addLine1, addLine2, addLine3, city, state, postcode, country,
         } = req.body;
@@ -73,12 +73,16 @@ export const updateCompany = async (req, res, next) => {
             `UPDATE companies SET
              name=$1, tin=$2, registration_type=$3, registration_no=$4,
              sst=$5, tourism_tax_registration_no=$6, msic_code=$7,
-             business_description=$8, phone=$9, email=$10, updated_at=NOW()
-             WHERE id=$11`,
+             business_description=$8, phone=$9, email=$10,
+             certex_no=$11, updated_at=NOW()
+             WHERE id=$12`,
             [
                 name, tin, registrationType, registrationNo,
                 sst||'', tourismTaxRegNo||'', msicCode||'',
                 businessDescription||'', phone||'', email||'',
+                // NULL rather than '' so the UBL builder omits the element
+                // entirely for companies that are not certified exporters.
+                certexNo || null,
                 req.user.company_id,
             ]
         );

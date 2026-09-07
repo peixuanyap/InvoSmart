@@ -681,3 +681,12 @@
     overflow-x: auto;
   }
 }
+
+/* ── LHDN submit + approval-voiding edit ──────────────────────────────────── */
+.icon-btn-lhdn { color: #6366F1; }
+.icon-btn-lhdn:hover { background: #EEF2FF; }
+
+/* Editing an approved document cancels the approval — the amber tint warns
+   before the click rather than after. */
+.icon-btn-warn { color: #D97706; }
+.icon-btn-warn:hover { background: #FEF3C7; }

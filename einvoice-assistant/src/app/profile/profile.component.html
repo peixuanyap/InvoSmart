@@ -126,7 +126,8 @@
                    placeholder="e.g. My Company Sdn Bhd"
                    class="field-input" [class.field-input-err]="inv2('name')"
                    [attr.readonly]="!canEditCompany() || null">
-            @if (inv2('name')) { <span class="field-hint-err">Company name is required</span> }
+              @if (inv2('name')) { <span class="field-hint-err">{{ err2('name') }}</span> }
+            @if (inv2('name')) { <span class="field-hint-err">{{ err2('name') }}</span> }
           </div>
 
           <div class="field-row-2">
@@ -134,7 +135,9 @@
               <label class="field-label">TIN <span class="req">*</span></label>
               <input formControlName="tin" type="text"
                      placeholder="e.g. C2345678901"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+                     class="field-input" [attr.readonly]="!canEditCompany() || null"
+                     [class.field-input-err]="inv2('tin')" [class.field-input-ok]="ok2('tin')">
+              @if (inv2('tin')) { <span class="field-hint-err">{{ err2('tin') }}</span> }
               <span class="field-hint">Tax Identification Number from LHDN</span>
             </div>
             <div class="field-group">
@@ -154,13 +157,17 @@
               <label class="field-label">ID Number <span class="req">*</span></label>
               <input formControlName="registrationNo" type="text"
                      placeholder="e.g. 201234567890"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+                     class="field-input" [attr.readonly]="!canEditCompany() || null"
+                     [class.field-input-err]="inv2('registrationNo')" [class.field-input-ok]="ok2('registrationNo')">
+              @if (inv2('registrationNo')) { <span class="field-hint-err">{{ err2('registrationNo') }}</span> }
             </div>
             <div class="field-group">
               <label class="field-label">SST Reg No.</label>
               <input formControlName="sst" type="text"
                      placeholder="e.g. W10-1812-32000001 (or NA)"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+                     class="field-input" [attr.readonly]="!canEditCompany() || null"
+                     [class.field-input-err]="inv2('sst')" [class.field-input-ok]="ok2('sst')">
+              @if (inv2('sst')) { <span class="field-hint-err">{{ err2('sst') }}</span> }
             </div>
           </div>
 
@@ -168,13 +175,31 @@
             <div class="field-group">
               <label class="field-label">Tourism Tax No.</label>
               <input formControlName="tourismTaxRegNo" type="text" placeholder="NA if not applicable"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+                     class="field-input" [attr.readonly]="!canEditCompany() || null"
+                     [class.field-input-err]="inv2('tourismTaxRegNo')" [class.field-input-ok]="ok2('tourismTaxRegNo')">
+              @if (inv2('tourismTaxRegNo')) { <span class="field-hint-err">{{ err2('tourismTaxRegNo') }}</span> }
             </div>
             <div class="field-group">
               <label class="field-label">Business Description</label>
               <input formControlName="businessDescription" type="text" placeholder="e.g. IT services"
                      class="field-input" [attr.readonly]="!canEditCompany() || null">
             </div>
+          </div>
+
+          <div class="field-row-2">
+            <div class="field-group">
+              <label class="field-label">CertEX No.</label>
+              <input formControlName="certexNo" type="text"
+                     placeholder="e.g. CPT-CCN-W-211111-KL-000002"
+                     class="field-input" [attr.readonly]="!canEditCompany() || null"
+                     [class.field-input-err]="inv2('certexNo')" [class.field-input-ok]="ok2('certexNo')">
+              @if (inv2('certexNo')) { <span class="field-hint-err">{{ err2('certexNo') }}</span> }
+              <span class="field-hint">
+                Certified Exporter authorisation number. Leave blank unless your company is
+                a certified exporter under a Free Trade Agreement.
+              </span>
+            </div>
+            <div class="field-group"></div>
           </div>
 
           <!-- ── MSIC Code — searchable dropdown ── -->
@@ -230,7 +255,7 @@
                 }
               </div>
  
-              @if (inv2('msicCode')) { <span class="field-hint-err">MSIC code is required</span> }
+              @if (inv2('msicCode')) { <span class="field-hint-err">{{ err2('msicCode') }}</span> }
               <span class="field-hint">Malaysia Standard Industrial Classification code</span>
  
             } @else {
@@ -249,13 +274,17 @@
               <label class="field-label">Phone</label>
               <input formControlName="phone" type="tel"
                      placeholder="60312345678"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+                     class="field-input" [attr.readonly]="!canEditCompany() || null"
+                     [class.field-input-err]="inv2('phone')" [class.field-input-ok]="ok2('phone')">
+              @if (inv2('phone')) { <span class="field-hint-err">{{ err2('phone') }}</span> }
             </div>
             <div class="field-group">
               <label class="field-label">Email</label>
               <input formControlName="email" type="email"
                      placeholder="info@company.com"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+                     class="field-input" [attr.readonly]="!canEditCompany() || null"
+                     [class.field-input-err]="inv2('email')" [class.field-input-ok]="ok2('email')">
+              @if (inv2('email')) { <span class="field-hint-err">{{ err2('email') }}</span> }
             </div>
           </div>
 
@@ -265,7 +294,9 @@
             <label class="field-label">Address Line 1</label>
             <input formControlName="addLine1" type="text"
                    placeholder="123 Business Street"
-                   class="field-input" [attr.readonly]="!canEditCompany() || null">
+                   class="field-input" [attr.readonly]="!canEditCompany() || null"
+                     [class.field-input-err]="inv2('addLine1')" [class.field-input-ok]="ok2('addLine1')">
+              @if (inv2('addLine1')) { <span class="field-hint-err">{{ err2('addLine1') }}</span> }
           </div>
           <div class="field-row-2">
             <div class="field-group">
@@ -287,12 +318,16 @@
             <div class="field-group">
               <label class="field-label">City</label>
               <input formControlName="city" type="text" placeholder="Kuala Lumpur"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+                     class="field-input" [attr.readonly]="!canEditCompany() || null"
+                     [class.field-input-err]="inv2('city')" [class.field-input-ok]="ok2('city')">
+              @if (inv2('city')) { <span class="field-hint-err">{{ err2('city') }}</span> }
             </div>
             <div class="field-group">
               <label class="field-label">Postcode</label>
               <input formControlName="postcode" type="text" placeholder="50000"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null">
+                     class="field-input" [attr.readonly]="!canEditCompany() || null"
+                     [class.field-input-err]="inv2('postcode')" [class.field-input-ok]="ok2('postcode')">
+              @if (inv2('postcode')) { <span class="field-hint-err">{{ err2('postcode') }}</span> }
             </div>
             <div class="field-group">
               <label class="field-label">State</label>

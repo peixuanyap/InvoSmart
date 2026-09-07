@@ -1034,3 +1034,21 @@
   font-style: italic;
   font-family: inherit;
 }
+
+/* ── Self-billed adjustment notice ────────────────────────────────────────── */
+/* An adjustment inherits the self-billed nature of the document it adjusts, so
+   the user is told rather than asked. */
+.selfbilled-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: #EEF2FF;
+  border: 1px solid #C7D2FE;
+  border-radius: 8px;
+  color: #3730A3;
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+.selfbilled-note .material-icons { font-size: 17px; flex-shrink: 0; margin-top: 1px; }

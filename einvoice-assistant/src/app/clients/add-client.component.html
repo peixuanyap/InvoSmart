@@ -53,10 +53,8 @@
                  [placeholder]="selectedCat().value === 'general_public'
                    ? 'General Public (leave as is or customise)'
                    : 'Enter full name or company name'"
-                 class="field-input" [class.field-input-err]="inv('name')">
-          @if (inv('name')) {
-            <span class="field-hint-err">Name is required</span>
-          }
+                 class="field-input" [class.field-input-err]="inv('name')" [class.field-input-ok]="ok('name')">
+          @if (inv('name')) { <span class="field-hint-err">{{ err('name') }}</span> }
         </div>
 
         <!-- TIN -->
@@ -65,10 +63,8 @@
             <label class="field-label">TIN — Tax Identification Number <span class="req">*</span></label>
             <input formControlName="tin" type="text"
                    placeholder="e.g. C1234567890 or SG1234567890"
-                   class="field-input" [class.field-input-err]="inv('tin')">
-            @if (inv('tin')) {
-              <span class="field-hint-err">TIN is required</span>
-            }
+                   class="field-input" [class.field-input-err]="inv('tin')" [class.field-input-ok]="ok('tin')">
+            @if (inv('tin')) { <span class="field-hint-err">{{ err('tin') }}</span> }
             <span class="field-hint">Format: C (company), SG/OG (individual), D (partnership)</span>
           </div>
         } @else {
@@ -103,10 +99,8 @@
                                   : f('registrationType')?.value === 'NRIC' ? 'e.g. 901231-14-5678'
                                   : f('registrationType')?.value === 'PASSPORT' ? 'e.g. A12345678'
                                   : 'Enter ID number'"
-                     class="field-input" [class.field-input-err]="inv('registrationNo')">
-              @if (inv('registrationNo')) {
-                <span class="field-hint-err">ID number is required</span>
-              }
+                     class="field-input" [class.field-input-err]="inv('registrationNo')" [class.field-input-ok]="ok('registrationNo')">
+              @if (inv('registrationNo')) { <span class="field-hint-err">{{ err('registrationNo') }}</span> }
             </div>
           </div>
         }
@@ -116,7 +110,9 @@
           <div class="field-group">
             <label class="field-label">SST Registration No.</label>
             <input formControlName="sst" type="text"
-                   placeholder="e.g. W10-1812-32000001 (or NA)" class="field-input">
+                   placeholder="e.g. W10-1812-32000001 (or NA)" class="field-input"
+                   [class.field-input-err]="inv('sst')" [class.field-input-ok]="ok('sst')">
+            @if (inv('sst')) { <span class="field-hint-err">{{ err('sst') }}</span> }
           </div>
           <div class="field-group">
             <label class="field-label">MSIC Code</label>
@@ -124,7 +120,7 @@
  
               <!-- Trigger button showing selected value -->
               <button type="button" class="msic-trigger field-input"
-                      [class.field-input-err]="inv('msicCode')"
+                      [class.field-input-err]="inv('msicCode')" [class.field-input-ok]="ok('msicCode')"
                       (click)="msicOpen = !msicOpen">
                 <span [class.msic-placeholder]="!f('msicCode')?.value">
                   {{ selectedMsicLabel }}
@@ -179,17 +175,15 @@
             <label class="field-label">Phone Number <span class="req">*</span></label>
             <input formControlName="phone" type="tel"
                    placeholder="60312345678"
-                   class="field-input" [class.field-input-err]="inv('phone')">
-            @if (inv('phone')) { <span class="field-hint-err">Phone number is required</span> }
+                   class="field-input" [class.field-input-err]="inv('phone')" [class.field-input-ok]="ok('phone')">
+            @if (inv('phone')) { <span class="field-hint-err">{{ err('phone') }}</span> }
           </div>
           <div class="field-group">
             <label class="field-label">Email Address</label>
             <input formControlName="email" type="email"
                    placeholder="contact@company.com"
-                   class="field-input" [class.field-input-err]="inv('email')">
-            @if (inv('email')) {
-              <span class="field-hint-err">Enter a valid email address</span>
-            }
+                   class="field-input" [class.field-input-err]="inv('email')" [class.field-input-ok]="ok('email')">
+            @if (inv('email')) { <span class="field-hint-err">{{ err('email') }}</span> }
           </div>
         </div>
       </div>
@@ -202,8 +196,8 @@
           <label class="field-label">Address Line 1 <span class="req">*</span></label>
           <input formControlName="addLine1" type="text"
                  placeholder="e.g. No. 123, Jalan Ampang"
-                 class="field-input" [class.field-input-err]="inv('addLine1')">
-          @if (inv('addLine1')) { <span class="field-hint-err">Street address is required</span> }
+                 class="field-input" [class.field-input-err]="inv('addLine1')" [class.field-input-ok]="ok('addLine1')">
+          @if (inv('addLine1')) { <span class="field-hint-err">{{ err('addLine1') }}</span> }
         </div>
         <div class="field-row-2">
           <div class="field-group">
@@ -222,26 +216,26 @@
             <label class="field-label">City <span class="req">*</span></label>
             <input formControlName="city" type="text"
                    placeholder="e.g. Kuala Lumpur"
-                   class="field-input" [class.field-input-err]="inv('city')">
-            @if (inv('city')) { <span class="field-hint-err">City is required</span> }
+                   class="field-input" [class.field-input-err]="inv('city')" [class.field-input-ok]="ok('city')">
+            @if (inv('city')) { <span class="field-hint-err">{{ err('city') }}</span> }
           </div>
           <div class="field-group">
             <label class="field-label">State <span class="req">*</span></label>
             <select formControlName="state" class="field-input field-select"
-                    [class.field-input-err]="inv('state')">
+                    [class.field-input-err]="inv('state')" [class.field-input-ok]="ok('state')">
               <option value="">Select state</option>
               @for (s of lhdn.stateCodes; track s.Code) {
                 <option [value]="s.Code">{{ s.Description }}</option>
               }
             </select>
-            @if (inv('state')) { <span class="field-hint-err">State is required</span> }
+            @if (inv('state')) { <span class="field-hint-err">{{ err('state') }}</span> }
           </div>
           <div class="field-group">
             <label class="field-label">Postcode <span class="req">*</span></label>
             <input formControlName="postcode" type="text"
                    placeholder="e.g. 50450" maxlength="10"
-                   class="field-input" [class.field-input-err]="inv('postcode')">
-            @if (inv('postcode')) { <span class="field-hint-err">Postcode is required</span> }
+                   class="field-input" [class.field-input-err]="inv('postcode')" [class.field-input-ok]="ok('postcode')">
+            @if (inv('postcode')) { <span class="field-hint-err">{{ err('postcode') }}</span> }
           </div>
         </div>
         <div class="field-group">

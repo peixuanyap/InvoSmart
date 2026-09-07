@@ -202,6 +202,9 @@ export class AdjustmentCreateComponent implements OnInit {
   form = this.fb.group({
     // Sec 1 — original invoice ref (read-only display fields)
     origInvoiceId: ['', Validators.required],
+    // Type code of the document being adjusted — decides whether this
+    // adjustment is standard (02/03/04) or self-billed (12/13/14).
+    origTypeCode: ['01'],
     origInvoiceNumber: [''],
     origLhdnUuid: [''], // LHDN-mandatory
     origIssueDate: [''],
@@ -308,6 +311,8 @@ export class AdjustmentCreateComponent implements OnInit {
 
           this.form.patchValue({
             origInvoiceId: String(inv.original_invoice_id || ''),
+            origTypeCode: (inv as any).original_type_code
+              || (['12','13','14'].includes(inv.type_code) ? '11' : '01'),
             origInvoiceNumber: inv.original_invoice_number || '',
             origLhdnUuid: inv.original_invoice_uuid || '',
             origIssueDate: inv.original_issue_date || '',
@@ -433,13 +438,22 @@ export class AdjustmentCreateComponent implements OnInit {
     // GET /api/invoices?search=q&status=validated&limit=8
     this.http
       .get<any>(`${this.api}/invoices`, {
-        params: { search: q, typeCode: '01', limit: '10' },
+        // No typeCode filter: an adjustment can be raised against a standard
+        // invoice (01) OR a self-billed one (11). Filtering to '01' made
+        // self-billed invoices unfindable, so they could never be adjusted.
+        params: { search: q, limit: '10' },
       })
       .subscribe({
         next: (res) => {
           const allowed = ['approved', 'submitted', 'validated'];
           const all: InvoiceSearchResult[] = res.data?.invoices ?? [];
-          this.invSearchResults.set(all.filter((i: any) => allowed.includes(i.status)));
+          // Only invoices can be adjusted — not other credit/debit/refund notes.
+          this.invSearchResults.set(
+            all.filter(
+              (i: any) =>
+                allowed.includes(i.status) && ['01', '11'].includes(i.type_code),
+            ),
+          );
           this.invSearchLoading.set(false);
         },
         error: () => {
@@ -470,6 +484,7 @@ export class AdjustmentCreateComponent implements OnInit {
           .join(', ');
         this.form.patchValue({
           origInvoiceId: String(inv.id),
+          origTypeCode: (inv as any).type_code || '01',
           origInvoiceNumber: inv.invoice_number,
           origLhdnUuid: inv.lhdn_uuid || '',
           origIssueDate: inv.issue_date,
@@ -527,6 +542,28 @@ export class AdjustmentCreateComponent implements OnInit {
     if (!current || this.cfg().reasonPresets.includes(current)) {
       this.form.patchValue({ reason: r === 'Other' ? '' : r });
     }
+  }
+
+  /**
+   * Type code for THIS adjustment.
+   *
+   * An adjustment inherits the self-billed nature of the document it adjusts:
+   *   invoice 01 → CN 02 / DN 03 / RN 04
+   *   invoice 11 → CN 12 / DN 13 / RN 14
+   *
+   * LHDN rejects a standard credit note raised against a self-billed invoice,
+   * so this is derived rather than left to the user.
+   */
+  effectiveTypeCode(): string {
+    const base = this.cfg().typeCode;                 // '02' | '03' | '04'
+    const origSelfBilled = this.form?.get('origTypeCode')?.value === '11';
+    if (!origSelfBilled) return base;
+    return ({ '02': '12', '03': '13', '04': '14' } as Record<string, string>)[base] ?? base;
+  }
+
+  /** True when this adjustment will be issued as self-billed. */
+  isSelfBilledAdjustment(): boolean {
+    return ['12', '13', '14'].includes(this.effectiveTypeCode());
   }
 
   // ── Items ─────────────────────────────────────────────────────────
@@ -616,7 +653,11 @@ export class AdjustmentCreateComponent implements OnInit {
     const cfg = this.cfg();
 
     const payload: any = {
-      typeCode: cfg.typeCode,
+      // An adjustment inherits the self-billed nature of what it adjusts: a
+      // credit note against a self-billed invoice (11) must itself be
+      // self-billed (12). Deriving it removes a choice the user could get
+      // wrong, and LHDN rejects the mismatch.
+      typeCode: this.effectiveTypeCode(),
       originalInvoiceId: f.origInvoiceId ? +f.origInvoiceId : undefined,
       originalInvoiceUuid: f.origLhdnUuid || undefined,
       docNumber: f.docNumber,

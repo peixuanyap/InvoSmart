@@ -2,6 +2,11 @@
 import { Component, OnInit, signal, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule, FormBuilder, Validators } from '@angular/forms';
+import {
+  tinValidator, registrationValidator, sstValidator, tourismTaxValidator,
+  phoneValidator, emailValidator, msicValidator, postcodeValidator,
+  certexValidator, errorMessageOf,
+} from '../core/validators/lhdn.validators';
 import { RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../core/services/auth.service';
@@ -65,24 +70,40 @@ export class ProfileComponent implements OnInit {
         lastName: [''],
     });
 
+    /**
+     * Mirrors companyForm.registrationType. The identity-format validator needs
+     * the current scheme, but reading the form from inside its own initializer
+     * is circular — so the value is mirrored here and kept in sync below.
+     */
+    private regType = 'BRN';
+
     // ── Company form — all LHDN fields ────────────────────────────
     companyForm = this.fb.group({
         name: ['', Validators.required],
-        tin: ['', Validators.required],
+        tin: ['', [Validators.required, tinValidator]],
         registrationType: ['BRN', Validators.required],
-        registrationNo: ['', Validators.required],
-        sst: [''],
-        tourismTaxRegNo: [''],
-        msicCode: ['', Validators.required],
+        // Format depends on the scheme selected above.
+        registrationNo: ['', [
+            Validators.required,
+            registrationValidator(() => this.regType),
+        ]],
+        sst: ['', sstValidator],
+        tourismTaxRegNo: ['', tourismTaxValidator],
+        msicCode: ['', [Validators.required, msicValidator]],
         businessDescription: [''],
-        phone: ['', Validators.required],
-        email: ['', [Validators.email]],
+        // CertEX — Certified Exporter authorisation number. Optional: only
+        // certified exporters under an FTA have one. When present it is emitted
+        // as <cac:AdditionalAccountID schemeAgencyName="CertEX"> on the
+        // supplier party.
+        certexNo: ['', certexValidator],
+        phone: ['', [Validators.required, phoneValidator]],
+        email: ['', [Validators.required, emailValidator]],
         addLine1: ['', Validators.required],
         addLine2: [''],
         addLine3: [''],
         city: ['', Validators.required],
         state: ['', Validators.required],
-        postcode: ['', Validators.required],
+        postcode: ['', [Validators.required, postcodeValidator]],
         country: ['MYS', Validators.required],
     });
 
@@ -117,6 +138,13 @@ export class ProfileComponent implements OnInit {
     ngOnInit() {
         this.loadProfile();
         this.loadCompany();
+
+        // Keep the mirrored scheme in sync, then re-check the number against
+        // the newly-selected format (a BRN and an NRIC have different rules).
+        this.companyForm.get('registrationType')!.valueChanges.subscribe((v) => {
+            this.regType = v ?? 'BRN';
+            this.companyForm.get('registrationNo')?.updateValueAndValidity();
+        });
     }
 
     // ── Load user profile ─────────────────────────────────────────
@@ -138,12 +166,16 @@ export class ProfileComponent implements OnInit {
         this.http.get<any>(`${this.api}/company`).subscribe({
             next: (res) => {
                 const c = res.data;
+                // Set the mirror before patching: loadCompany() may resolve
+                // before the valueChanges subscription is attached.
+                this.regType = c.registration_type || 'BRN';
                 this.companyForm.patchValue({
                     name: c.name, tin: c.tin,
                     registrationType: c.registration_type,
                     registrationNo:   c.registration_no,
                     sst: c.sst || '', tourismTaxRegNo: c.tourism_tax_registration_no || '',
                     msicCode: c.msic_code || '', businessDescription: c.business_description || '',
+                    certexNo: c.certex_no || '',
                     phone: c.phone || '', email: c.email || '',
                     addLine1: c.add_line1 || '', addLine2: c.add_line2 || '',
                     addLine3: c.add_line3 || '', city: c.city || '',
@@ -244,4 +276,13 @@ export class ProfileComponent implements OnInit {
     f3(n: string) { return this.invoiceForm.get(n); }
     inv1(n: string) { const c = this.f1(n); return c?.invalid && c?.touched; }
     inv2(n: string) { const c = this.f2(n); return c?.invalid && c?.touched; }
+
+    /** Message for a company field, shown only once the user has left it. */
+    err2(n: string) { return errorMessageOf(this.f2(n)); }
+
+    /** True when a company field is filled in correctly — drives the green tick. */
+    ok2(n: string) {
+        const c = this.f2(n);
+        return !!c && c.valid && c.touched && !!String(c.value ?? '').trim();
+    }
 }

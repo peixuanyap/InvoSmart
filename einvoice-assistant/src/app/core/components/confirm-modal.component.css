@@ -1,0 +1,168 @@
+/* frontend/src/app/core/components/confirm-modal.component.css
+   ─────────────────────────────────────────────────────────────────────────────
+   Mirrors the logout modal in app.css so dialogs look identical wherever they
+   appear. Component styles are scoped, so these are duplicated here rather than
+   imported — that is the trade-off Angular's encapsulation imposes.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  z-index: 1000;
+  animation: fadeIn 0.15s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.confirm-modal {
+  background: var(--white, #fff);
+  border-radius: 20px;
+  width: 100%;
+  max-width: 460px;
+  padding: 32px 28px 24px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.18);
+  animation: slideUp 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  text-align: center;
+}
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.confirm-icon {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 16px;
+}
+
+.confirm-icon .material-icons { font-size: 28px; }
+
+.confirm-icon-danger  { background: var(--red-light, #FEE2E2);    color: var(--red, #DC2626); }
+.confirm-icon-warning { background: #FEF3C7;                       color: #D97706; }
+.confirm-icon-success { background: #DCFCE7;                       color: #16A34A; }
+.confirm-icon-info    { background: #EEF2FF;                       color: #6366F1; }
+
+.confirm-title {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--slate-900, #0F172A);
+  margin-bottom: 6px;
+}
+
+.confirm-sub {
+  font-size: 0.875rem;
+  color: var(--slate-500, #64748B);
+  margin-bottom: 24px;
+  line-height: 1.55;
+  /* Preserves the line breaks in multi-paragraph messages. */
+  white-space: pre-line;
+}
+
+/* Detail list — LHDN rejections and validation failures arrive as several
+   lines, which a native alert() renders as an unreadable wall of text. */
+.confirm-details {
+  margin: -8px 0 22px;
+  padding: 12px 14px;
+  background: var(--slate-50, #F8FAFC);
+  border: 1px solid var(--slate-200, #E2E8F0);
+  border-radius: 12px;
+  text-align: left;
+  max-height: 210px;
+  overflow-y: auto;
+}
+
+.confirm-detail-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--slate-600, #475569);
+  padding: 3px 0;
+}
+
+.confirm-detail-row .material-icons {
+  font-size: 15px;
+  margin-top: 1px;
+  flex-shrink: 0;
+  opacity: 0.5;
+}
+
+.confirm-footer {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+.btn-cancel-modal {
+  padding: 0 22px;
+  height: 44px;
+  background: var(--white, #fff);
+  color: var(--slate-600, #475569);
+  border: 1.5px solid var(--slate-200, #E2E8F0);
+  border-radius: 22px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.btn-cancel-modal:hover { background: var(--slate-50, #F8FAFC); }
+
+.btn-confirm-modal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 26px;
+  height: 44px;
+  min-width: 108px;
+  color: var(--white, #fff);
+  border: none;
+  border-radius: 22px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s, opacity 0.15s;
+}
+
+.btn-confirm-modal:disabled { opacity: 0.75; cursor: default; }
+.btn-confirm-modal .material-icons { font-size: 16px; }
+
+.btn-confirm-danger  { background: var(--red, #DC2626); }
+.btn-confirm-danger:hover:not(:disabled)  { background: #B91C1C; }
+.btn-confirm-warning { background: #D97706; }
+.btn-confirm-warning:hover:not(:disabled) { background: #B45309; }
+.btn-confirm-success { background: #16A34A; }
+.btn-confirm-success:hover:not(:disabled) { background: #15803D; }
+.btn-confirm-info    { background: #6366F1; }
+.btn-confirm-info:hover:not(:disabled)    { background: #4F46E5; }
+
+.btn-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2.5px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+  display: inline-block;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}

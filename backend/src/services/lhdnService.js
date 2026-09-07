@@ -1,5 +1,8 @@
-import axios from 'axios';
-import dotenv from 'dotenv';
+import axios from "axios";
+import { buildUblJson } from "./ublBuilder.js";
+import { signDocument, isSigningConfigured } from "./signatureService.js";
+import crypto from "crypto";
+import dotenv from "dotenv";
 dotenv.config();
 
 const BASE_URL = process.env.LHDN_BASE_URL;
@@ -10,52 +13,386 @@ const LHDN_CLIENT_SECRET2 = process.env.LHDN_CLIENT_SECRET2;
 let cachedToken = null;
 let tokenExpiry = null;
 
+// ── Auth ──────────────────────────────────────────────────────────────────────
 export const getAccessToken = async () => {
-    try {
-
-        if (cachedToken && Date.now() < tokenExpiry) {
-            return cachedToken;
-        }
-
-        const response = await axios.post(`${BASE_URL}/connect/token`, new URLSearchParams({
-            grant_type: 'client_credentials',
-            client_id: LHDN_CLIENT_ID,
-            client_secret: LHDN_CLIENT_SECRET1,
-            scope: 'InvoicingAPI'
-        }), {
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded'
-            }
-        });
-        cachedToken = response.data.access_token;
-        tokenExpiry = Date.now() + (response.data.expires_in * 1000);
-        
-        console.log('Token received');
-        console.log('Token expiry:', tokenExpiry);
-
-        return cachedToken;
-    } catch (error) {
-        console.error('Error fetching access token:', error);
-        throw error;
+  try {
+    if (cachedToken && Date.now() < tokenExpiry) {
+      return cachedToken;
     }
-};
 
-export const validateTaxpayer = async (tin, idType, idValue) => {
-    const token = await getAccessToken();
-
-    const response = await axios.get(
-        `${BASE_URL}/api/v1.0/taxpayer/validate/${tin}`,
-        {
-            params: {
-                idType: idType,
-                idValue: idValue
-            },
-            headers: {
-                'Authorization': `Bearer ${token}`,
-                'Accept':'application/json'
-            }
-        }
+    const response = await axios.post(
+      `${BASE_URL}/connect/token`,
+      new URLSearchParams({
+        grant_type: "client_credentials",
+        client_id: LHDN_CLIENT_ID,
+        client_secret: LHDN_CLIENT_SECRET1,
+        scope: "InvoicingAPI",
+      }),
+      {
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      },
     );
 
-    return response.data;
+    cachedToken = response.data.access_token;
+    tokenExpiry = Date.now() + response.data.expires_in * 1000;
+    console.log(
+      "✓ LHDN token received, expires:",
+      new Date(tokenExpiry).toISOString(),
+    );
+    return cachedToken;
+  } catch (error) {
+    console.error(
+      "✗ Error fetching LHDN access token:",
+      error.response?.data || error.message,
+    );
+    throw error;
+  }
+};
+
+// ── TIN Validation ────────────────────────────────────────────────
+// LHDN explicitly advises AGAINST calling this before every submission:
+// "It is not advised to call this API before every document submission as in
+// this case this may result in these calls being flagged and throttled."
+//
+// So results are cached in-process for 24 hours, and callers validate a TIN
+// when a client record is created or edited — not at submission time. The
+// submission path reads the cached verdict stored on the client row.
+const tinCache = new Map();
+const TIN_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Validates a TIN against LHDN.
+ * @returns {Promise<{ valid: boolean, cached: boolean, message: string }>}
+ */
+export const validateTaxpayer = async (tin, idType, idValue) => {
+  const key = `${tin}|${idType}|${idValue}`.toUpperCase();
+  const hit = tinCache.get(key);
+  if (hit && Date.now() - hit.at < TIN_CACHE_TTL_MS) {
+    return { ...hit.result, cached: true };
+  }
+
+  const token = await getAccessToken();
+  try {
+    await axios.get(`${BASE_URL}/api/v1.0/taxpayer/validate/${encodeURIComponent(tin)}`, {
+      params: { idType, idValue },
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      timeout: 15_000,
+    });
+    // The API signals success purely through HTTP 200 with an empty body.
+    const result = { valid: true, message: "TIN is valid and matches the provided ID" };
+    tinCache.set(key, { at: Date.now(), result });
+    return { ...result, cached: false };
+  } catch (e) {
+    const status = e.response?.status;
+    if (status === 404) {
+      const result = {
+        valid: false,
+        message: "TIN not found, or it does not match the supplied ID number",
+      };
+      // Negative results are cached only briefly — a taxpayer may register later.
+      tinCache.set(key, { at: Date.now() - TIN_CACHE_TTL_MS + 15 * 60 * 1000, result });
+      return { ...result, cached: false };
+    }
+    if (status === 400) {
+      return {
+        valid: false,
+        cached: false,
+        message: "TIN or ID number is not in a valid format",
+      };
+    }
+    throw translateLhdnError(e);
+  }
+};
+
+/** Clears the TIN cache (used by tests and the admin refresh action). */
+export const clearTinCache = () => tinCache.clear();
+
+// ── UBL 2.1 Document Builder ────────────────────────────────────────────
+// Moved to ./ublBuilder.js so that LHDN submission and the user-facing
+// JSON/XML download are generated by exactly the same code. Re-exported here
+// to keep existing imports of buildUblJson working.
+export { buildUblJson, buildUblXml, buildUblFile } from './ublBuilder.js';
+
+// ── Submit Document to LHDN ────────────────────────────────────────
+// invoice = full record from loadInvoiceForUbl
+// Returns { submissionUID, uuid }
+//
+// LHDN requires:
+//   document     → base64 of the exact JSON bytes submitted
+//   documentHash → SHA-256 of those same bytes, as lowercase HEX
+// Both must be derived from the SAME string, so the payload is minified once
+// and reused. Minification is recommended by LHDN to stay under the 300 KB
+// per-document cap and to avoid the 1,000-line validation limit.
+export const submitDocument = async (invoice) => {
+  const token = await getAccessToken();
+
+  let ublDoc = buildUblJson(invoice);
+  let signed = false;
+
+  // Document version 1.1 must carry an enveloped XAdES signature. v1.0 is
+  // submitted unsigned. If a v1.1 document is requested but no certificate is
+  // configured, fall back to 1.0 rather than sending a v1.1 document with no
+  // signature — LHDN rejects that outright.
+  const wantsSignature = String(invoice.version || "1.0") === "1.1";
+  if (wantsSignature) {
+    if (isSigningConfigured()) {
+      const result = signDocument(ublDoc);
+      ublDoc = result.document;
+      signed = true;
+      console.log(
+        `  Signed with certificate ${result.certificate.subject} ` +
+        `(expires ${result.certificate.validTo})`,
+      );
+    } else {
+      console.warn(
+        `  ⚠ ${invoice.invoice_number} is version 1.1 but no signing certificate ` +
+        `is configured — submitting as unsigned v1.0 instead.`,
+      );
+      if (ublDoc.Invoice?.[0]?.InvoiceTypeCode?.[0]) {
+        ublDoc.Invoice[0].InvoiceTypeCode[0].listVersionID = "1.0";
+      }
+    }
+  }
+
+  // The signed document's digest was computed over the document WITHOUT the
+  // signature block, but the payload hash LHDN wants is over the bytes actually
+  // submitted — including it. These are deliberately different values.
+  const docJson = JSON.stringify(ublDoc);           // minified — no whitespace
+  const docBase64 = Buffer.from(docJson, "utf8").toString("base64");
+  const docHash = crypto.createHash("sha256").update(docJson, "utf8").digest("hex");
+
+  // LHDN rejects any single document over 300 KB.
+  const sizeKb = Buffer.byteLength(docJson, "utf8") / 1024;
+  if (sizeKb > 300) {
+    throw Object.assign(
+      new Error(
+        `Document is ${sizeKb.toFixed(0)} KB, exceeding LHDN's 300 KB limit. Split the invoice into fewer lines.`,
+      ),
+      { statusCode: 413 },
+    );
+  }
+
+  console.log(
+    `→ Submitting ${invoice.invoice_number} to LHDN ` +
+    `(${sizeKb.toFixed(1)} KB, ${signed ? "signed v1.1" : "unsigned v1.0"})...`,
+  );
+
+  let response;
+  try {
+    response = await axios.post(
+      `${BASE_URL}/api/v1.0/documentsubmissions/`,
+      {
+        documents: [
+          {
+            format: "JSON",
+            document: docBase64,
+            documentHash: docHash,
+            codeNumber: invoice.invoice_number,
+          },
+        ],
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        timeout: 30_000,
+      },
+    );
+  } catch (e) {
+    throw translateLhdnError(e);
+  }
+
+  const { submissionUID, acceptedDocuments, rejectedDocuments } = response.data;
+
+  if (rejectedDocuments?.length) {
+    const err = rejectedDocuments[0].error;
+    throw Object.assign(
+      new Error(`LHDN rejected document: ${describeLhdnError(err)}`),
+      { lhdnError: err, statusCode: 422 },
+    );
+  }
+
+  if (!acceptedDocuments?.length) {
+    throw Object.assign(
+      new Error("LHDN accepted the submission but returned no document ID"),
+      { statusCode: 502 },
+    );
+  }
+
+  const uuid = acceptedDocuments[0]?.uuid;
+  console.log(`✓ Accepted — submissionUID: ${submissionUID}, uuid: ${uuid}`);
+  return { submissionUID, uuid, signed };
+};
+
+// ── Error translation ───────────────────────────────────────────
+// LHDN's standard error response nests details under error.details[], each with
+// a propertyPath pointing at the offending field. Flatten it into something a
+// user can act on.
+export const describeLhdnError = (err) => {
+  if (!err) return "Unknown error";
+  if (typeof err === "string") return err;
+
+  const parts = [];
+  if (err.code) parts.push(`[${err.code}]`);
+  if (err.message) parts.push(err.message);
+
+  const details = err.details || err.innerError || [];
+  if (Array.isArray(details) && details.length) {
+    const lines = details
+      .slice(0, 10)
+      .map((d) => {
+        const path = d.propertyPath ? `${d.propertyPath}: ` : "";
+        return `  • ${path}${d.message || d.code || JSON.stringify(d)}`;
+      });
+    parts.push("\n" + lines.join("\n"));
+    if (details.length > 10) parts.push(`\n  …and ${details.length - 10} more`);
+  }
+  return parts.join(" ").trim() || JSON.stringify(err);
+};
+
+/** Converts an axios error from any LHDN endpoint into a typed Error. */
+export const translateLhdnError = (e) => {
+  const status = e.response?.status;
+  const body = e.response?.data;
+  const lhdnError = body?.error || body;
+
+  if (e.code === "ECONNABORTED" || e.code === "ETIMEDOUT") {
+    return Object.assign(new Error("LHDN did not respond in time — try again shortly"), {
+      statusCode: 504,
+    });
+  }
+
+  const map = {
+    400: "LHDN rejected the submission structure",
+    401: "LHDN authentication failed — check the client credentials",
+    403: "Not permitted to submit on behalf of this taxpayer",
+    413: "Submission exceeds the maximum allowed size",
+    422: "LHDN validation failed",
+    429: "LHDN rate limit reached — try again in a moment",
+  };
+
+  const base = map[status] || `LHDN request failed (HTTP ${status ?? "?"})`;
+  const detail = lhdnError ? describeLhdnError(lhdnError) : e.message;
+
+  // 422 DuplicateSubmission carries a Retry-After header (seconds).
+  const retryAfter = e.response?.headers?.["retry-after"];
+
+  return Object.assign(new Error(`${base}: ${detail}`), {
+    statusCode: status === 429 || status === 422 ? status : status || 502,
+    lhdnError,
+    retryAfter: retryAfter ? Number(retryAfter) : undefined,
+  });
+};
+
+// ── Poll Submission Status ───────────────────────────────────────
+// Submit Documents returns 202 Accepted immediately; validation runs
+// asynchronously. Poll GET /documentsubmissions/{submissionUID} until the
+// document reports Valid or Invalid.
+//
+// Uses exponential backoff — LHDN recommends 100 RPM per client ID, and a tight
+// fixed-interval loop across concurrent submissions burns that budget quickly.
+export const pollSubmission = async (
+  submissionUID,
+  { maxAttempts = 10, intervalMs = 3000, maxIntervalMs = 15_000 } = {},
+) => {
+  const token = await getAccessToken();
+  let delay = intervalMs;
+
+  for (let i = 1; i <= maxAttempts; i++) {
+    await new Promise((r) => setTimeout(r, delay));
+    delay = Math.min(Math.round(delay * 1.5), maxIntervalMs);
+
+    console.log(`  Poll ${i}/${maxAttempts} for submission ${submissionUID}...`);
+
+    let res;
+    try {
+      res = await axios.get(
+        `${BASE_URL}/api/v1.0/documentsubmissions/${submissionUID}`,
+        {
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+          timeout: 20_000,
+        },
+      );
+    } catch (e) {
+      // A transient poll failure should not abort the whole submission — the
+      // document is already lodged with LHDN. Keep trying.
+      if (e.response?.status === 429) {
+        delay = Math.min(delay * 2, maxIntervalMs);
+        console.warn("  Rate limited while polling, backing off");
+        continue;
+      }
+      if (i === maxAttempts) throw translateLhdnError(e);
+      continue;
+    }
+
+    const summary = res.data.documentSummary?.[0];
+    const overall = res.data.overallStatus;
+    if (!summary) continue;
+
+    console.log(`  Status: ${summary.status} (submission: ${overall})`);
+
+    if (summary.status === "Valid") {
+      return {
+        status: "validated",
+        uuid: summary.uuid,
+        longId: summary.longId,
+        dateTimeValidated: summary.dateTimeValidated,
+      };
+    }
+    if (summary.status === "Invalid") {
+      throw Object.assign(
+        new Error(`LHDN validation failed: ${describeLhdnError(summary.error)}`),
+        { lhdnError: summary.error, statusCode: 422, uuid: summary.uuid },
+      );
+    }
+    // "Submitted" / "InProgress" → keep polling.
+  }
+
+  // Not an error exactly: the document is lodged and will finish validating.
+  throw Object.assign(
+    new Error(
+      `LHDN is still validating after ${maxAttempts} attempts. The document was accepted — check its status again shortly.`,
+    ),
+    { statusCode: 202, pending: true },
+  );
+};
+
+// ── Get Document Details ────────────────────────────────────────
+// Full validation result for a document UUID, including per-step validator
+// results. This is the endpoint that explains WHY a document was rejected.
+export const getDocumentDetails = async (uuid) => {
+  const token = await getAccessToken();
+  try {
+    const res = await axios.get(`${BASE_URL}/api/v1.0/documents/${uuid}/details`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      timeout: 20_000,
+    });
+    return res.data;
+  } catch (e) {
+    throw translateLhdnError(e);
+  }
+};
+
+// ── Cancel Document ───────────────────────────────────────────
+// A validated document can be cancelled within 72 hours of validation.
+export const cancelDocument = async (uuid, reason) => {
+  const token = await getAccessToken();
+  try {
+    const res = await axios.put(
+      `${BASE_URL}/api/v1.0/documents/state/${uuid}/state`,
+      { status: "cancelled", reason: String(reason || "Cancelled by issuer").slice(0, 300) },
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        timeout: 20_000,
+      },
+    );
+    return res.data;
+  } catch (e) {
+    throw translateLhdnError(e);
+  }
 };

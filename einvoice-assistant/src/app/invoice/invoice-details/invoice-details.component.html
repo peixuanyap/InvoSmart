@@ -60,6 +60,51 @@
         </div>
       }
 
+      <!-- LHDN pre-submission check -->
+      @if (showValidation()) {
+        <div class="val-panel"
+             [class.val-ok]="validation()?.valid && !checking()"
+             [class.val-bad]="errorCount() > 0">
+          <div class="val-head">
+            @if (checking()) {
+              <span class="btn-spin"></span>
+              <span class="val-title">Checking against LHDN rules…</span>
+            } @else if (validation()?.valid) {
+              <span class="material-icons val-ico ok">check_circle</span>
+              <span class="val-title">Ready to submit</span>
+            } @else {
+              <span class="material-icons val-ico bad">error_outline</span>
+              <span class="val-title">
+                {{ errorCount() }} issue{{ errorCount() === 1 ? '' : 's' }} to fix
+                @if (warningCount()) { <span class="val-warn-n">· {{ warningCount() }} warning{{ warningCount() === 1 ? '' : 's' }}</span> }
+              </span>
+            }
+            <button class="val-x" (click)="dismissValidation()">
+              <span class="material-icons">close</span>
+            </button>
+          </div>
+
+          @if (!checking()) {
+            @if (validation()?.valid && !warningCount()) {
+              <div class="val-sub">Every field passes the MyInvois format rules.</div>
+            }
+            @for (g of validationGroups(); track g.path) {
+              <div class="val-group">
+                <div class="val-group-h">{{ g.path }}</div>
+                @for (i of g.issues; track i.field + i.message) {
+                  <div class="val-item" [class.is-warn]="i.severity === 'warning'">
+                    <span class="material-icons val-dot">
+                      {{ i.severity === 'warning' ? 'warning' : 'cancel' }}
+                    </span>
+                    <span>{{ i.message }}</span>
+                  </div>
+                }
+              </div>
+            }
+          }
+        </div>
+      }
+
       <!-- Actions -->
       <div class="action-bar">
         @if (canEdit()) {
@@ -67,6 +112,11 @@
             <span class="material-icons">edit_note</span> Edit
           </button>
         }
+        <button class="btn" [disabled]="checking()" (click)="runValidation()">
+          @if (checking()) { <span class="btn-spin"></span> }
+          @else { <span class="material-icons">fact_check</span> }
+          Check for LHDN
+        </button>
         @if (canSubmit()) {
           <button class="btn btn-pri" [disabled]="submitting()" (click)="submit()">
             @if (submitting()) { <span class="btn-spin"></span> }
@@ -79,14 +129,85 @@
             <span class="material-icons">check_circle</span> Approve
           </button>
         }
+        <!-- Submit to LHDN — approved documents only -->
+        @if (canSendToLhdn()) {
+          <button class="btn btn-lhdn" [disabled]="sendingToLhdn()" (click)="sendToLhdn()">
+            @if (sendingToLhdn()) { <span class="btn-spin"></span> }
+            <span class="material-icons">cloud_upload</span> Submit to LHDN
+          </button>
+        }
+
+        <!-- Check what LHDN says about a document already lodged -->
+        @if (inv_lhdn_uuid) {
+          <button class="btn" (click)="viewLhdnDetails()">
+            <span class="material-icons">fact_check</span> LHDN Status
+          </button>
+        }
         @if (canExport()) {
           <div class="act-sep"></div>
           <button class="btn" (click)="openPdf()">
             <span class="material-icons">picture_as_pdf</span> View PDF
           </button>
-          <button class="btn" (click)="downloadPdf()">
-            <span class="material-icons">download</span> Download
-          </button>
+          <div class="dl-wrap">
+            <button
+              class="btn"
+              [class.dl-open]="downloadMenuOpen()"
+              (click)="toggleDownloadMenu()"
+            >
+              @if (downloadingFormat()) {
+                <span class="btn-spin"></span>
+              } @else {
+                <span class="material-icons">download</span>
+              }
+              Download
+              <span class="material-icons dl-caret">expand_more</span>
+            </button>
+
+            @if (downloadMenuOpen()) {
+              <div class="dl-menu">
+                <button class="dl-item" (click)="downloadPdf()">
+                  <span class="material-icons dl-ico pdf">picture_as_pdf</span>
+                  <span class="dl-txt">
+                    <span class="dl-name">PDF</span>
+                    <span class="dl-desc">Human-readable invoice</span>
+                  </span>
+                </button>
+
+                <div class="dl-sep"></div>
+                <div class="dl-head">LHDN e-Invoice (UBL 2.1)</div>
+
+                <button
+                  class="dl-item"
+                  [disabled]="downloadingFormat() !== null"
+                  (click)="downloadUbl('xml')"
+                >
+                  <span class="material-icons dl-ico xml">code</span>
+                  <span class="dl-txt">
+                    <span class="dl-name">XML</span>
+                    <span class="dl-desc">MyInvois submission format</span>
+                  </span>
+                  @if (downloadingFormat() === 'xml') { <span class="btn-spin"></span> }
+                </button>
+
+                <button
+                  class="dl-item"
+                  [disabled]="downloadingFormat() !== null"
+                  (click)="downloadUbl('json')"
+                >
+                  <span class="material-icons dl-ico json">data_object</span>
+                  <span class="dl-txt">
+                    <span class="dl-name">JSON</span>
+                    <span class="dl-desc">MyInvois submission format</span>
+                  </span>
+                  @if (downloadingFormat() === 'json') { <span class="btn-spin"></span> }
+                </button>
+
+                @if (downloadError()) {
+                  <div class="dl-err">{{ downloadError() }}</div>
+                }
+              </div>
+            }
+          </div>
         }
         <div class="act-sep"></div>
         @if (canCancel()) {
@@ -358,3 +479,11 @@
     </div><!-- /body-grid -->
   }
 </div>
+
+<!-- Confirmation / result dialog -->
+<app-confirm-modal
+  [open]="modalOpen()"
+  [config]="modalConfig()"
+  (confirmed)="onModalConfirm()"
+  (dismissed)="onModalDismiss()"
+/>

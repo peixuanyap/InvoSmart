@@ -1,6 +1,7 @@
 import { Component, OnInit, signal, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule, FormBuilder, FormArray, Validators, FormGroup } from '@angular/forms';
+import { positiveNumber } from '../../core/validators/lhdn.validators';
 import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
@@ -102,6 +103,14 @@ export class InvoiceCreateComponent implements OnInit {
     prepaymentRefId: [''], prepaidAmount: [''], prepaidDate: [''],
  
     // 2. General info
+    // Document scenario. These drive which UBL shape is produced:
+    //   typeCode '01' = standard invoice, '11' = self-billed (parties invert)
+    //   isConsolidated = one monthly document covering B2C sales that were
+    //                    never individually invoiced
+    // They are independent: a self-billed document can also be consolidated in
+    // the four cases LHDN permits.
+    typeCode:         ['01', Validators.required],
+    isConsolidated:   [false],
     invoiceNumber:    ['', Validators.required],
     referenceNo:      [''],
     invoiceDate:      [new Date().toISOString().slice(0,10), Validators.required],
@@ -219,6 +228,8 @@ export class InvoiceCreateComponent implements OnInit {
               inv.client_postcode,
               this.lhdn.getCountry(inv.client_country || ''),
             ].filter(Boolean).join(', '),
+            typeCode:      inv.type_code || '01',
+            isConsolidated: !!(inv as any).is_consolidated,
             invoiceNumber: inv.invoice_number,
             invoiceDate:   inv.issue_date?.slice(0, 10) || '',
             referenceNo:   inv.reference_no  || '',
@@ -350,6 +361,11 @@ export class InvoiceCreateComponent implements OnInit {
           }
           // isConsolidated can be set on the payload when saving
           this.invoiceSettings.set(s);
+          // Company setting seeds the default; the user can still override it
+          // per invoice.
+          if (!this.editMode && s.consolidatedInvoice) {
+            this.form.patchValue({ isConsolidated: true, showBillingPeriod: true });
+          }
         }
         this.numberLoading.set(false);
       },
@@ -360,14 +376,46 @@ export class InvoiceCreateComponent implements OnInit {
     });
   }
  
+  // ── Document scenario ─────────────────────────────────────────
+
+  /**
+   * Self-billed means WE are the buyer and the counterparty is the supplier —
+   * the parties invert in the UBL document. It is required when the supplier
+   * cannot issue a Malaysian e-invoice themselves: foreign suppliers, agents
+   * and dealers, profit distributions, e-commerce payouts, interest payments,
+   * and individuals not conducting a business.
+   *
+   * It is NOT decided by who the client is. Selling to a foreign customer is a
+   * normal invoice; buying from a foreign supplier is self-billed.
+   */
+  isSelfBilled = computed(() => this.form?.get('typeCode')?.value === '11');
+
+  /** Consolidated: one monthly document for B2C sales never individually invoiced. */
+  isConsolidated = computed(() => !!this.form?.get('isConsolidated')?.value);
+
+  /** The counterparty is our supplier on a self-billed document, else our customer. */
+  partyLabel = computed(() => (this.isSelfBilled() ? 'Supplier' : 'Customer'));
+
+  /**
+   * LHDN permits consolidated self-billed documents only for individuals not in
+   * business, interest to the public, insurance payouts to individuals, and
+   * overseas branches. Flagged rather than blocked, because we cannot tell from
+   * the form which case applies.
+   */
+  consolidatedSelfBilledWarning = computed(
+    () => this.isSelfBilled() && this.isConsolidated(),
+  );
+
   // ── Items ────────────────────────────────────────────────────────
   addItem() {
     this.items.push(this.fb.group({
       itemName: ['', Validators.required],
       classifCode: ['006'],
-      unitPrice: [0, [Validators.required, Validators.min(0)]],
+      // positiveNumber also rejects scientific notation, which LHDN no longer
+      // accepts in amount fields.
+      unitPrice: [0, [Validators.required, positiveNumber(true)]],
       uom: ['Unit'],
-      quantity: [1, [Validators.required, Validators.min(1)]],
+      quantity: [1, [Validators.required, positiveNumber()]],
       discount: [0],
       taxType: ['01'],
       taxPercent: [6],
@@ -560,8 +608,11 @@ export class InvoiceCreateComponent implements OnInit {
       invoiceNumber:       f.invoiceNumber,
       issueDate:           f.invoiceDate,
       referenceNo:         f.referenceNo     || undefined,
-      typeCode:            '01',
-      isConsolidated:      this.invoiceSettings()?.consolidatedInvoice ?? false,
+      // Per-invoice, not a company-wide switch: a business issues individual
+      // e-invoices to customers who ask AND one consolidated document for
+      // everyone who didn't, in the same month.
+      typeCode:            f.typeCode || '01',
+      isConsolidated:      !!f.isConsolidated,
       currency:            f.currency,
       exchangeRate:        f.exchangeRate,
       description:         f.description     || undefined,

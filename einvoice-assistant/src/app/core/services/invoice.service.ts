@@ -286,4 +286,195 @@ export class InvoiceService {
       .patch<ApiResponse<any>>(`${this.api}/${id}/reject`, { reason })
       .pipe(map((res) => res.data));
   }
+
+  /**
+   * Fetch the UBL 2.1 document as text, for on-screen preview.
+   * Same bytes the LHDN submission uses.
+   */
+  previewUbl(id: number, format: UblFormat): Observable<string> {
+    return this.http.get(`${this.api}/${id}/preview-ubl`, {
+      params: { format },
+      responseType: 'text',
+    });
+  }
+
+  /**
+   * Download the UBL 2.1 document as a file.
+   * Returns the blob plus the filename the server chose, so the caller doesn't
+   * have to reconstruct it from the invoice number.
+   */
+  downloadUbl(id: number, format: UblFormat): Observable<{ blob: Blob; fileName: string }> {
+    return this.http
+      .get(`${this.api}/${id}/download/${format}`, {
+        observe: 'response',
+        responseType: 'blob',
+      })
+      .pipe(
+        map((res) => ({
+          blob: res.body as Blob,
+          fileName: parseFileName(res.headers.get('Content-Disposition'), format),
+        })),
+      );
+  }
+
+  // ── LHDN submission ───────────────────────────────────────────
+
+  /**
+   * Submits an approved invoice to LHDN MyInvois.
+   *
+   * The request can take 15–30 seconds: the server submits, then polls for the
+   * asynchronous validation verdict before replying. Callers should show a
+   * spinner and not time out early.
+   *
+   * A 422 carries either pre-submission validation errors or LHDN's own
+   * rejection detail, both under `error.data`.
+   */
+  submitToLhdn(id: number): Observable<LhdnSubmissionResult> {
+    return this.http
+      .post<ApiResponse<LhdnSubmissionResult>>(`${this.api}/${id}/submit-lhdn`, {})
+      .pipe(map((res) => res.data));
+  }
+
+  /**
+   * Full validation detail for a document already lodged with LHDN — this is
+   * the call that explains WHY something was rejected.
+   */
+  getLhdnDetails(id: number): Observable<LhdnDocumentDetails> {
+    return this.http
+      .get<ApiResponse<LhdnDocumentDetails>>(`${this.api}/${id}/lhdn-details`)
+      .pipe(map((res) => res.data));
+  }
+
+  // ── LHDN pre-submission validation ────────────────────────────────
+
+  /**
+   * Dry-run every LHDN field check without submitting anything.
+   * Cheaper and safer than discovering the problem after LHDN has already
+   * consumed a submission slot and logged a rejection against the taxpayer.
+   */
+  validateInvoice(id: number): Observable<ValidationResult> {
+    return this.http
+      .get<ApiResponse<ValidationResult>>(`${this.api}/${id}/validate`)
+      .pipe(map((res) => res.data));
+  }
+
+  /**
+   * Format-check a single field. Used for inline validation on blur, so the
+   * user sees "TIN must end with 0" while typing rather than at submit time.
+   */
+  validateField(field: string, value: unknown): Observable<FieldCheck> {
+    return this.http
+      .post<ApiResponse<FieldCheck>>(`${this.api}/validate-field`, { field, value })
+      .pipe(map((res) => res.data));
+  }
+
+
+  // ── Global search ──────────────────────────────────────────────
+
+  /**
+   * Searches every meaningful field on an invoice — number, client, TIN,
+   * amounts, line items, status, the person who created it.
+   */
+  search(q: string, limit = 30): Observable<SearchResponse> {
+    return this.http
+      .get<ApiResponse<SearchResponse>>(`${this.api}/search`, {
+        params: new HttpParams().set('q', q).set('limit', limit),
+      })
+      .pipe(map((res) => res.data));
+  }
+}
+
+/** What POST /:id/submit-lhdn returns on success. */
+export interface LhdnSubmissionResult {
+  submissionUID?: string;
+  uuid?: string;
+  longId?: string;
+  status?: string;
+  dateTimeValidated?: string;
+  /** True when the document was signed (version 1.1). */
+  signed?: boolean;
+  /** Set when LHDN accepted the document but is still validating it. */
+  pending?: boolean;
+  message?: string;
+}
+
+/** Validation detail from GET /:id/lhdn-details. */
+export interface LhdnDocumentDetails {
+  uuid?: string;
+  longId?: string;
+  status?: string;
+  dateTimeReceived?: string;
+  dateTimeValidated?: string;
+  validationResults?: {
+    status?: string;
+    validationSteps?: { name?: string; status?: string; error?: unknown }[];
+  };
+  [key: string]: unknown;
+}
+
+/** One problem found by the pre-submission validator. */
+export interface ValidationIssue {
+  /** Field key, e.g. "comp_phone" or "lines[0].quantity". */
+  field: string;
+  message: string;
+  /** Human-facing grouping, e.g. "Supplier", "Line 3", "Totals". */
+  path: string;
+  severity: 'error' | 'warning';
+}
+
+export interface ValidationResult {
+  valid: boolean;
+  errors: ValidationIssue[];
+  warnings: ValidationIssue[];
+}
+
+export interface FieldCheck {
+  valid: boolean;
+  message: string;
+}
+
+
+
+/** One search hit. `matched_on` explains why the row is in the results. */
+export interface SearchResult {
+  id: number;
+  invoice_number: string;
+  reference_no: string | null;
+  lhdn_uuid: string | null;
+  type_code: string;
+  status: string;
+  lhdn_status: string | null;
+  issue_date: string;
+  currency_code: string;
+  total_payable_amount: number;
+  client_name: string | null;
+  client_tin: string | null;
+  created_by_name: string | null;
+  matched_on: string;
+  rank: number;
+}
+
+export interface SearchResponse {
+  query: string;
+  results: SearchResult[];
+}
+
+export type UblFormat = 'json' | 'xml';
+
+/** Pulls filename="…" out of a Content-Disposition header, with a safe fallback. */
+function parseFileName(disposition: string | null, format: UblFormat): string {
+  const match = disposition?.match(/filename="?([^";]+)"?/i);
+  return match?.[1] ?? `invoice.${format}`;
+}
+
+/** Triggers a browser download for a blob without leaking the object URL. */
+export function saveBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }

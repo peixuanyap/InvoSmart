@@ -2,6 +2,10 @@
 import { Component, OnInit, signal, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators, FormsModule } from '@angular/forms';
+import {
+  tinValidator, registrationValidator, sstValidator, phoneValidator,
+  emailValidator, msicValidator, postcodeValidator, errorMessageOf,
+} from '../core/validators/lhdn.validators';
 import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
@@ -42,6 +46,11 @@ export class AddClientComponent implements OnInit {
         return `${code} — ${this.lhdn.getMsic(code)}`;
     }
 
+    /** The four LHDN general TINs, used to detect an auto-set placeholder. */
+    private static readonly GENERAL_TIN_SET = new Set([
+        'EI00000000010', 'EI00000000020', 'EI00000000030', 'EI00000000040',
+    ]);
+
     readonly categories = [
         {
             value: 'company',
@@ -50,6 +59,7 @@ export class AddClientComponent implements OnInit {
             desc: 'Malaysian registered company (Sdn Bhd, Bhd, etc.)',
             idTypes: ['BRN'],
             tinRequired: true, regRequired: true,
+            generalTin: null,
         },
         {
             value: 'individual',
@@ -58,38 +68,48 @@ export class AddClientComponent implements OnInit {
             desc: 'Malaysian individual (sole proprietor or personal)',
             idTypes: ['NRIC', 'ARMY'],
             tinRequired: true, regRequired: true,
+            generalTin: null,
         },
         {
             value: 'general_public',
             label: 'General Public',
             icon: 'groups',
-            desc: 'B2C — buyer not requesting individual invoice. TIN auto-set to EI00000000010.',
+            desc: 'B2C — buyer not requesting an individual e-Invoice. TIN auto-set to EI00000000010.',
             idTypes: [],
             tinRequired: false, regRequired: false,
+            generalTin: 'EI00000000010',
         },
         {
             value: 'foreign_company',
             label: 'Foreign Company',
             icon: 'location_city',
-            desc: 'Foreign registered company (non-Malaysian entity)',
-            idTypes: ['BRN'],
+            desc: 'Non-Malaysian entity. TIN auto-set to EI00000000020 (buyer) '
+                + 'or EI00000000030 when used as a supplier on a self-billed document.',
+            idTypes: ['BRN', 'PASSPORT'],
             tinRequired: false, regRequired: true,
+            generalTin: 'EI00000000020',
+            supplierTin: 'EI00000000030',
         },
         {
             value: 'foreign_individual',
             label: 'Foreign Individual',
             icon: 'person_pin',
-            desc: 'Non-Malaysian individual',
+            desc: 'Non-Malaysian individual. TIN auto-set to EI00000000020 (buyer) '
+                + 'or EI00000000030 when used as a supplier on a self-billed document.',
             idTypes: ['PASSPORT'],
             tinRequired: false, regRequired: true,
+            generalTin: 'EI00000000020',
+            supplierTin: 'EI00000000030',
         },
         {
             value: 'exempted',
-            label: 'Exempted Person',
+            label: 'Government / Exempt Body',
             icon: 'gpp_maybe',
-            desc: 'Buyer with income/activity exempted from e-Invoice. TIN auto-set to EI00000000010.',
+            desc: 'Government department, statutory or local authority, or exempt institution '
+                + 'with no assigned TIN. TIN auto-set to EI00000000040.',
             idTypes: ['NRIC', 'BRN', 'PASSPORT'],
             tinRequired: false, regRequired: false,
+            generalTin: 'EI00000000040',
         },
     ];
 
@@ -113,20 +133,27 @@ export class AddClientComponent implements OnInit {
         this.form = this.fb.group({
             category: ['company', Validators.required],
             name: ['', [Validators.required, Validators.minLength(2)]],
-            tin: ['', Validators.required],
+            tin: ['', [Validators.required, tinValidator]],
             registrationType:['BRN', Validators.required],
-            registrationNo: ['', Validators.required],
-            sst: [''],
-            msicCode: [''],
-            phone: ['', [ Validators.required, Validators.pattern(/^\+?[0-9\s\-]{8,15}$/)]],
-            email: ['', [Validators.email]],
+            // The identity format depends on the scheme chosen above, so the
+            // validator reads the sibling control rather than hardcoding BRN.
+            registrationNo: ['', [
+                Validators.required,
+                registrationValidator(() => this.form?.get('registrationType')?.value),
+            ]],
+            sst: ['', sstValidator],
+            msicCode: ['', msicValidator],
+            // LHDN rejects spaces and hyphens in phone numbers (CF401/CF403/CF410).
+            // The previous pattern allowed both, so bad numbers reached submission.
+            phone: ['', [Validators.required, phoneValidator]],
+            email: ['', [Validators.required, emailValidator]],
             notes: [''],
             addLine1: ['', Validators.required],
             addLine2: [''],
             addLine3: [''],
             city: ['', Validators.required],
             state: ['', Validators.required],
-            postcode: ['', [ Validators.required, Validators.pattern(/^\d{5}$/)]],
+            postcode: ['', [Validators.required, postcodeValidator]],
             country: ['', Validators.required],
         });
     }
@@ -157,26 +184,48 @@ export class AddClientComponent implements OnInit {
         }
 
         // When category changes update id type default
+        // Changing the ID scheme changes which format the number must match.
+        this.form.get('registrationType')?.valueChanges.subscribe(() => {
+            this.form.get('registrationNo')?.updateValueAndValidity();
+        });
+
         this.form.get('category')?.valueChanges.subscribe((cat: String) => {
             const catDef = this.categories.find(c => c.value === cat);
             if (catDef?.idTypes.length) {
                 this.form.get('registrationType')?.setValue(catDef.idTypes[0]);
             }
-            // Clear TIN for auto-set categories
-            if (cat === 'general_public' || cat === 'exempted') {
-                this.form.get('tin')?.setValue('EI00000000010');
-            } else if (this.form.get('tin')?.value === 'EI00000000010') {
-                this.form.get('tin')?.setValue('');
+            const tinCtrl = this.form.get('tin');
+
+            // Auto-set the correct general TIN for categories that use one.
+            // The four codes are NOT interchangeable: 010 = general public,
+            // 020 = foreign buyer, 030 = foreign supplier, 040 = government /
+            // exempt body. Using the wrong one misstates the transaction.
+            if (catDef?.generalTin) {
+                tinCtrl?.setValue(catDef.generalTin);
+            } else if (AddClientComponent.GENERAL_TIN_SET.has(tinCtrl?.value)) {
+                // Leaving an auto-set category: clear the placeholder so the
+                // user supplies a real TIN rather than inheriting the last one.
+                tinCtrl?.setValue('');
             }
 
-            // Reset TIN validation based on category
-            const tinCtrl = this.form.get('tin');
-            if (catDef?.tinRequired) {
-                tinCtrl?.setValidators(Validators.required);
-            } else {
-                tinCtrl?.clearValidators();
-            }
+            // Rebuild the validator list. setValidators REPLACES the array, so
+            // the format validator must be re-attached every time — dropping it
+            // here would let a malformed TIN through for the rest of the session.
+            tinCtrl?.setValidators(
+                catDef?.tinRequired
+                    ? [Validators.required, tinValidator]
+                    : [tinValidator],
+            );
             tinCtrl?.updateValueAndValidity({ emitEvent: false });
+
+            // Registration number follows the category too.
+            const regCtrl = this.form.get('registrationNo');
+            regCtrl?.setValidators(
+                catDef?.regRequired
+                    ? [Validators.required, registrationValidator(() => this.form?.get('registrationType')?.value)]
+                    : [registrationValidator(() => this.form?.get('registrationType')?.value)],
+            );
+            regCtrl?.updateValueAndValidity({ emitEvent: false });
         });
     }
 
@@ -219,5 +268,14 @@ export class AddClientComponent implements OnInit {
 
     inv(n: string) { 
         const c = this.f(n); return c?.invalid && c?.touched; 
+    }
+
+    /** Message for a field, shown only once the user has left it. */
+    err(n: string) { return errorMessageOf(this.f(n)); }
+
+    /** True when a field has been filled in correctly — drives the green tick. */
+    ok(n: string) {
+        const c = this.f(n);
+        return !!c && c.valid && c.touched && !!String(c.value ?? '').trim();
     }
 }

@@ -204,9 +204,16 @@
                       <span class="material-icons">visibility</span>
                     </button>
 
-                    <!-- Edit — can_upload AND status is Draft or Pending -->
+                    <!-- Edit — anything not yet lodged with LHDN. Editing an
+                         approved document cancels the approval, which
+                         startEdit() confirms first. -->
                     @if (canEdit(doc)) {
-                      <button class="icon-btn" title="Edit" (click)="editDocument(doc.id)">
+                      <button
+                        class="icon-btn"
+                        [class.icon-btn-warn]="editVoids(doc)"
+                        [title]="editVoids(doc) ? 'Edit (cancels approval)' : 'Edit'"
+                        (click)="startEdit(doc)"
+                      >
                         <span class="material-icons">edit_note</span>
                       </button>
                     }
@@ -230,6 +237,17 @@
                         (click)="approveDocument(doc)"
                       >
                         <span class="material-icons">check_circle</span>
+                      </button>
+                    }
+
+                    <!-- Submit to LHDN — approved documents only -->
+                    @if (canSendToLhdn(doc)) {
+                      <button
+                        class="icon-btn icon-btn-lhdn"
+                        title="Submit to LHDN"
+                        (click)="sendToLhdn(doc)"
+                      >
+                        <span class="material-icons">cloud_upload</span>
                       </button>
                     }
 
@@ -316,3 +334,11 @@
     }
   </div>
 </div>
+
+<!-- Confirmation / result dialog -->
+<app-confirm-modal
+  [open]="modalOpen()"
+  [config]="modalConfig()"
+  (confirmed)="onModalConfirm()"
+  (dismissed)="onModalDismiss()"
+/>

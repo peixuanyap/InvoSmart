@@ -316,3 +316,92 @@
   .kpi-strip        { grid-template-columns:1fr; }
   .page-wrap        { padding:16px; }
 }
+/* ── ApexCharts hosts ─────────────────────────────────────────────────────── */
+/* Apex injects its own sizing; these wrappers just reserve space and strip the
+   default bottom margin the library adds to its SVG root. */
+.apex-host {
+  position: relative;
+  height: 140px;
+}
+
+.apex-host apx-chart,
+.apex-donut apx-chart {
+  display: block;
+}
+
+.apex-host .apexcharts-canvas,
+.apex-donut .apexcharts-canvas {
+  margin: 0 auto;
+}
+
+.apex-donut {
+  position: relative;
+}
+
+/* The donut centre label is absolutely positioned over the chart. */
+.apex-donut .apexcharts-canvas { pointer-events: auto; }
+
+/* Apex renders tooltips in a portal-ish div — keep it above the cards. */
+.apexcharts-tooltip {
+  border: 1px solid #E5E7EB !important;
+  box-shadow: 0 6px 18px rgba(17, 24, 39, .10) !important;
+  border-radius: 8px !important;
+}
+/* ── Dashboard load / error / empty states ────────────────────────────────── */
+.dash-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 22px;
+  margin-bottom: 20px;
+  background: #fff;
+  border: 1px solid #E5E7EB;
+  border-radius: 12px;
+  color: #6B7280;
+  font-size: 14px;
+}
+
+.dash-state .ds-msg { flex: 1; min-width: 0; }
+
+.dash-state .material-icons { font-size: 22px; }
+
+.dash-error {
+  background: #FEF2F2;
+  border-color: #FECACA;
+  color: #B91C1C;
+}
+
+.dash-empty {
+  background: #F9FAFB;
+  color: #374151;
+}
+
+.dash-empty .material-icons { color: #9CA3AF; font-size: 28px; }
+.de-title { font-size: 14px; font-weight: 600; color: #111827; }
+.de-sub   { font-size: 12px; color: #6B7280; margin-top: 2px; }
+
+.btn-retry {
+  padding: 7px 14px;
+  border: 1px solid #D1D5DB;
+  border-radius: 8px;
+  background: #fff;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .12s ease;
+}
+.btn-retry:hover { background: #F3F4F6; }
+
+.dash-spin {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #E5E7EB;
+  border-top-color: #6366F1;
+  border-radius: 50%;
+  animation: dash-spin .7s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes dash-spin { to { transform: rotate(360deg); } }

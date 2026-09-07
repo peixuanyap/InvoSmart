@@ -670,3 +670,78 @@ select option[value="__add__"] {
   margin-bottom: 18px; font-size: 0.875rem; line-height: 1.5;
 }
 .rejection-banner .material-icons { font-size: 20px; flex-shrink: 0; margin-top: 1px; }
+/* ── Document scenario selector ───────────────────────────────────────────── */
+/* Self-billed and consolidated are independent axes, so they sit together in
+   one box at the top of the form rather than being buried in settings. */
+.scenario-box {
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  background: var(--gray-50, #F9FAFB);
+  border: 1px solid var(--gray-200, #E5E7EB);
+  border-radius: 12px;
+}
+
+.scenario-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 20px;
+}
+
+.scenario-type { flex: 1; margin-bottom: 0; }
+
+.scenario-toggle {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 2px;
+}
+
+.scenario-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+
+.scenario-note .material-icons {
+  font-size: 17px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.scenario-note-info {
+  background: #EEF2FF;
+  color: #3730A3;
+  border: 1px solid #C7D2FE;
+}
+
+.scenario-note-warn {
+  background: #FFFBEB;
+  color: #92400E;
+  border: 1px solid #FDE68A;
+}
+
+/* Toggle switch — matches the one on the company profile. */
+.toggle-btn {
+  width: 42px; height: 24px; border-radius: 12px;
+  background: var(--gray-200, #E5E7EB); border: none; cursor: pointer;
+  position: relative; flex-shrink: 0;
+  transition: background 0.2s;
+}
+.toggle-btn::after {
+  content: ''; position: absolute;
+  width: 20px; height: 20px; background: white;
+  border-radius: 50%; top: 2px; left: 2px;
+  transition: left 0.2s;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+.toggle-btn.on { background: var(--purple, #6366F1); }
+.toggle-btn.on::after { left: 20px; }
+
+@media (max-width: 640px) {
+  .scenario-row { flex-direction: column; align-items: stretch; gap: 12px; }
+}

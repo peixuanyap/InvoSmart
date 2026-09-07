@@ -227,8 +227,70 @@
               Billing &amp; Shipping
             </div>
 
+            <!-- ── Document scenario ──────────────────────────────────────
+                 Self-billed and consolidated are independent choices, and
+                 neither is implied by the client. Self-billed = we are the
+                 buyer. Consolidated = one monthly document for B2C sales that
+                 were never individually invoiced. -->
+            <div class="scenario-box">
+              <div class="scenario-row">
+                <div class="field-group scenario-type">
+                  <label class="field-label">Document Type <span class="req">*</span></label>
+                  <select formControlName="typeCode" class="field-input field-select">
+                    <option value="01">Invoice — we are selling</option>
+                    <option value="11">Self-Billed Invoice — we are buying</option>
+                  </select>
+                </div>
+
+                <div class="scenario-toggle">
+                  <label class="field-label">Consolidated</label>
+                  <button type="button" class="toggle-btn"
+                          [class.on]="fv('isConsolidated')"
+                          (click)="form.get('isConsolidated')?.setValue(!fv('isConsolidated'));
+                                   fv('isConsolidated') && form.get('showBillingPeriod')?.setValue(true)">
+                  </button>
+                </div>
+              </div>
+
+              @if (isSelfBilled()) {
+                <div class="scenario-note scenario-note-info">
+                  <span class="material-icons">swap_horiz</span>
+                  <span>
+                    On a self-billed document the parties invert: the party below is
+                    the <strong>supplier</strong> and your company is the buyer. Use this
+                    for foreign suppliers, agents and dealers, profit distributions,
+                    e-commerce payouts, or individuals not conducting a business.
+                  </span>
+                </div>
+              }
+
+              @if (isConsolidated()) {
+                <div class="scenario-note scenario-note-info">
+                  <span class="material-icons">receipt_long</span>
+                  <span>
+                    One document covering a month of sales that were never individually
+                    invoiced. The buyer is recorded as <strong>General Public</strong>
+                    (TIN EI00000000010) and a billing period is required. Submit within
+                    7 days of month end.
+                  </span>
+                </div>
+              }
+
+              @if (consolidatedSelfBilledWarning()) {
+                <div class="scenario-note scenario-note-warn">
+                  <span class="material-icons">warning_amber</span>
+                  <span>
+                    LHDN allows consolidated <strong>self-billed</strong> documents only for
+                    individuals not conducting a business, interest paid to the public,
+                    insurance payouts to individuals, and overseas branches. Outside those
+                    cases, issue them individually.
+                  </span>
+                </div>
+              }
+            </div>
+
             <div class="field-group">
-              <label class="field-label">Customer <span class="req">*</span></label>
+              <label class="field-label">{{ partyLabel() }} <span class="req">*</span></label>
               <select formControlName="clientId" class="field-input field-select" (change)="onClientChange($event)">
                 <option value="">Select a client…</option>
                 @for (c of clients(); track c.id) {
@@ -273,7 +335,7 @@
             </div>
             <div class="readonly-note">
               <span class="material-icons" style="font-size:14px">info</span>
-              Client details are auto-filled and cannot be edited here.
+              {{ partyLabel() }} details are auto-filled and cannot be edited here.
               <a class="inline-link" [routerLink]="['/clients']">Manage clients</a>
             </div>
 

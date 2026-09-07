@@ -9,11 +9,12 @@ import authRoutes from './routes/authRoutes.js';
 import adminRotes from './routes/adminRoutes.js';
 import clientRoutes from './routes/clientRoutes.js';
 import invoiceRoutes from './routes/invoiceRoutes.js';
+import notificationRoutes from './routes/notificationRoutes.js';
 import errorHandling from './middlewares/errorHandler.js';
 import initDatabase from './data/initDatabase.js';
 import runMigrations from './data/migrate.js';
 
-import { getAccessToken, validateTaxpayer } from './services/lhdnService.js';
+import { getAccessToken, validateTaxpayer, buildUblJson, submitDocument } from './services/lhdnService.js';
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -38,6 +39,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRotes);
 app.use('/api/clients', clientRoutes);
 app.use('/api/invoices', invoiceRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 initDatabase().then(() => runMigrations());;
 
@@ -118,6 +120,47 @@ app.get('/test-tin', async (req, res) => {
       lhdn_status_code: status,
       params: { tin, idType, idValue }
     });
+  }
+});
+
+// Preview UBL JSON for any invoice by DB id
+app.get('/test-ubl/:id', async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT i.*,
+              co.name AS comp_name, co.tin AS comp_tin,
+              co.registration_type AS comp_reg_type, co.registration_no AS comp_reg_no,
+              co.phone AS comp_phone, co.email AS comp_email,
+              co.msic_code AS comp_msic_code, co.msic_description AS comp_msic_description,
+              coa.add_line1 AS comp_add1, coa.add_line2 AS comp_add2,
+              coa.add_line3 AS comp_add3, coa.city AS comp_city,
+              coa.state AS comp_state, coa.postcode AS comp_postcode,
+              coa.country AS comp_country
+       FROM invoices i
+       LEFT JOIN companies co ON co.id = i.company_id
+       LEFT JOIN addresses coa ON coa.id = co.address_id
+       WHERE i.id = $1`, [req.params.id]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'Invoice not found' });
+    const invoice = result.rows[0];
+
+    // Also fetch lines + tax lines
+    const lines = await pool.query(
+      `SELECT il.*,
+              json_agg(DISTINCT jsonb_build_object('tax_type_code',tl.tax_type_code,'tax_percent',tl.tax_percent,'taxable_amount',tl.taxable_amount,'tax_amount',tl.tax_amount)) FILTER (WHERE tl.id IS NOT NULL) AS tax_lines,
+              json_agg(DISTINCT jsonb_build_object('charge_indicator',ac.charge_indicator,'amount',ac.amount,'reason',ac.reason)) FILTER (WHERE ac.id IS NOT NULL) AS allowance_charges
+       FROM invoice_lines il
+       LEFT JOIN invoice_tax_lines tl ON tl.invoice_line_id = il.id
+       LEFT JOIN invoice_allowance_charges ac ON ac.invoice_line_id = il.id
+       WHERE il.invoice_id = $1
+       GROUP BY il.id ORDER BY il.line_number`, [req.params.id]
+    );
+    invoice.lines = lines.rows;
+
+    const ubl = buildUblJson(invoice);
+    res.json(ubl);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 

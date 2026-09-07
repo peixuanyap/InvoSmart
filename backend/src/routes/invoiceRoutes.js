@@ -13,14 +13,30 @@ import {
     submitForApproval,
     approveInvoice,
     rejectInvoice,
-    resubmitInvoice
+    resubmitInvoice,
+    submitInvoiceToLhdn,
+    getLhdnDocumentDetails,
+    previewUbl,
+    downloadUbl,
+    validateInvoice,
+    validateSingleField,
+    getDashboard,
+    searchInvoices,
+    getSigningStatus,
+    previewSignature,
 } from '../controllers/invoiceController.js';
 
 const router = express.Router();
 
 router.use(requireAuth, attachPermissions);
 
+// Static paths must be declared before '/:id', otherwise Express matches them
+// as an id parameter and they never reach their handler.
 router.get('/next-number', can('can_upload'), getNextInvoiceNumber);
+router.get('/dashboard', can('can_view_history'), getDashboard);
+router.get('/search', can('can_view_history'), searchInvoices);
+router.get('/signing-status', can('can_view_history'), getSigningStatus);
+router.post('/validate-field', validateSingleField);
 router.get('/', can('can_view_history'), getInvoices);
 router.get('/:id', can('can_view_history'), getInvoiceById);
 router.post('/', can('can_upload'), createInvoice);
@@ -31,5 +47,21 @@ router.patch('/:id/submit', can('can_upload'), submitForApproval);
 router.patch('/:id/approve', can('can_approve_invoices'), approveInvoice);
 router.patch('/:id/reject', can('can_approve_invoices'), rejectInvoice);
 router.patch('/:id/resubmit', can('can_upload'), resubmitInvoice);
+
+// ── LHDN MyInvois ──────────────────────────────────────────────────────────────
+router.post('/:id/submit-lhdn', can('can_approve_invoices'), submitInvoiceToLhdn);
+router.get ('/:id/lhdn-details', can('can_view_history'), getLhdnDocumentDetails);
+router.get ('/:id/preview-ubl',  can('can_view_history'), previewUbl);
+
+// ── UBL document download (format = json | xml) ──────────────────────────
+// Gated on can_export, matching the existing PDF export permission.
+router.get ('/:id/download/:format', can('can_export'), downloadUbl);
+
+// ── Pre-submission validation ───────────────────────────────────────
+// Dry-run the LHDN field checks without submitting.
+router.get ('/:id/validate', can('can_view_history'), validateInvoice);
+
+// Sign the document and verify it locally, without submitting.
+router.get ('/:id/signature', can('can_view_history'), previewSignature);
 
 export default router;

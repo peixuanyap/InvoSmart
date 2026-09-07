@@ -1,7 +1,17 @@
-import { Component, OnInit, signal, inject, computed } from '@angular/core';
+import { Component, OnInit, signal, inject, computed, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { InvoiceService, InvoiceDetail } from '../../core/services/invoice.service';
+import {
+  InvoiceService,
+  InvoiceDetail,
+  UblFormat,
+  ValidationResult,
+  saveBlob,
+} from '../../core/services/invoice.service';
+import { canSubmitToLhdn } from '../../core/services/document-route';
+import {
+  ConfirmModalComponent, ModalConfig,
+} from '../../core/components/confirm-modal.component';
 import { LhdnCodePipe } from '../../core/services/lhdn-code.pipe';
 import { PermissionsService } from '../../core/services/permissions.service';
 import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
@@ -11,7 +21,7 @@ import { AuthService } from '../../core/services/auth.service';
 @Component({
   selector: 'app-invoice-details',
   standalone: true,
-  imports: [CommonModule, RouterModule, LhdnCodePipe],
+  imports: [CommonModule, RouterModule, LhdnCodePipe, ConfirmModalComponent],
   templateUrl: './invoice-details.component.html',
   styleUrls: ['./invoice-details.component.css'],
 })
@@ -63,6 +73,30 @@ export class InvoiceDetailsComponent implements OnInit {
   edit() {
     const inv = this.invoice();
     if (!inv) return;
+
+    // Editing an approved document invalidates the sign-off, so the user is
+    // told before they lose it rather than after.
+    if (this.editVoidsApproval()) {
+      const verb = inv.status === 'approved' ? 'approved' : 'submitted for approval';
+      this.askConfirm(
+        {
+          icon: 'edit_note',
+          variant: 'warning',
+          title: 'Editing cancels the approval',
+          message:
+            `This invoice has already been ${verb}.\n\n` +
+            'Editing it will cancel that approval and send it back for approval again.',
+          confirmLabel: 'Edit anyway',
+        },
+        () => this.navigateToEdit(inv),
+      );
+      return;
+    }
+    this.navigateToEdit(inv);
+  }
+
+  /** Routes to the right edit screen for this document type. */
+  private navigateToEdit(inv: InvoiceDetail) {
     const isAdj = ['02', '03', '04', '12', '13', '14'].includes(inv.type_code);
     if (isAdj) {
       const base =
@@ -78,41 +112,81 @@ export class InvoiceDetailsComponent implements OnInit {
   }
 
   submit() {
-    if (!confirm('Submit this invoice for approval?')) return;
-    this.submitting.set(true);
-    this.invoiceSvc.submitForApproval(this.inv.id).subscribe({
+    this.askConfirm(
+      {
+        icon: 'send',
+        variant: 'info',
+        title: 'Submit for approval',
+        message: 'Send this document to an approver for review?',
+        confirmLabel: 'Submit',
+      },
+      () => {
+        this.submitting.set(true);
+        this.invoiceSvc.submitForApproval(this.inv.id).subscribe({
       next: () => {
         this.submitting.set(false);
         this.reload();
       },
       error: (err) => {
         this.submitting.set(false);
-        alert(err.error?.message || 'Failed to submit');
+        this.showMessage({
+              icon: 'error_outline', variant: 'danger',
+              title: 'Could not submit',
+              message: this.errorText(err, 'Could not submit.'),
+              details: this.errorDetails(err),
+            });
       },
-    });
+      });
+      },
+    );
   }
 
   cancel() {
-    if (!confirm('Cancel this invoice? This cannot be undone.')) return;
-    this.cancelling.set(true);
-    this.invoiceSvc.cancelInvoice(this.inv.id).subscribe({
+    this.askConfirm(
+      {
+        icon: 'cancel',
+        variant: 'danger',
+        title: 'Cancel document',
+        message: 'Cancel this document? This cannot be undone.',
+        confirmLabel: 'Cancel document',
+        cancelLabel: 'Keep it',
+      },
+      () => {
+        this.cancelling.set(true);
+        this.invoiceSvc.cancelInvoice(this.inv.id).subscribe({
       next: () => {
         this.cancelling.set(false);
         this.reload();
       },
       error: (err) => {
         this.cancelling.set(false);
-        alert(err.error?.message || 'Failed to cancel');
+        this.showMessage({
+              icon: 'error_outline', variant: 'danger',
+              title: 'Could not cancel',
+              message: this.errorText(err, 'Could not cancel.'),
+              details: this.errorDetails(err),
+            });
       },
-    });
+      });
+      },
+    );
   }
 
   resubmit() {
-    if (!confirm('Reopen this invoice for editing?')) return;
-    this.invoiceSvc.resubmitInvoice(this.inv.id).subscribe({
+    this.askConfirm(
+      {
+        icon: 'restart_alt',
+        variant: 'warning',
+        title: 'Reopen for editing',
+        message: 'Reopen this document so it can be edited again?',
+        confirmLabel: 'Reopen',
+      },
+      () =>
+        this.invoiceSvc.resubmitInvoice(this.inv.id).subscribe({
       next: () => this.reload(),
-      error: (err) => alert(err.error?.message || 'Failed'),
-    });
+      error: (err) => this.showMessage({ icon: 'error_outline', variant: 'danger', title: 'Could not reopen', message: this.errorText(err, 'Could not reopen.'), details: this.errorDetails(err) }),
+        }),
+    );
   }
 
   private reload() {
@@ -172,8 +246,24 @@ export class InvoiceDetailsComponent implements OnInit {
     return inv.created_by === this.currentUserId() || this.isAdmin();
   }
 
+  /**
+   * Anything not yet lodged with LHDN can be edited. Editing a pending or
+   * approved invoice VOIDS the approval and sends it back for re-approval —
+   * see editVoidsApproval() below, which drives the confirmation prompt.
+   *
+   * Once submitted or validated the document is immutable: LHDN's own model
+   * requires a credit, debit or refund note to adjust it.
+   */
   canEdit(): boolean {
-    return this.isAuthor() && ['draft', 'rejected'].includes(this.invoice()?.status || '');
+    return (
+      this.isAuthor() &&
+      ['draft', 'rejected', 'pending', 'approved'].includes(this.invoice()?.status || '')
+    );
+  }
+
+  /** True when editing would invalidate an existing approval. */
+  editVoidsApproval(): boolean {
+    return ['pending', 'approved'].includes(this.invoice()?.status || '');
   }
   canSubmit(): boolean {
     return this.isAuthor() && this.invoice()?.status === 'draft';
@@ -192,18 +282,33 @@ export class InvoiceDetailsComponent implements OnInit {
   }
 
   approve() {
-    if (!confirm('Approve this invoice for LHDN submission?')) return;
-    this.approving.set(true);
-    this.invoiceSvc.approveInvoice(this.inv.id).subscribe({
+    this.askConfirm(
+      {
+        icon: 'check_circle',
+        variant: 'success',
+        title: 'Approve for LHDN',
+        message: 'Approve this document? It can then be submitted to LHDN.',
+        confirmLabel: 'Approve',
+      },
+      () => {
+        this.approving.set(true);
+        this.invoiceSvc.approveInvoice(this.inv.id).subscribe({
       next: () => {
         this.approving.set(false);
         this.reload();
       },
       error: (err) => {
         this.approving.set(false);
-        alert(err.error?.message || 'Failed to approve');
+        this.showMessage({
+              icon: 'error_outline', variant: 'danger',
+              title: 'Could not approve',
+              message: this.errorText(err, 'Could not approve.'),
+              details: this.errorDetails(err),
+            });
       },
-    });
+      });
+      },
+    );
   }
 
   /** Join address parts, resolving state/country codes via LHDN lookup */
@@ -283,5 +388,273 @@ export class InvoiceDetailsComponent implements OnInit {
   downloadPdf() {
     const inv = this.invoice();
     if (inv) this.pdfSvc.downloadPdf(inv);
+    this.closeDownloadMenu();
+  }
+
+
+
+  /** LHDN UUID, present only once the document has been lodged. */
+  get inv_lhdn_uuid(): string | null {
+    return (this.invoice() as any)?.lhdn_uuid ?? null;
+  }
+
+  // ── LHDN submission ───────────────────────────────────────────
+  sendingToLhdn = signal(false);
+  modalOpen = signal(false);
+  modalConfig = signal<ModalConfig>({ title: '' });
+  private onConfirmAction: (() => void) | null = null;
+
+  private askConfirm(config: ModalConfig, action: () => void) {
+    this.onConfirmAction = action;
+    this.modalConfig.set(config);
+    this.modalOpen.set(true);
+  }
+
+  private showMessage(config: ModalConfig) {
+    this.onConfirmAction = null;
+    this.modalConfig.set({ ...config, acknowledgeOnly: true });
+    this.modalOpen.set(true);
+  }
+
+  onModalConfirm() {
+    const action = this.onConfirmAction;
+    this.onConfirmAction = null;
+    this.modalOpen.set(false);
+    action?.();
+  }
+
+  onModalDismiss() {
+    this.onConfirmAction = null;
+    this.modalOpen.set(false);
+  }
+
+  private errorText(err: any, fallback: string): string {
+    return err?.error?.message || err?.message || fallback;
+  }
+
+  /** Flattens LHDN's nested rejection detail into displayable lines. */
+  private errorDetails(err: any): string[] {
+    const d = err?.error?.data;
+    if (Array.isArray(d?.errors)) {
+      return d.errors.map((e: any) => e.message || String(e));
+    }
+    const inner = d?.lhdnError?.details || d?.lhdnError?.innerError;
+    if (Array.isArray(inner)) {
+      return inner.map((e: any) =>
+        `${e.propertyPath ? e.propertyPath + ': ' : ''}${e.message || e.code || ''}`,
+      );
+    }
+    return [];
+  }
+
+  /** Approved documents that have not yet been sent to LHDN. */
+  canSendToLhdn(): boolean {
+    return this.canApprovePerm() && canSubmitToLhdn(this.invoice()?.status);
+  }
+
+  /**
+   * Submits to LHDN MyInvois. The request polls for the asynchronous
+   * validation verdict, so it can take 15–30 seconds — the modal stays open
+   * with a spinner rather than leaving the page looking frozen.
+   */
+  sendToLhdn() {
+    const d = this.invoice();
+    if (!d || this.sendingToLhdn()) return;
+
+    this.askConfirm(
+      {
+        icon: 'cloud_upload',
+        variant: 'info',
+        title: 'Submit to LHDN',
+        message:
+          `Submit ${d.invoice_number} to LHDN MyInvois?\n\n` +
+          'Once validated it cannot be edited — changes would need a credit, ' +
+          'debit or refund note.',
+        confirmLabel: 'Submit to LHDN',
+      },
+      () => {
+        this.sendingToLhdn.set(true);
+        this.modalConfig.set({
+          icon: 'cloud_upload',
+          variant: 'info',
+          title: 'Submitting to LHDN…',
+          message: 'Waiting for the validation result. This usually takes a few seconds.',
+          acknowledgeOnly: true,
+          confirmLabel: 'Please wait',
+          busy: true,
+        });
+        this.modalOpen.set(true);
+
+        this.invoiceSvc.submitToLhdn(d.id).subscribe({
+          next: (r) => {
+            this.sendingToLhdn.set(false);
+            this.reload();
+            this.showMessage(
+              r.pending
+                ? {
+                    icon: 'schedule',
+                    variant: 'warning',
+                    title: 'Accepted, still validating',
+                    message:
+                      'LHDN accepted the document but has not finished validating it. ' +
+                      'Check back shortly for the final status.',
+                    details: [`UUID: ${r.uuid ?? '\u2014'}`],
+                  }
+                : {
+                    icon: 'verified',
+                    variant: 'success',
+                    title: 'Validated by LHDN',
+                    message: `${d.invoice_number} was accepted and validated.`,
+                    details: [
+                      `UUID: ${r.uuid ?? '\u2014'}`,
+                      ...(r.longId ? [`Long ID: ${r.longId}`] : []),
+                      ...(r.signed ? ['Digitally signed (document version 1.1)'] : []),
+                    ],
+                  },
+            );
+          },
+          error: (err) => {
+            this.sendingToLhdn.set(false);
+            this.showMessage({
+              icon: 'gpp_bad',
+              variant: 'danger',
+              title: 'LHDN rejected this document',
+              message: this.errorText(err, 'The submission was not accepted.'),
+              details: this.errorDetails(err),
+            });
+          },
+        });
+      },
+    );
+  }
+
+  /** Fetches LHDN's full validation detail for an already-submitted document. */
+  viewLhdnDetails() {
+    const d = this.invoice();
+    if (!d) return;
+    this.invoiceSvc.getLhdnDetails(d.id).subscribe({
+      next: (info) => {
+        const steps = info?.validationResults?.validationSteps ?? [];
+        this.showMessage({
+          icon: 'fact_check',
+          variant: info?.status === 'Valid' ? 'success' : 'warning',
+          title: `LHDN status: ${info?.status ?? 'unknown'}`,
+          message: `Document ${d.invoice_number}`,
+          details: [
+            `UUID: ${info?.uuid ?? '\u2014'}`,
+            ...(info?.longId ? [`Long ID: ${info.longId}`] : []),
+            ...(info?.dateTimeValidated ? [`Validated: ${info.dateTimeValidated}`] : []),
+            ...steps.map((v: any) => `${v.name ?? 'Step'}: ${v.status ?? ''}`),
+          ],
+        });
+      },
+      error: (err) =>
+        this.showMessage({
+          icon: 'error_outline',
+          variant: 'danger',
+          title: 'Could not load LHDN details',
+          message: this.errorText(err, 'LHDN did not return the document details.'),
+          details: this.errorDetails(err),
+        }),
+    });
+  }
+
+  // ── LHDN pre-submission validation ────────────────────────────────
+  // MyInvois validates asynchronously, so a bad document is only rejected
+  // seconds AFTER it has consumed a submission slot and been logged against the
+  // taxpayer. Running the same checks locally first keeps that from happening.
+
+  checking = signal(false);
+  validation = signal<ValidationResult | null>(null);
+  showValidation = signal(false);
+
+  /** Groups issues by their human-facing section so the panel reads sensibly. */
+  validationGroups = computed(() => {
+    const v = this.validation();
+    if (!v) return [];
+    const all = [...v.errors, ...v.warnings];
+    const map = new Map<string, typeof all>();
+    for (const issue of all) {
+      const key = issue.path || 'Document';
+      map.set(key, [...(map.get(key) ?? []), issue]);
+    }
+    return [...map.entries()].map(([path, issues]) => ({ path, issues }));
+  });
+
+  errorCount = computed(() => this.validation()?.errors.length ?? 0);
+  warningCount = computed(() => this.validation()?.warnings.length ?? 0);
+
+  runValidation() {
+    const inv = this.invoice();
+    if (!inv || this.checking()) return;
+
+    this.checking.set(true);
+    this.showValidation.set(true);
+    this.invoiceSvc.validateInvoice(inv.id).subscribe({
+      next: (r) => {
+        this.validation.set(r);
+        this.checking.set(false);
+      },
+      error: () => {
+        this.validation.set({
+          valid: false,
+          errors: [{
+            field: '', path: 'Document', severity: 'error',
+            message: 'Could not run the validation check. Try again.',
+          }],
+          warnings: [],
+        });
+        this.checking.set(false);
+      },
+    });
+  }
+
+  dismissValidation() {
+    this.showValidation.set(false);
+  }
+
+  // ── UBL 2.1 export (LHDN JSON / XML) ──────────────────────────────────────
+  downloadMenuOpen = signal(false);
+  downloadingFormat = signal<UblFormat | null>(null);
+  downloadError = signal('');
+
+  toggleDownloadMenu() {
+    this.downloadMenuOpen.update((v) => !v);
+  }
+
+  closeDownloadMenu() {
+    this.downloadMenuOpen.set(false);
+  }
+
+  /** Closes the export menu when the user clicks anywhere outside it. */
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: Event) {
+    const target = event.target as HTMLElement;
+    if (!target.closest('.dl-wrap')) this.closeDownloadMenu();
+  }
+
+  /**
+   * Downloads the UBL document in the given format. The file is built
+   * server-side by the same builder that feeds LHDN submission, so what the
+   * user saves is what MyInvois receives.
+   */
+  downloadUbl(format: UblFormat) {
+    const inv = this.invoice();
+    if (!inv || this.downloadingFormat()) return;
+
+    this.downloadError.set('');
+    this.downloadingFormat.set(format);
+
+    this.invoiceSvc.downloadUbl(inv.id, format).subscribe({
+      next: ({ blob, fileName }: { blob: Blob; fileName: string }) => {
+        saveBlob(blob, fileName);
+        this.downloadingFormat.set(null);
+        this.closeDownloadMenu();
+      },
+      error: () => {
+        this.downloadError.set(`Could not generate the ${format.toUpperCase()} file.`);
+        this.downloadingFormat.set(null);
+      },
+    });
   }
 }
