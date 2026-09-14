@@ -22,34 +22,84 @@
 
 // ── Helpers ───────────────────────────────────────────────────────
 
-const isBlank = (v) => v === null || v === undefined || String(v).trim() === '';
-const isNA = (v) => String(v ?? '').trim().toUpperCase() === 'NA';
-const clean = (v) => String(v ?? '').trim();
+const isBlank = (v) => v === null || v === undefined || String(v).trim() === "";
+const isNA = (v) =>
+  String(v ?? "")
+    .trim()
+    .toUpperCase() === "NA";
+const clean = (v) => String(v ?? "").trim();
 
 // ── Reference data ───────────────────────────────────────────────────────────
 
 /** Malaysian state codes (LHDN code list). 17 = "Not Applicable". */
 export const STATE_CODES = new Set([
-  '00', '01', '02', '03', '04', '05', '06', '07', '08',
-  '09', '10', '11', '12', '13', '14', '15', '16', '17',
+  "00",
+  "01",
+  "02",
+  "03",
+  "04",
+  "05",
+  "06",
+  "07",
+  "08",
+  "09",
+  "10",
+  "11",
+  "12",
+  "13",
+  "14",
+  "15",
+  "16",
+  "17",
 ]);
 
 /** Registration / identification schemes accepted by MyInvois. */
-export const REGISTRATION_TYPES = new Set(['BRN', 'NRIC', 'PASSPORT', 'ARMY', 'NA']);
+export const REGISTRATION_TYPES = new Set([
+  "BRN",
+  "NRIC",
+  "PASSPORT",
+  "ARMY",
+  "NA",
+]);
 
 /** Document type codes. */
-export const TYPE_CODES = new Set(['01', '02', '03', '04', '11', '12', '13', '14']);
+export const TYPE_CODES = new Set([
+  "01",
+  "02",
+  "03",
+  "04",
+  "11",
+  "12",
+  "13",
+  "14",
+]);
 
 /** Tax type codes. 'E' = exempt. */
-export const TAX_TYPE_CODES = new Set(['01', '02', '03', '04', '05', '06', 'E']);
+export const TAX_TYPE_CODES = new Set([
+  "01",
+  "02",
+  "03",
+  "04",
+  "05",
+  "06",
+  "E",
+]);
 
 /** Payment mode codes (LHDN code list). */
 export const PAYMENT_MODES = new Set([
-  '01', '02', '03', '04', '05', '06', '07', '08', 'NA',
+  "01",
+  "02",
+  "03",
+  "04",
+  "05",
+  "06",
+  "07",
+  "08",
+  "NA",
 ]);
 
 /** The reserved TIN LHDN assigns to consolidated (general public) e-Invoices. */
-export const GENERAL_PUBLIC_TIN = 'EI00000000010';
+export const GENERAL_PUBLIC_TIN = "EI00000000010";
 
 /**
  * The four general TINs LHDN reserves for parties that have no TIN of their own.
@@ -59,13 +109,13 @@ export const GENERAL_PUBLIC_TIN = 'EI00000000010';
  */
 export const GENERAL_TINS = {
   /** Malaysian general public — B2C and consolidated e-Invoices. */
-  GENERAL_PUBLIC: 'EI00000000010',
+  GENERAL_PUBLIC: "EI00000000010",
   /** Foreign buyer or foreign shipping recipient — exports, cross-border sales. */
-  FOREIGN_BUYER: 'EI00000000020',
+  FOREIGN_BUYER: "EI00000000020",
   /** Foreign supplier — imports and self-billed documents. */
-  FOREIGN_SUPPLIER: 'EI00000000030',
+  FOREIGN_SUPPLIER: "EI00000000030",
   /** Government bodies, statutory/local authorities and exempt institutions. */
-  GOVERNMENT_EXEMPT: 'EI00000000040',
+  GOVERNMENT_EXEMPT: "EI00000000040",
 };
 
 /** TINs LHDN reserves for specific party categories. */
@@ -86,13 +136,15 @@ export const RESERVED_TINS = new Set(Object.values(GENERAL_TINS));
  */
 export const generalTinFor = (category, asSupplier = false) => {
   switch (clean(category).toLowerCase()) {
-    case 'general_public':
+    case "general_public":
       return GENERAL_TINS.GENERAL_PUBLIC;
-    case 'foreign_company':
-    case 'foreign_individual':
-      return asSupplier ? GENERAL_TINS.FOREIGN_SUPPLIER : GENERAL_TINS.FOREIGN_BUYER;
-    case 'government':
-    case 'exempted':
+    case "foreign_company":
+    case "foreign_individual":
+      return asSupplier
+        ? GENERAL_TINS.FOREIGN_SUPPLIER
+        : GENERAL_TINS.FOREIGN_BUYER;
+    case "government":
+    case "exempted":
       return GENERAL_TINS.GOVERNMENT_EXEMPT;
     default:
       // 'company' and 'individual' must supply their own TIN.
@@ -109,7 +161,8 @@ export const generalTinFor = (category, asSupplier = false) => {
  *   CS = individual (non-resident)                EI = LHDN-reserved
  * Total length is 11–14 characters in practice.
  */
-const TIN_RE = /^(C|CS|D|E|F|FA|G|IG|J|LE|NR|PT|TA|TC|TN|TR|TP|TJ|LA|EI)\d{8,12}$/i;
+const TIN_RE =
+  /^(C|CS|D|E|F|FA|G|IG|J|LE|NR|PT|TA|TC|TN|TR|TP|TJ|LA|EI)\d{8,12}$/i;
 
 /** BRN (SSM, post-2019): exactly 12 digits, e.g. 202001234567. */
 const BRN_NEW_RE = /^\d{12}$/;
@@ -163,12 +216,21 @@ const CLASSIFICATION_RE = /^\d{3}$/;
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-
 /** Strips formatting humans add to phone numbers so we can validate the digits. */
-export const normalisePhone = (v) => clean(v).replace(/[\s\-()./]/g, '');
+export const normalisePhone = (v) => clean(v).replace(/[\s\-()./]/g, "");
 
-const err = (field, message, path) => ({ field, message, path, severity: 'error' });
-const warn = (field, message, path) => ({ field, message, path, severity: 'warning' });
+const err = (field, message, path) => ({
+  field,
+  message,
+  path,
+  severity: "error",
+});
+const warn = (field, message, path) => ({
+  field,
+  message,
+  path,
+  severity: "warning",
+});
 
 // ── Single-field validators ──────────────────────────────────────────────────
 // Each returns { valid, message }. Used by the API endpoint that powers
@@ -177,72 +239,83 @@ const warn = (field, message, path) => ({ field, message, path, severity: 'warni
 export const FIELD_VALIDATORS = {
   tin: (v) => {
     const s = clean(v).toUpperCase();
-    if (isBlank(s)) return { valid: false, message: 'TIN is required' };
-    if (RESERVED_TINS.has(s)) return { valid: true, message: '' };
+    if (isBlank(s)) return { valid: false, message: "TIN is required" };
+    if (RESERVED_TINS.has(s)) return { valid: true, message: "" };
     if (!TIN_RE.test(s)) {
       return {
         valid: false,
         message:
-          'TIN must start with a valid prefix (C, D, E, F, G, IG, J…) followed by 8–12 digits, e.g. C25845632020',
+          "TIN must start with a valid prefix (C, D, E, F, G, IG, J…) followed by 8–12 digits, e.g. C25845632020",
       };
     }
     // LHDN: non-individual TINs always end in 0.
-    if (/^(C|D|E|F|J|LE|PT|TA|TC|TN|TR)/.test(s) && !s.endsWith('0')) {
+    if (/^(C|D|E|F|J|LE|PT|TA|TC|TN|TR)/.test(s) && !s.endsWith("0")) {
       return {
         valid: false,
-        message: 'Non-individual TINs must end with 0',
+        message: "Non-individual TINs must end with 0",
       };
     }
-    return { valid: true, message: '' };
+    return { valid: true, message: "" };
   },
 
   brn: (v) => {
     const s = clean(v).toUpperCase();
-    if (isBlank(s) || isNA(s)) return { valid: true, message: '' };
-    if (BRN_NEW_RE.test(s) || BRN_OLD_RE.test(s)) return { valid: true, message: '' };
+    if (isBlank(s) || isNA(s)) return { valid: true, message: "" };
+    if (BRN_NEW_RE.test(s) || BRN_OLD_RE.test(s))
+      return { valid: true, message: "" };
     return {
       valid: false,
       message:
-        'Business registration number must be 12 digits (e.g. 202001234567) or the legacy format (e.g. 1234567-A)',
+        "Business registration number must be 12 digits (e.g. 202001234567) or the legacy format (e.g. 1234567-A)",
     };
   },
 
   nric: (v) => {
-    const s = clean(v).replace(/-/g, '');
-    if (isBlank(s) || isNA(s)) return { valid: true, message: '' };
+    const s = clean(v).replace(/-/g, "");
+    if (isBlank(s) || isNA(s)) return { valid: true, message: "" };
     if (!NRIC_RE.test(s)) {
-      return { valid: false, message: 'NRIC must be exactly 12 digits, e.g. 770625015324' };
+      return {
+        valid: false,
+        message: "NRIC must be exactly 12 digits, e.g. 770625015324",
+      };
     }
     // Sanity-check the embedded birth date (YYMMDD).
     const mm = Number(s.slice(2, 4));
     const dd = Number(s.slice(4, 6));
     if (mm < 1 || mm > 12 || dd < 1 || dd > 31) {
-      return { valid: false, message: 'NRIC contains an invalid date of birth' };
+      return {
+        valid: false,
+        message: "NRIC contains an invalid date of birth",
+      };
     }
-    return { valid: true, message: '' };
+    return { valid: true, message: "" };
   },
 
   passport: (v) => {
     const s = clean(v).toUpperCase();
-    if (isBlank(s) || isNA(s)) return { valid: true, message: '' };
+    if (isBlank(s) || isNA(s)) return { valid: true, message: "" };
     return PASSPORT_RE.test(s)
-      ? { valid: true, message: '' }
-      : { valid: false, message: 'Passport number must be 1–2 letters followed by 6–8 digits, e.g. A12345678' };
+      ? { valid: true, message: "" }
+      : {
+          valid: false,
+          message:
+            "Passport number must be 1–2 letters followed by 6–8 digits, e.g. A12345678",
+        };
   },
 
   army: (v) => {
     const s = clean(v);
-    if (isBlank(s) || isNA(s)) return { valid: true, message: '' };
+    if (isBlank(s) || isNA(s)) return { valid: true, message: "" };
     return ARMY_RE.test(s)
-      ? { valid: true, message: '' }
-      : { valid: false, message: 'Army number must be 6–12 digits' };
+      ? { valid: true, message: "" }
+      : { valid: false, message: "Army number must be 6–12 digits" };
   },
 
   sst: (v) => {
     const s = clean(v).toUpperCase();
-    if (isBlank(s) || isNA(s)) return { valid: true, message: '' };
+    if (isBlank(s) || isNA(s)) return { valid: true, message: "" };
     return SST_RE.test(s)
-      ? { valid: true, message: '' }
+      ? { valid: true, message: "" }
       : {
           valid: false,
           message:
@@ -252,98 +325,127 @@ export const FIELD_VALIDATORS = {
 
   ttx: (v) => {
     const s = clean(v).toUpperCase();
-    if (isBlank(s) || isNA(s)) return { valid: true, message: '' };
+    if (isBlank(s) || isNA(s)) return { valid: true, message: "" };
     return TTX_RE.test(s)
-      ? { valid: true, message: '' }
+      ? { valid: true, message: "" }
       : {
           valid: false,
-          message: 'Tourism tax number must look like 123-4567-89012345. Use "NA" if not registered',
+          message:
+            'Tourism tax number must look like 123-4567-89012345. Use "NA" if not registered',
         };
   },
 
   phone: (v) => {
     const raw = clean(v);
-    if (isBlank(raw) || isNA(raw)) return { valid: true, message: '' };
+    if (isBlank(raw) || isNA(raw)) return { valid: true, message: "" };
     if (/[A-Za-z]/.test(raw)) {
-      return { valid: false, message: 'Phone number must not contain letters' };
+      return { valid: false, message: "Phone number must not contain letters" };
     }
     const s = normalisePhone(raw);
     if (!PHONE_RE.test(s)) {
       return {
         valid: false,
         message:
-          'Phone number must be digits only, 8–20 characters, e.g. 0123456789 or +60123456789',
+          "Phone number must be digits only, 8–20 characters, e.g. 0123456789 or +60123456789",
       };
     }
-    return { valid: true, message: '' };
+    return { valid: true, message: "" };
   },
 
   email: (v) => {
     const s = clean(v);
-    if (isBlank(s) || isNA(s)) return { valid: true, message: '' };
+    if (isBlank(s) || isNA(s)) return { valid: true, message: "" };
     if (!EMAIL_RE.test(s)) {
-      return { valid: false, message: 'Enter a valid email address, e.g. name@company.com' };
+      return {
+        valid: false,
+        message: "Enter a valid email address, e.g. name@company.com",
+      };
     }
     if (s.length > 320) {
-      return { valid: false, message: 'Email address is too long (maximum 320 characters)' };
+      return {
+        valid: false,
+        message: "Email address is too long (maximum 320 characters)",
+      };
     }
-    return { valid: true, message: '' };
+    return { valid: true, message: "" };
   },
 
   msic: (v) => {
     const s = clean(v);
-    if (isBlank(s)) return { valid: true, message: '' };
+    if (isBlank(s)) return { valid: true, message: "" };
     return MSIC_RE.test(s)
-      ? { valid: true, message: '' }
-      : { valid: false, message: 'MSIC code must be exactly 5 digits, e.g. 46510' };
+      ? { valid: true, message: "" }
+      : {
+          valid: false,
+          message: "MSIC code must be exactly 5 digits, e.g. 46510",
+        };
   },
 
   postcode: (v) => {
     const s = clean(v);
-    if (isBlank(s)) return { valid: true, message: '' };
+    if (isBlank(s)) return { valid: true, message: "" };
     return POSTCODE_RE.test(s)
-      ? { valid: true, message: '' }
-      : { valid: false, message: 'Postcode must be exactly 5 digits, e.g. 50480' };
+      ? { valid: true, message: "" }
+      : {
+          valid: false,
+          message: "Postcode must be exactly 5 digits, e.g. 50480",
+        };
   },
 
   state: (v) => {
-    const s = clean(v).padStart(2, '0');
-    if (isBlank(v)) return { valid: true, message: '' };
+    const s = clean(v).padStart(2, "0");
+    if (isBlank(v)) return { valid: true, message: "" };
     return STATE_CODES.has(s)
-      ? { valid: true, message: '' }
-      : { valid: false, message: 'Select a valid Malaysian state code (00–17)' };
+      ? { valid: true, message: "" }
+      : {
+          valid: false,
+          message: "Select a valid Malaysian state code (00–17)",
+        };
   },
 
   currency: (v) => {
     const s = clean(v).toUpperCase();
-    if (isBlank(s)) return { valid: false, message: 'Currency code is required' };
+    if (isBlank(s))
+      return { valid: false, message: "Currency code is required" };
     return CURRENCY_RE.test(s)
-      ? { valid: true, message: '' }
-      : { valid: false, message: 'Currency must be a 3-letter ISO 4217 code, e.g. MYR' };
+      ? { valid: true, message: "" }
+      : {
+          valid: false,
+          message: "Currency must be a 3-letter ISO 4217 code, e.g. MYR",
+        };
   },
 
   country: (v) => {
     const s = clean(v).toUpperCase();
-    if (isBlank(s)) return { valid: true, message: '' };
+    if (isBlank(s)) return { valid: true, message: "" };
     return COUNTRY_RE.test(s)
-      ? { valid: true, message: '' }
-      : { valid: false, message: 'Country must be a 3-letter ISO 3166-1 code, e.g. MYS' };
+      ? { valid: true, message: "" }
+      : {
+          valid: false,
+          message: "Country must be a 3-letter ISO 3166-1 code, e.g. MYS",
+        };
   },
 
   classification: (v) => {
     const s = clean(v);
-    if (isBlank(s)) return { valid: true, message: '' };
+    if (isBlank(s)) return { valid: true, message: "" };
     return CLASSIFICATION_RE.test(s)
-      ? { valid: true, message: '' }
-      : { valid: false, message: 'Classification code must be exactly 3 digits, e.g. 022' };
+      ? { valid: true, message: "" }
+      : {
+          valid: false,
+          message: "Classification code must be exactly 3 digits, e.g. 022",
+        };
   },
 
   registrationType: (v) => {
     const s = clean(v).toUpperCase();
-    if (isBlank(s)) return { valid: true, message: '' };
+    if (isBlank(s)) return { valid: true, message: "" };
     return REGISTRATION_TYPES.has(s)
-      ? { valid: true, message: '' }
-      : { valid: false, message: 'Registration type must be BRN, NRIC, PASSPORT, ARMY or NA' };
+      ? { valid: true, message: "" }
+      : {
+          valid: false,
+          message: "Registration type must be BRN, NRIC, PASSPORT, ARMY or NA",
+        };
   },
 };
 
@@ -355,7 +457,7 @@ export const FIELD_VALIDATORS = {
  */
 export const validateField = (name, value) => {
   const fn = FIELD_VALIDATORS[name];
-  if (!fn) return { valid: true, message: '' };
+  if (!fn) return { valid: true, message: "" };
   return fn(value);
 };
 
@@ -365,11 +467,16 @@ export const validateField = (name, value) => {
  */
 export const validateRegistration = (type, value) => {
   switch (clean(type).toUpperCase()) {
-    case 'BRN': return FIELD_VALIDATORS.brn(value);
-    case 'NRIC': return FIELD_VALIDATORS.nric(value);
-    case 'PASSPORT': return FIELD_VALIDATORS.passport(value);
-    case 'ARMY': return FIELD_VALIDATORS.army(value);
-    default: return { valid: true, message: '' };
+    case "BRN":
+      return FIELD_VALIDATORS.brn(value);
+    case "NRIC":
+      return FIELD_VALIDATORS.nric(value);
+    case "PASSPORT":
+      return FIELD_VALIDATORS.passport(value);
+    case "ARMY":
+      return FIELD_VALIDATORS.army(value);
+    default:
+      return { valid: true, message: "" };
   }
 };
 
@@ -382,18 +489,25 @@ export const validateRegistration = (type, value) => {
  * @param {string} prefix field-name prefix used by the frontend
  * @param {object} opts
  */
-const validateParty = (p, label, prefix, {
-  requireMsic = false,
-  isGeneralPublic = false,
-  category = '',
-  asSupplier = false,
-} = {}) => {
+const validateParty = (
+  p,
+  label,
+  prefix,
+  {
+    requireMsic = false,
+    isGeneralPublic = false,
+    category = "",
+    asSupplier = false,
+  } = {},
+) => {
   const out = [];
 
   if (isBlank(p.name)) {
     out.push(err(`${prefix}_name`, `${label} name is required`, label));
   } else if (clean(p.name).length > 300) {
-    out.push(err(`${prefix}_name`, `${label} name exceeds 300 characters`, label));
+    out.push(
+      err(`${prefix}_name`, `${label} name exceeds 300 characters`, label),
+    );
   }
 
   // A consolidated invoice's buyer is the reserved General Public record, which
@@ -401,11 +515,13 @@ const validateParty = (p, label, prefix, {
   if (isGeneralPublic) {
     if (clean(p.tin).toUpperCase() !== GENERAL_TINS.GENERAL_PUBLIC) {
       out.push(
-        err(`${prefix}_tin`,
+        err(
+          `${prefix}_tin`,
           `On a consolidated e-Invoice the ${label.toLowerCase()} must use the ` +
-          `General Public TIN ${GENERAL_TINS.GENERAL_PUBLIC} — select a ` +
-          `General Public client, or turn off Consolidated`,
-          label),
+            `General Public TIN ${GENERAL_TINS.GENERAL_PUBLIC} — select a ` +
+            `General Public client, or turn off Consolidated`,
+          label,
+        ),
       );
     }
     return out;
@@ -419,25 +535,35 @@ const validateParty = (p, label, prefix, {
     const actual = clean(p.tin).toUpperCase();
     if (actual !== expectedGeneral) {
       const why = {
-        [GENERAL_TINS.GENERAL_PUBLIC]: 'general public / B2C buyer',
-        [GENERAL_TINS.FOREIGN_BUYER]: 'foreign buyer',
-        [GENERAL_TINS.FOREIGN_SUPPLIER]: 'foreign supplier (self-billed or import)',
-        [GENERAL_TINS.GOVERNMENT_EXEMPT]: 'government or exempt body',
+        [GENERAL_TINS.GENERAL_PUBLIC]: "general public / B2C buyer",
+        [GENERAL_TINS.FOREIGN_BUYER]: "foreign buyer",
+        [GENERAL_TINS.FOREIGN_SUPPLIER]:
+          "foreign supplier (self-billed or import)",
+        [GENERAL_TINS.GOVERNMENT_EXEMPT]: "government or exempt body",
       }[expectedGeneral];
-      out.push(err(`${prefix}_tin`,
-        `${label} is a ${why}, so the TIN must be ${expectedGeneral}` +
-        (RESERVED_TINS.has(actual) && actual !== expectedGeneral
-          ? ` — ${actual} denotes a different category`
-          : ''),
-        label));
+      out.push(
+        err(
+          `${prefix}_tin`,
+          `${label} is a ${why}, so the TIN must be ${expectedGeneral}` +
+            (RESERVED_TINS.has(actual) && actual !== expectedGeneral
+              ? ` — ${actual} denotes a different category`
+              : ""),
+          label,
+        ),
+      );
     }
     // A general TIN replaces the identity checks, but LHDN still expects the
     // real identifier (passport, BRN, NRIC) in the registration field.
-    if (!isBlank(p.regType) && clean(p.regType).toUpperCase() !== 'NA') {
+    if (!isBlank(p.regType) && clean(p.regType).toUpperCase() !== "NA") {
       const reg = validateRegistration(p.regType, p.regNo);
       if (!reg.valid) {
-        out.push(err(`${prefix}_reg_no`,
-          `${label} ${clean(p.regType).toUpperCase()}: ${reg.message}`, label));
+        out.push(
+          err(
+            `${prefix}_reg_no`,
+            `${label} ${clean(p.regType).toUpperCase()}: ${reg.message}`,
+            label,
+          ),
+        );
       }
     }
   } else {
@@ -447,88 +573,151 @@ const validateParty = (p, label, prefix, {
       // A general TIN is a placeholder for parties that have none. A registered
       // Malaysian company or individual has one, so using a placeholder here
       // hides the counterparty from LHDN's matching.
-      out.push(err(`${prefix}_tin`,
-        `${label} is a registered ${clean(category) === 'individual' ? 'individual' : 'company'}, ` +
-        `so it must use its own TIN — ${actual} is a general placeholder for parties without one`,
-        label));
+      out.push(
+        err(
+          `${prefix}_tin`,
+          `${label} is a registered ${clean(category) === "individual" ? "individual" : "company"}, ` +
+            `so it must use its own TIN — ${actual} is a general placeholder for parties without one`,
+          label,
+        ),
+      );
     } else {
       const tin = FIELD_VALIDATORS.tin(p.tin);
-      if (!tin.valid) out.push(err(`${prefix}_tin`, `${label} TIN: ${tin.message}`, label));
+      if (!tin.valid)
+        out.push(err(`${prefix}_tin`, `${label} TIN: ${tin.message}`, label));
     }
 
     const regType = clean(p.regType).toUpperCase();
     if (isBlank(regType)) {
-      out.push(err(`${prefix}_reg_type`, `${label} registration type is required`, label));
+      out.push(
+        err(
+          `${prefix}_reg_type`,
+          `${label} registration type is required`,
+          label,
+        ),
+      );
     } else if (!REGISTRATION_TYPES.has(regType)) {
-      out.push(err(`${prefix}_reg_type`,
-        `${label} registration type must be BRN, NRIC, PASSPORT, ARMY or NA`, label));
+      out.push(
+        err(
+          `${prefix}_reg_type`,
+          `${label} registration type must be BRN, NRIC, PASSPORT, ARMY or NA`,
+          label,
+        ),
+      );
     }
 
-    if (regType && regType !== 'NA') {
+    if (regType && regType !== "NA") {
       if (isBlank(p.regNo)) {
-        out.push(err(`${prefix}_reg_no`,
-          `${label} ${regType} number is required when registration type is ${regType}`, label));
+        out.push(
+          err(
+            `${prefix}_reg_no`,
+            `${label} ${regType} number is required when registration type is ${regType}`,
+            label,
+          ),
+        );
       } else {
         const reg = validateRegistration(regType, p.regNo);
-        if (!reg.valid) out.push(err(`${prefix}_reg_no`, `${label} ${regType}: ${reg.message}`, label));
+        if (!reg.valid)
+          out.push(
+            err(
+              `${prefix}_reg_no`,
+              `${label} ${regType}: ${reg.message}`,
+              label,
+            ),
+          );
       }
     }
   }
 
   const sst = FIELD_VALIDATORS.sst(p.sst);
-  if (!sst.valid) out.push(err(`${prefix}_sst`, `${label} SST: ${sst.message}`, label));
+  if (!sst.valid)
+    out.push(err(`${prefix}_sst`, `${label} SST: ${sst.message}`, label));
 
   const ttx = FIELD_VALIDATORS.ttx(p.ttx);
-  if (!ttx.valid) out.push(err(`${prefix}_ttx`, `${label} tourism tax: ${ttx.message}`, label));
+  if (!ttx.valid)
+    out.push(
+      err(`${prefix}_ttx`, `${label} tourism tax: ${ttx.message}`, label),
+    );
 
   // Phone and email are both mandatory on every party (LHDN CF401/CF403/CF410).
   if (isBlank(p.phone)) {
-    out.push(err(`${prefix}_phone`, `${label} contact number is required`, label));
+    out.push(
+      err(`${prefix}_phone`, `${label} contact number is required`, label),
+    );
   } else {
     const ph = FIELD_VALIDATORS.phone(p.phone);
-    if (!ph.valid) out.push(err(`${prefix}_phone`, `${label} phone: ${ph.message}`, label));
+    if (!ph.valid)
+      out.push(err(`${prefix}_phone`, `${label} phone: ${ph.message}`, label));
   }
 
   if (isBlank(p.email)) {
-    out.push(err(`${prefix}_email`, `${label} email address is required`, label));
+    out.push(
+      err(`${prefix}_email`, `${label} email address is required`, label),
+    );
   } else {
     const em = FIELD_VALIDATORS.email(p.email);
-    if (!em.valid) out.push(err(`${prefix}_email`, `${label} email: ${em.message}`, label));
+    if (!em.valid)
+      out.push(err(`${prefix}_email`, `${label} email: ${em.message}`, label));
   }
 
   // Address
   if (isBlank(p.add1)) {
-    out.push(err(`${prefix}_add1`, `${label} address line 1 is required`, label));
+    out.push(
+      err(`${prefix}_add1`, `${label} address line 1 is required`, label),
+    );
   }
   if (isBlank(p.city)) {
     out.push(err(`${prefix}_city`, `${label} city is required`, label));
   }
 
-  const country = clean(p.country).toUpperCase() || 'MYS';
+  const country = clean(p.country).toUpperCase() || "MYS";
   const ct = FIELD_VALIDATORS.country(country);
-  if (!ct.valid) out.push(err(`${prefix}_country`, `${label} country: ${ct.message}`, label));
+  if (!ct.valid)
+    out.push(
+      err(`${prefix}_country`, `${label} country: ${ct.message}`, label),
+    );
 
   // State and postcode are only meaningful for Malaysian addresses.
-  if (country === 'MYS') {
+  if (country === "MYS") {
     if (isBlank(p.state)) {
-      out.push(err(`${prefix}_state`, `${label} state is required for Malaysian addresses`, label));
+      out.push(
+        err(
+          `${prefix}_state`,
+          `${label} state is required for Malaysian addresses`,
+          label,
+        ),
+      );
     } else {
       const st = FIELD_VALIDATORS.state(p.state);
-      if (!st.valid) out.push(err(`${prefix}_state`, `${label} state: ${st.message}`, label));
+      if (!st.valid)
+        out.push(
+          err(`${prefix}_state`, `${label} state: ${st.message}`, label),
+        );
     }
     if (!isBlank(p.postcode)) {
       const pc = FIELD_VALIDATORS.postcode(p.postcode);
-      if (!pc.valid) out.push(err(`${prefix}_postcode`, `${label} postcode: ${pc.message}`, label));
+      if (!pc.valid)
+        out.push(
+          err(`${prefix}_postcode`, `${label} postcode: ${pc.message}`, label),
+        );
     }
   }
 
   if (requireMsic) {
     if (isBlank(p.msicCode)) {
-      out.push(err(`${prefix}_msic_code`,
-        `${label} MSIC code is required — set it in your company profile`, label));
+      out.push(
+        err(
+          `${prefix}_msic_code`,
+          `${label} MSIC code is required — set it in your company profile`,
+          label,
+        ),
+      );
     } else {
       const ms = FIELD_VALIDATORS.msic(p.msicCode);
-      if (!ms.valid) out.push(err(`${prefix}_msic_code`, `${label} MSIC: ${ms.message}`, label));
+      if (!ms.valid)
+        out.push(
+          err(`${prefix}_msic_code`, `${label} MSIC: ${ms.message}`, label),
+        );
     }
   }
 
@@ -555,82 +744,131 @@ export const validateInvoiceForSubmission = (invoice) => {
   const warnings = [];
 
   if (!invoice) {
-    return { valid: false, errors: [err('invoice', 'Invoice not found', 'Document')], warnings: [] };
+    return {
+      valid: false,
+      errors: [err("invoice", "Invoice not found", "Document")],
+      warnings: [],
+    };
   }
 
-  const typeCode = clean(invoice.type_code) || '01';
-  const isSelfBilled = ['11', '12', '13', '14'].includes(typeCode);
-  const isAdjustment = ['02', '03', '04', '12', '13', '14'].includes(typeCode);
+  const typeCode = clean(invoice.type_code) || "01";
+  const isSelfBilled = ["11", "12", "13", "14"].includes(typeCode);
+  const isAdjustment = ["02", "03", "04", "12", "13", "14"].includes(typeCode);
   const isConsolidated = Boolean(invoice.is_consolidated);
 
   // ── Document header ────────────────────────────────────────────────────────
   if (isBlank(invoice.invoice_number)) {
-    errors.push(err('invoice_number', 'Invoice number is required', 'Document'));
+    errors.push(
+      err("invoice_number", "Invoice number is required", "Document"),
+    );
   } else if (clean(invoice.invoice_number).length > 50) {
-    errors.push(err('invoice_number', 'Invoice number exceeds 50 characters', 'Document'));
+    errors.push(
+      err("invoice_number", "Invoice number exceeds 50 characters", "Document"),
+    );
   }
 
   if (!TYPE_CODES.has(typeCode)) {
-    errors.push(err('type_code', `Unknown document type code "${typeCode}"`, 'Document'));
+    errors.push(
+      err("type_code", `Unknown document type code "${typeCode}"`, "Document"),
+    );
   }
 
   if (isBlank(invoice.issue_date)) {
-    errors.push(err('issue_date', 'Issue date is required', 'Document'));
+    errors.push(err("issue_date", "Issue date is required", "Document"));
   } else {
     // LHDN rejects documents whose issue date is more than 72 hours in the past,
     // and never accepts future-dated documents.
-    const issued = new Date(
-      `${String(invoice.issue_date).slice(0, 10)}T${String(invoice.issue_time || '00:00:00').slice(0, 8)}Z`,
-    );
+    console.log("========== ISSUE DATE DEBUG ==========");
+    console.log("invoice:", invoice);
+    const datePart = new Date(invoice.issue_date).toLocaleDateString("en-CA", {
+      timeZone: "Asia/Kuala_Lumpur",
+    });
+
+    const timePart = String(invoice.issue_time || "00:00:00").slice(0, 8);
+
+    const dateString = `${datePart}T${timePart}`;
+
+    console.log("issue_date from DB:", invoice.issue_date);
+    console.log("datePart:", datePart);
+    console.log("timePart:", timePart);
+    console.log("dateString:", dateString);
+
+    const issued = new Date(dateString);
+
     if (Number.isNaN(issued.getTime())) {
-      errors.push(err('issue_date', 'Issue date is not a valid date', 'Document'));
+      errors.push(
+        err("issue_date", "Issue date is not a valid date", "Document"),
+      );
     } else {
       const ageHours = (Date.now() - issued.getTime()) / 36e5;
       if (ageHours > 72) {
-        errors.push(err('issue_date',
-          `Issue date is ${Math.floor(ageHours)} hours old — LHDN rejects documents older than 72 hours`,
-          'Document'));
+        errors.push(
+          err(
+            "issue_date",
+            `Issue date is ${Math.floor(ageHours)} hours old — LHDN rejects documents older than 72 hours`,
+            "Document",
+          ),
+        );
       }
       if (ageHours < -1) {
-        errors.push(err('issue_date', 'Issue date cannot be in the future', 'Document'));
+        errors.push(
+          err("issue_date", "Issue date cannot be in the future", "Document"),
+        );
       }
     }
   }
 
   // ── Currency ───────────────────────────────────────────────────────────────
-  const cur = clean(invoice.currency_code).toUpperCase() || 'MYR';
+  const cur = clean(invoice.currency_code).toUpperCase() || "MYR";
   const curCheck = FIELD_VALIDATORS.currency(cur);
-  if (!curCheck.valid) errors.push(err('currency_code', curCheck.message, 'Document'));
+  if (!curCheck.valid)
+    errors.push(err("currency_code", curCheck.message, "Document"));
 
   // Mandatory since 1 Sep 2025: a non-MYR document must carry an exchange rate.
-  if (cur !== 'MYR') {
+  if (cur !== "MYR") {
     const rate = Number(invoice.currency_exchange_rate);
     if (!rate || rate <= 0) {
-      errors.push(err('currency_exchange_rate',
-        `Currency exchange rate is required when the invoice currency is ${cur} (LHDN rejects the submission without it)`,
-        'Document'));
+      errors.push(
+        err(
+          "currency_exchange_rate",
+          `Currency exchange rate is required when the invoice currency is ${cur} (LHDN rejects the submission without it)`,
+          "Document",
+        ),
+      );
     }
   }
 
   // ── Parties ────────────────────────────────────────────────────────────────
   const company = {
-    name: invoice.comp_name, tin: invoice.comp_tin,
-    regType: invoice.comp_reg_type, regNo: invoice.comp_reg_no,
-    sst: invoice.comp_sst, ttx: invoice.comp_ttx,
+    name: invoice.comp_name,
+    tin: invoice.comp_tin,
+    regType: invoice.comp_reg_type,
+    regNo: invoice.comp_reg_no,
+    sst: invoice.comp_sst,
+    ttx: invoice.comp_ttx,
     msicCode: invoice.comp_msic_code,
-    phone: invoice.comp_phone, email: invoice.comp_email,
-    add1: invoice.comp_add1, city: invoice.comp_city,
-    state: invoice.comp_state, postcode: invoice.comp_postcode,
+    phone: invoice.comp_phone,
+    email: invoice.comp_email,
+    add1: invoice.comp_add1,
+    city: invoice.comp_city,
+    state: invoice.comp_state,
+    postcode: invoice.comp_postcode,
     country: invoice.comp_country,
   };
   const client = {
-    name: invoice.client_name, tin: invoice.client_tin,
-    regType: invoice.client_reg_type, regNo: invoice.client_reg_no,
-    sst: invoice.client_sst, ttx: invoice.client_ttx,
+    name: invoice.client_name,
+    tin: invoice.client_tin,
+    regType: invoice.client_reg_type,
+    regNo: invoice.client_reg_no,
+    sst: invoice.client_sst,
+    ttx: invoice.client_ttx,
     msicCode: invoice.client_msic_code,
-    phone: invoice.client_phone, email: invoice.client_email,
-    add1: invoice.client_add1, city: invoice.client_city,
-    state: invoice.client_state, postcode: invoice.client_postcode,
+    phone: invoice.client_phone,
+    email: invoice.client_email,
+    add1: invoice.client_add1,
+    city: invoice.client_city,
+    state: invoice.client_state,
+    postcode: invoice.client_postcode,
     country: invoice.client_country,
   };
 
@@ -638,14 +876,14 @@ export const validateInvoiceForSubmission = (invoice) => {
   // side of the UBL document is the counterparty, and MSIC is required of it.
   const supplier = isSelfBilled ? client : company;
   const customer = isSelfBilled ? company : client;
-  const supplierPrefix = isSelfBilled ? 'client' : 'comp';
-  const customerPrefix = isSelfBilled ? 'comp' : 'client';
+  const supplierPrefix = isSelfBilled ? "client" : "comp";
+  const customerPrefix = isSelfBilled ? "comp" : "client";
 
   // The client's category decides which general TIN (if any) it must carry, and
   // which side of the document it sits on. On a self-billed invoice the client
   // IS the supplier, so a foreign client takes the foreign-SUPPLIER code
   // (…030) rather than the foreign-BUYER one (…020).
-  const clientCategory = invoice.client_category || '';
+  const clientCategory = invoice.client_category || "";
 
   // On a consolidated document the builder replaces the CLIENT party with the
   // reserved General Public record. Which side that lands on depends on the
@@ -654,51 +892,93 @@ export const validateInvoiceForSubmission = (invoice) => {
   // document). The check has to follow the client, not a fixed side —
   // otherwise the validator approves the stored TIN while the builder emits
   // EI00000000010, and what LHDN receives is not what was validated.
-  errors.push(...validateParty(supplier, 'Supplier', supplierPrefix, {
-    requireMsic: true,
-    isGeneralPublic: isConsolidated && isSelfBilled,
-    category: isSelfBilled ? clientCategory : '',
-    asSupplier: true,
-  }));
-  errors.push(...validateParty(customer, 'Buyer', customerPrefix, {
-    isGeneralPublic: isConsolidated && !isSelfBilled,
-    category: isSelfBilled ? '' : clientCategory,
-    asSupplier: false,
-  }));
+  errors.push(
+    ...validateParty(supplier, "Supplier", supplierPrefix, {
+      requireMsic: true,
+      isGeneralPublic: isConsolidated && isSelfBilled,
+      category: isSelfBilled ? clientCategory : "",
+      asSupplier: true,
+    }),
+  );
+  errors.push(
+    ...validateParty(customer, "Buyer", customerPrefix, {
+      isGeneralPublic: isConsolidated && !isSelfBilled,
+      category: isSelfBilled ? "" : clientCategory,
+      asSupplier: false,
+    }),
+  );
 
   // ── Consolidated documents ─────────────────────────────────────────────────
   if (isConsolidated) {
-    if (isBlank(invoice.billing_period_start) || isBlank(invoice.billing_period_end)) {
-      errors.push(err('billing_period_start',
-        'Consolidated e-Invoices must specify a billing period', 'Document'));
-    } else if (new Date(invoice.billing_period_end) < new Date(invoice.billing_period_start)) {
-      errors.push(err('billing_period_end',
-        'Billing period end date is before the start date', 'Document'));
+    if (
+      isBlank(invoice.billing_period_start) ||
+      isBlank(invoice.billing_period_end)
+    ) {
+      errors.push(
+        err(
+          "billing_period_start",
+          "Consolidated e-Invoices must specify a billing period",
+          "Document",
+        ),
+      );
+    } else if (
+      new Date(invoice.billing_period_end) <
+      new Date(invoice.billing_period_start)
+    ) {
+      errors.push(
+        err(
+          "billing_period_end",
+          "Billing period end date is before the start date",
+          "Document",
+        ),
+      );
     }
     // State code 17 is reserved for consolidated / out-of-Malaysia documents.
-  } else if (clean(invoice.client_state) === '17') {
-    warnings.push(warn('client_state',
-      'State code 17 ("Not Applicable") is only valid on consolidated e-Invoices or transactions outside Malaysia',
-      'Buyer'));
+  } else if (clean(invoice.client_state) === "17") {
+    warnings.push(
+      warn(
+        "client_state",
+        'State code 17 ("Not Applicable") is only valid on consolidated e-Invoices or transactions outside Malaysia',
+        "Buyer",
+      ),
+    );
   }
 
   // ── Adjustment documents ───────────────────────────────────────────────────
   if (isAdjustment) {
-    if (isBlank(invoice.original_invoice_uuid) && isBlank(invoice.original_invoice_number)) {
-      errors.push(err('original_invoice_uuid',
-        'Credit, debit and refund notes must reference the original e-Invoice', 'Document'));
+    if (
+      isBlank(invoice.original_invoice_uuid) &&
+      isBlank(invoice.original_invoice_number)
+    ) {
+      errors.push(
+        err(
+          "original_invoice_uuid",
+          "Credit, debit and refund notes must reference the original e-Invoice",
+          "Document",
+        ),
+      );
     }
     if (isBlank(invoice.original_invoice_uuid)) {
-      warnings.push(warn('original_invoice_uuid',
-        'The original invoice has no LHDN UUID — the reference validator may reject this document',
-        'Document'));
+      warnings.push(
+        warn(
+          "original_invoice_uuid",
+          "The original invoice has no LHDN UUID — the reference validator may reject this document",
+          "Document",
+        ),
+      );
     }
   }
 
   // ── Lines ──────────────────────────────────────────────────────────────────
   const lines = invoice.lines || [];
   if (!lines.length) {
-    errors.push(err('lines', 'The invoice must have at least one line item', 'Line items'));
+    errors.push(
+      err(
+        "lines",
+        "The invoice must have at least one line item",
+        "Line items",
+      ),
+    );
   }
 
   let lineSum = 0;
@@ -709,74 +989,136 @@ export const validateInvoiceForSubmission = (invoice) => {
     const at = `Line ${n}`;
 
     if (isBlank(line.description)) {
-      errors.push(err(`lines[${i}].description`, `${at}: description is required`, at));
+      errors.push(
+        err(`lines[${i}].description`, `${at}: description is required`, at),
+      );
     } else if (clean(line.description).length > 300) {
-      errors.push(err(`lines[${i}].description`, `${at}: description exceeds 300 characters`, at));
+      errors.push(
+        err(
+          `lines[${i}].description`,
+          `${at}: description exceeds 300 characters`,
+          at,
+        ),
+      );
     }
 
     const qty = Number(line.quantity);
     if (!Number.isFinite(qty) || qty <= 0) {
-      errors.push(err(`lines[${i}].quantity`, `${at}: quantity must be greater than zero`, at));
+      errors.push(
+        err(
+          `lines[${i}].quantity`,
+          `${at}: quantity must be greater than zero`,
+          at,
+        ),
+      );
     }
 
     const price = Number(line.unit_price);
     if (!Number.isFinite(price) || price < 0) {
-      errors.push(err(`lines[${i}].unit_price`, `${at}: unit price must be zero or more`, at));
+      errors.push(
+        err(
+          `lines[${i}].unit_price`,
+          `${at}: unit price must be zero or more`,
+          at,
+        ),
+      );
     }
 
     const amount = Number(line.line_extension_amount);
     if (!Number.isFinite(amount)) {
-      errors.push(err(`lines[${i}].line_extension_amount`, `${at}: line total is not a valid number`, at));
+      errors.push(
+        err(
+          `lines[${i}].line_extension_amount`,
+          `${at}: line total is not a valid number`,
+          at,
+        ),
+      );
     } else {
       lineSum += amount;
       // Cross-check the line total against quantity × price, allowing for
       // line-level discounts and charges.
       const acNet = (line.allowance_charges || []).reduce(
-        (s, ac) => s + (ac.charge_indicator ? 1 : -1) * Number(ac.amount || 0), 0,
+        (s, ac) => s + (ac.charge_indicator ? 1 : -1) * Number(ac.amount || 0),
+        0,
       );
       const expected = qty * price + acNet;
       if (Number.isFinite(expected) && !nearlyEqual(expected, amount, 0.05)) {
-        warnings.push(warn(`lines[${i}].line_extension_amount`,
-          `${at}: total ${money(amount)} does not match quantity × unit price ${money(expected)}`, at));
+        warnings.push(
+          warn(
+            `lines[${i}].line_extension_amount`,
+            `${at}: total ${money(amount)} does not match quantity × unit price ${money(expected)}`,
+            at,
+          ),
+        );
       }
     }
 
     const cls = FIELD_VALIDATORS.classification(line.classification_code);
     if (!cls.valid) {
-      errors.push(err(`lines[${i}].classification_code`, `${at}: ${cls.message}`, at));
+      errors.push(
+        err(`lines[${i}].classification_code`, `${at}: ${cls.message}`, at),
+      );
     } else if (isBlank(line.classification_code)) {
-      errors.push(err(`lines[${i}].classification_code`,
-        `${at}: classification code is required`, at));
+      errors.push(
+        err(
+          `lines[${i}].classification_code`,
+          `${at}: classification code is required`,
+          at,
+        ),
+      );
     }
 
     if (!isBlank(line.origin_country_code)) {
       const oc = FIELD_VALIDATORS.country(line.origin_country_code);
-      if (!oc.valid) errors.push(err(`lines[${i}].origin_country_code`, `${at}: ${oc.message}`, at));
+      if (!oc.valid)
+        errors.push(
+          err(`lines[${i}].origin_country_code`, `${at}: ${oc.message}`, at),
+        );
     }
 
     // Tax
     const taxLines = line.tax_lines || [];
     if (!taxLines.length) {
-      errors.push(err(`lines[${i}].tax_lines`,
-        `${at}: at least one tax line is required (use tax type "E" for exempt)`, at));
+      errors.push(
+        err(
+          `lines[${i}].tax_lines`,
+          `${at}: at least one tax line is required (use tax type "E" for exempt)`,
+          at,
+        ),
+      );
     }
     taxLines.forEach((tl, j) => {
       const code = clean(tl.tax_type_code).toUpperCase();
       if (!TAX_TYPE_CODES.has(code)) {
-        errors.push(err(`lines[${i}].tax_lines[${j}].tax_type_code`,
-          `${at}: unknown tax type "${tl.tax_type_code}"`, at));
+        errors.push(
+          err(
+            `lines[${i}].tax_lines[${j}].tax_type_code`,
+            `${at}: unknown tax type "${tl.tax_type_code}"`,
+            at,
+          ),
+        );
       }
       const ta = Number(tl.tax_amount);
       if (!Number.isFinite(ta) || ta < 0) {
-        errors.push(err(`lines[${i}].tax_lines[${j}].tax_amount`,
-          `${at}: tax amount must be zero or more`, at));
+        errors.push(
+          err(
+            `lines[${i}].tax_lines[${j}].tax_amount`,
+            `${at}: tax amount must be zero or more`,
+            at,
+          ),
+        );
       } else {
         lineTaxSum += ta;
       }
       // Exempt lines must state why.
-      if (code === 'E' && isBlank(tl.tax_exemption_reason)) {
-        errors.push(err(`lines[${i}].tax_lines[${j}].tax_exemption_reason`,
-          `${at}: an exemption reason is required when the tax type is "E" (exempt)`, at));
+      if (code === "E" && isBlank(tl.tax_exemption_reason)) {
+        errors.push(
+          err(
+            `lines[${i}].tax_lines[${j}].tax_exemption_reason`,
+            `${at}: an exemption reason is required when the tax type is "E" (exempt)`,
+            at,
+          ),
+        );
       }
     });
   });
@@ -788,57 +1130,100 @@ export const validateInvoiceForSubmission = (invoice) => {
   const payable = Number(invoice.total_payable_amount);
 
   for (const [key, val, label] of [
-    ['total_excluding_tax', totalExcl, 'Total excluding tax'],
-    ['total_tax_amount', totalTax, 'Total tax'],
-    ['total_including_tax', totalIncl, 'Total including tax'],
-    ['total_payable_amount', payable, 'Total payable'],
+    ["total_excluding_tax", totalExcl, "Total excluding tax"],
+    ["total_tax_amount", totalTax, "Total tax"],
+    ["total_including_tax", totalIncl, "Total including tax"],
+    ["total_payable_amount", payable, "Total payable"],
   ]) {
     if (!Number.isFinite(val)) {
-      errors.push(err(key, `${label} is not a valid number`, 'Totals'));
+      errors.push(err(key, `${label} is not a valid number`, "Totals"));
     } else if (val < 0) {
-      errors.push(err(key, `${label} cannot be negative`, 'Totals'));
-    } else if (String(val).includes('e') || String(val).includes('E')) {
+      errors.push(err(key, `${label} cannot be negative`, "Totals"));
+    } else if (String(val).includes("e") || String(val).includes("E")) {
       // LHDN removed support for scientific notation in amount fields.
-      errors.push(err(key, `${label} must be a plain number, not scientific notation`, 'Totals'));
+      errors.push(
+        err(
+          key,
+          `${label} must be a plain number, not scientific notation`,
+          "Totals",
+        ),
+      );
     }
   }
 
-  if (lines.length && Number.isFinite(totalExcl) && !nearlyEqual(lineSum, totalExcl, 0.05)) {
-    warnings.push(warn('total_excluding_tax',
-      `Total excluding tax (${money(totalExcl)}) does not match the sum of line totals (${money(lineSum)})`,
-      'Totals'));
+  if (
+    lines.length &&
+    Number.isFinite(totalExcl) &&
+    !nearlyEqual(lineSum, totalExcl, 0.05)
+  ) {
+    warnings.push(
+      warn(
+        "total_excluding_tax",
+        `Total excluding tax (${money(totalExcl)}) does not match the sum of line totals (${money(lineSum)})`,
+        "Totals",
+      ),
+    );
   }
 
-  if (lines.length && Number.isFinite(totalTax) && !nearlyEqual(lineTaxSum, totalTax, 0.05)) {
-    warnings.push(warn('total_tax_amount',
-      `Total tax (${money(totalTax)}) does not match the sum of line taxes (${money(lineTaxSum)})`,
-      'Totals'));
+  if (
+    lines.length &&
+    Number.isFinite(totalTax) &&
+    !nearlyEqual(lineTaxSum, totalTax, 0.05)
+  ) {
+    warnings.push(
+      warn(
+        "total_tax_amount",
+        `Total tax (${money(totalTax)}) does not match the sum of line taxes (${money(lineTaxSum)})`,
+        "Totals",
+      ),
+    );
   }
 
-  if (Number.isFinite(totalExcl) && Number.isFinite(totalTax) && Number.isFinite(totalIncl)) {
+  if (
+    Number.isFinite(totalExcl) &&
+    Number.isFinite(totalTax) &&
+    Number.isFinite(totalIncl)
+  ) {
     const expected = totalExcl + totalTax;
     if (!nearlyEqual(expected, totalIncl, 0.05)) {
-      warnings.push(warn('total_including_tax',
-        `Total including tax (${money(totalIncl)}) should equal ${money(expected)} (excl. + tax)`,
-        'Totals'));
+      warnings.push(
+        warn(
+          "total_including_tax",
+          `Total including tax (${money(totalIncl)}) should equal ${money(expected)} (excl. + tax)`,
+          "Totals",
+        ),
+      );
     }
   }
 
   // ── Payment ────────────────────────────────────────────────────────────────
   const pay = invoice.payment;
-  if (pay && !isBlank(pay.payment_mode_code) && !PAYMENT_MODES.has(clean(pay.payment_mode_code))) {
-    warnings.push(warn('payment.payment_mode_code',
-      `Unknown payment mode "${pay.payment_mode_code}"`, 'Payment'));
+  if (
+    pay &&
+    !isBlank(pay.payment_mode_code) &&
+    !PAYMENT_MODES.has(clean(pay.payment_mode_code))
+  ) {
+    warnings.push(
+      warn(
+        "payment.payment_mode_code",
+        `Unknown payment mode "${pay.payment_mode_code}"`,
+        "Payment",
+      ),
+    );
   }
 
   // ── Size guard ─────────────────────────────────────────────────────────────
   // LHDN caps a single e-Invoice at 300 KB.
   try {
-    const approxBytes = Buffer.byteLength(JSON.stringify(invoice), 'utf8');
+    const approxBytes = Buffer.byteLength(JSON.stringify(invoice), "utf8");
     if (approxBytes > 300 * 1024) {
-      warnings.push(warn('lines',
-        'This invoice is close to or above the 300 KB per-document limit — consider splitting it',
-        'Document'));
+      warnings.push(
+        warn(
+          "lines",
+          "This invoice is close to or above the 300 KB per-document limit — consider splitting it",
+          "Document",
+        ),
+      );
     }
   } catch {
     // Non-fatal; the size check is advisory only.

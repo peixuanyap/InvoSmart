@@ -386,7 +386,7 @@ export class InvoiceService {
 
 /** What POST /:id/submit-lhdn returns on success. */
 export interface LhdnSubmissionResult {
-  submissionUID?: string;
+  submissionUid?: string;
   uuid?: string;
   longId?: string;
   status?: string;

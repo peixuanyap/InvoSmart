@@ -33,6 +33,11 @@ import {
   notifyLhdnRejected,
   notifyLhdnPending,
 } from "../services/notificationService.js";
+import {
+  submitDocument,
+  pollSubmission,
+  getDocumentDetails,
+} from "../services/lhdnService.js";
 
 const handleResponse = (res, statusCode, message, data = null) =>
   res.status(statusCode).json({ statusCode, message, data });
@@ -592,7 +597,7 @@ export const submitInvoiceToLhdn = async (req, res, next) => {
     }
 
     // Step 2 — Submit
-    const { submissionUID, uuid } = await submitDocument(invoice);
+    const { submissionUid, uuid } = await submitDocument(invoice);
 
     // Step 3 — Poll for the asynchronous validation verdict
     let finalStatus = "submitted";
@@ -602,7 +607,7 @@ export const submitInvoiceToLhdn = async (req, res, next) => {
     let finalLongId = null;
     let validatedAt = null;
     try {
-      const result = await pollSubmission(submissionUID, {
+      const result = await pollSubmission(submissionUid, {
         maxAttempts: 10,
         intervalMs: 3000,
       });
@@ -663,7 +668,7 @@ export const submitInvoiceToLhdn = async (req, res, next) => {
       {
         uuid: finalUuid,
         longId: finalLongId || null,
-        submissionUID,
+        submissionUid,
         status: finalStatus,
         invoiceNumber: invoice.invoice_number,
         // Version 1.1 documents carry a digital signature; 1.0 do not. The UI
