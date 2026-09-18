@@ -1,0 +1,539 @@
+"""
+Stage 4a — header / footer field mapping (rule layer) + orchestration.
+
+Three techniques, in order of reliability:
+  1. PATTERN   — the value has a shape only it can have (TIN, SST no, dates).
+  2. ANCHOR    — the value sits next to a known label ("TOTAL", "JUMLAH").
+  3. POSITION  — layout fallback (supplier name = tallest text at the top).
+
+Line items, bill totals and the arithmetic reconciliation now live in
+items.py; this module extracts the document-level fields and assembles the
+final payload.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, asdict
+from datetime import datetime
+
+from .ocr import Line, OcrResult, Word
+from . import items as _items
+from .memory import get_store
+
+# ── Patterns ─────────────────────────────────────────────────────────────────
+RE_TIN = re.compile(r"(?<![A-Z0-9])(?:IG|OG|SG|C|D|E|F|J|K|L|N|P|PT|TA|TC|TN|TR|TP|TJ)\s?\d{9,12}(?!\d)", re.I)
+RE_SST = re.compile(r"\b[A-Z]\d{2}-\d{4}-\d{8}\b", re.I)
+RE_BRN = re.compile(r"\b(?:\d{12}|\d{6,7}-[A-Z])\b")
+RE_BRN_SUFFIXED = re.compile(r"\b(\d{9,12})\s*\(\s*(\d{5,9}-?[A-Z])\s*\)")
+# "Company Reg No. :289892V", "Co. Reg. No: 123456-X", "SSM: 202001012345"
+RE_BRN_ANCHORED = re.compile(r"(?:reg(?:istration)?\.?\s*no\.?|roc\s*no\.?|co\.?\s*no\.?|ssm(?:\s*no\.?)?|"
+                             r"business\s*reg)\s*[:.]?\s*([0-9]{6,12}-?[A-Z]?)\b", re.I)
+RE_NRIC = re.compile(r"\b\d{6}-\d{2}-\d{4}\b")
+RE_PERCENT = re.compile(r"(\d{1,2}(?:\.\d{1,2})?)\s*%")
+RE_TIME_COLON = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?\s*(AM|PM)?\b", re.I)
+RE_TIME_DOT = re.compile(r"(?<![$.\d,])\b([01]?\d|2[0-3])\.([0-5]\d)\b(?!\d|\.\d|\s*(?:AM|PM)?\s*(?:RM|USD|MYR|%))", re.I)
+RE_INVOICE_NO = re.compile(r"\b[A-Z]{1,6}[-/]?\d{2,6}[-/]?\d{0,6}\b")
+RE_RECEIPT_NO = re.compile(r"\b\d{3,4}-\d{1,4}-\d{4,10}\b")
+RE_MY_PHONE = re.compile(r"(?:tel|phone|fax|whatsapp|hp|h/p)?\s*[:.]?\s*(\+?6?0\d{1,2}[-\s]?\d{3,4}[-\s]?\d{3,4})", re.I)
+
+DATE_PATTERNS: list[tuple[re.Pattern, list[str]]] = [
+    (re.compile(r"\b(\d{4}-\d{2}-\d{2})\b"), ["%Y-%m-%d"]),
+    (re.compile(r"\b(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})\b"), ["%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y"]),
+    (re.compile(r"\b(\d{1,2}[/.-]\d{1,2}[/.-]\d{2})\b"), ["%d/%m/%y", "%d-%m-%y", "%d.%m.%y"]),
+    (re.compile(r"\b(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})\b"), ["%d %b %Y", "%d %B %Y"]),
+    (re.compile(r"\b(\d{1,2}[-/][A-Za-z]{3}[-/]\d{2,4})\b"), ["%d-%b-%Y", "%d-%b-%y", "%d/%b/%Y", "%d/%b/%y"]),
+    (re.compile(r"\b([A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})\b"), ["%b %d, %Y", "%B %d, %Y", "%b %d %Y", "%B %d %Y"]),
+]
+
+ANCHORS = {
+    "invoice_number": ["invoice no", "invoice number", "inv no", "inv.no", "inv #", "no invois", "no. invois",
+                       "resit no", "no resit", "receipt no", "receipt #", "bill no", "doc no", "tax invoice no",
+                       "ref no", "trans no", "order no", "slip no", "chk no", "check no"],
+    "issue_date":     ["date", "tarikh", "invoice date", "tarikh invois", "dated", "issued on"],
+    "issue_time":     ["time", "masa"],
+    "buyer_name":     ["bill to", "sold to", "customer", "pelanggan", "buyer", "kepada", "invoice to", "ship to"],
+    "total_tax_amount": ["sst", "gst", "service tax", "sales tax", "cukai", "tax", "total tax"],
+}
+
+TAX_TYPE_HINTS = {
+    "01": ["sales tax", "cukai jualan"],
+    "02": ["service tax", "cukai perkhidmatan", "svc tax", "service charge"],
+    "03": ["tourism tax", "cukai pelancongan"],
+    "06": ["not applicable", "zero rated", "tax exempt", "no tax"],
+}
+
+PAYMENT_MODE_HINTS = {
+    "01": ["cash", "tunai"],
+    "02": ["cheque", "cek"],
+    "03": ["bank transfer", "online transfer", "pindahan bank", "fpx", "duitnow", "ibg", "transfer"],
+    "04": ["credit card", "visa", "mastercard", "master card", "amex", "kad kredit", "credit"],
+    "05": ["debit card", "kad debit", "debit", "mydebit"],
+    "06": ["e-wallet", "ewallet", "touch n go", "touch 'n go", "tng", "grabpay", "boost", "shopeepay",
+           "setel", "bigpay", "qr pay", "qrpay", "wallet"],
+    "07": ["digital bank"],
+}
+
+GENERIC_TITLES = {
+    "invoice", "tax invoice", "receipt", "official receipt", "cash bill", "cash sales", "cash sale",
+    "quotation", "statement", "credit note", "debit note", "simplified invoice", "e-invoice",
+    "resit", "invois", "invois cukai", "sebut harga", "penyata", "bill", "sales receipt", "customer copy",
+    "duplicate copy", "copy", "welcome", "thank you",
+}
+COMPANY_SUFFIXES = ("SDN BHD", "SDN. BHD", "BHD", "BERHAD", "ENTERPRISE", "TRADING", "RESTORAN",
+                    "RESTAURANT", "CAFE", "KEDAI", "PLT", "PBC", "LLC", "LTD", "INC", "CORP", "LLP",
+                    "PHARMACY", "FARMASI", "KLINIK", "CLINIC", "MART", "STORE", "SUPERMARKET", "BISTRO")
+
+
+@dataclass
+class FieldResult:
+    key: str
+    value: str | None
+    confidence: float
+    source: str
+    candidates: list[str]
+    bbox: tuple[int, int, int, int] | None = None
+
+    def dict(self) -> dict:
+        return asdict(self)
+
+
+# ── Helpers ──────────────────────────────────────────────────────────────────
+def _norm(s: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", s.lower())).strip()
+
+
+def _find_anchor_lines(result: OcrResult, keys: list[str]) -> list[tuple[Line, str]]:
+    hits = []
+    for line in result.lines:
+        t = _norm(line.text)
+        for k in keys:
+            if k in t:
+                hits.append((line, k))
+                break
+    return hits
+
+
+def _value_after_anchor(line: Line, anchor: str) -> str | None:
+    t = line.text
+    idx = _norm(t).find(anchor)
+    if idx < 0:
+        return None
+    # map the normalised index back approximately: search the raw text case-insensitively
+    m = re.search(re.escape(anchor).replace(r"\ ", r"\s*"), t, re.I)
+    tail = t[m.end():] if m else t[idx + len(anchor):]
+    tail = re.sub(r"^[\s:.\-#=]+", "", tail).strip()
+    return tail or None
+
+
+# ── OCR confusion repair (for pattern fields) ────────────────────────────────
+TO_DIGIT = {"O": "0", "o": "0", "D": "0", "Q": "0", "U": "0", "I": "1", "l": "1", "|": "1", "!": "1",
+            "]": "1", ")": "1", "}": "1", "Z": "2", "z": "2", "S": "5", "s": "5", "B": "8", "G": "6",
+            "b": "6", "g": "9", "q": "9", "T": "7", "A": "4"}
+TO_ALPHA = {"€": "C", "(": "C", "[": "C", "0": "O", "1": "I", "5": "S", "8": "B", "6": "G"}
+TIN_PREFIXES = ("IG", "OG", "SG", "C", "D", "E", "F", "J", "K", "L", "N", "P", "PT", "TA", "TC", "TN", "TR", "TP", "TJ")
+
+
+def _digits(s: str) -> str:
+    return "".join(TO_DIGIT.get(ch, ch) for ch in s)
+
+
+def _repair_tin(token: str) -> str | None:
+    t = re.sub(r"[^A-Za-z0-9€(\[\])|!}]", "", token)
+    if not (9 <= len(t) <= 14):
+        return None
+    for plen in (2, 1):
+        if len(t) <= plen:
+            continue
+        head = "".join(TO_ALPHA.get(ch, ch) for ch in t[:plen]).upper()
+        tail = _digits(t[plen:])
+        if head in TIN_PREFIXES and tail.isdigit() and 9 <= len(tail) <= 12:
+            return head + tail
+    return None
+
+
+def _repair_sst(token: str) -> str | None:
+    t = re.sub(r"[^A-Za-z0-9€(\[\])|!}-]", "", token)
+    parts = t.split("-")
+    if len(parts) != 3:
+        return None
+    a, b, c = parts
+    if len(a) != 3 or len(b) != 4 or len(c) != 8:
+        return None
+    head = "".join(TO_ALPHA.get(ch, ch) for ch in a[:1]).upper() + _digits(a[1:])
+    cand = f"{head}-{_digits(b)}-{_digits(c)}"
+    return cand if RE_SST.fullmatch(cand) else None
+
+
+def _tokens_near(result: OcrResult, labels: list[str]) -> list[str]:
+    near: list[str] = []
+    for line in result.lines:
+        t = _norm(line.text)
+        if any(lb in t for lb in labels):
+            near.extend(line.text.replace(":", " ").split())
+    return near
+
+
+# ── Field extractors ─────────────────────────────────────────────────────────
+def extract_tin(result: OcrResult) -> FieldResult:
+    exact = list(dict.fromkeys(m.replace(" ", "").upper() for m in RE_TIN.findall(result.raw_text)))
+    # Matches "TIN: C 2345678901" and "TIN:C2345678901" but not a TIN glued
+    # to the next token ("…8901SST") or an SST number.
+    if exact:
+        return FieldResult("tin", exact[0], 95 if len(exact) == 1 else 78, "pattern", exact)
+    for scope, conf in ((_tokens_near(result, ["tin", "no cukai", "tax id", "tax identification"]), 82),
+                        (result.raw_text.split(), 68)):
+        repaired = list(dict.fromkeys(r for r in (_repair_tin(tok) for tok in scope) if r))
+        if repaired:
+            return FieldResult("tin", repaired[0], conf, "pattern+repair", repaired)
+    return FieldResult("tin", None, 0, "pattern", [])
+
+
+def extract_sst(result: OcrResult) -> FieldResult:
+    exact = list(dict.fromkeys(RE_SST.findall(result.raw_text)))
+    if exact:
+        return FieldResult("sst", exact[0].upper(), 92, "pattern", exact)
+    for scope, conf in ((_tokens_near(result, ["sst", "sales tax", "service tax"]), 80),
+                        (result.raw_text.split(), 62)):
+        repaired = list(dict.fromkeys(r for r in (_repair_sst(tok) for tok in scope) if r))
+        if repaired:
+            return FieldResult("sst", repaired[0], conf, "pattern+repair", repaired)
+    return FieldResult("sst", None, 0, "pattern", [])
+
+
+def extract_registration_no(result: OcrResult, item_start: int) -> FieldResult:
+    suffixed = RE_BRN_SUFFIXED.search(result.raw_text)
+    if suffixed:
+        return FieldResult("registration_no", suffixed.group(1), 92, "pattern",
+                           [suffixed.group(1), suffixed.group(2)])
+    header_text = "\n".join(l.text for l in result.lines[:item_start])
+    anchored = RE_BRN_ANCHORED.search(header_text)
+    if anchored and not RE_SST.search(anchored.group(0)):
+        val = anchored.group(1).upper()
+        if not re.fullmatch(r"[A-Z]\d{2}-\d{4}", val[:8]):
+            return FieldResult("registration_no", val, 88, "anchor", [val])
+    brns = list(dict.fromkeys(RE_BRN.findall(header_text)))
+    # Exclude anything that is a phone number or a TIN-adjacent number.
+    brns = [b for b in brns if not re.search(r"\b0\d{9,10}\b", b)]
+    if not brns:
+        return FieldResult("registration_no", None, 0, "pattern", [])
+    return FieldResult("registration_no", brns[0], 78, "pattern", brns)
+
+
+def _parse_date(raw: str, fmts: list[str]) -> str | None:
+    for f in fmts:
+        try:
+            dt = datetime.strptime(raw.strip(), f)
+        except ValueError:
+            continue
+        if 2000 <= dt.year <= datetime.now().year + 1:
+            return dt.strftime("%Y-%m-%d")
+    return None
+
+
+_RE_GLUED_YEAR_TIME = re.compile(r"(\d{4})(\d{1,2}:\d{2})")
+
+
+def _unglue_datetime(text: str) -> str:
+    """OCR sometimes glues date and time: "25/08/20261:57:05PM". Re-insert the
+    one missing space so the boundary-anchored date/time patterns still work."""
+    return _RE_GLUED_YEAR_TIME.sub(r"\1 \2", text)
+
+
+def extract_date(result: OcrResult) -> FieldResult:
+    candidates: list[tuple[str, float]] = []
+    for line, _ in _find_anchor_lines(result, ANCHORS["issue_date"]):
+        text = _unglue_datetime(line.text)
+        for pat, fmts in DATE_PATTERNS:
+            for raw in pat.findall(text):
+                iso = _parse_date(raw, fmts)
+                if iso:
+                    candidates.append((iso, 93.0))
+    if not candidates:
+        text = _unglue_datetime(result.raw_text)
+        for pat, fmts in DATE_PATTERNS:
+            for raw in pat.findall(text):
+                iso = _parse_date(raw, fmts)
+                if iso:
+                    candidates.append((iso, 65.0))
+    if not candidates:
+        return FieldResult("issue_date", None, 0, "pattern", [])
+    seen: dict[str, float] = {}
+    for iso, c in candidates:
+        seen[iso] = max(seen.get(iso, 0), c)
+    best = max(seen.items(), key=lambda kv: kv[1])
+    conf = best[1] - (10 if len(seen) > 1 else 0)
+    return FieldResult("issue_date", best[0], conf, "anchor", list(seen.keys()))
+
+
+def _norm_time(m: re.Match) -> str:
+    hh, mm, ss, ampm = int(m.group(1)), m.group(2), m.group(3) or "00", (m.group(4) or "").upper()
+    if ampm == "PM" and hh < 12:
+        hh += 12
+    if ampm == "AM" and hh == 12:
+        hh = 0
+    return f"{hh:02d}:{mm}:{ss}"
+
+
+def extract_time(result: OcrResult) -> FieldResult:
+    search_lines = (_find_anchor_lines(result, ANCHORS["issue_time"]) +
+                    _find_anchor_lines(result, ANCHORS["issue_date"]))
+    for line, _ in search_lines:
+        text = _unglue_datetime(line.text)
+        m = RE_TIME_COLON.search(text)
+        if m:
+            return FieldResult("issue_time", _norm_time(m), 90, "anchor", [])
+        m = RE_TIME_DOT.search(text)
+        if m:
+            return FieldResult("issue_time", _norm_time(m), 82, "anchor", [])
+    m = RE_TIME_COLON.search(result.raw_text)
+    if m:
+        return FieldResult("issue_time", _norm_time(m), 55, "pattern", [])
+    return FieldResult("issue_time", None, 0, "pattern", [])
+
+
+RE_INV_LABELLED = re.compile(r"\b(?:tax\s+invoice|invoice|inv|receipt|resit|bill|doc|order|ref)\s*(?:no|number|#)?\.?\s*[:#]\s*"
+                             r"([A-Z0-9][A-Z0-9\-/]{2,})", re.I)
+
+
+def extract_invoice_number(result: OcrResult, item_start: int) -> FieldResult:
+    for line in result.lines:
+        m = RE_INV_LABELLED.search(line.text)
+        if m and any(ch.isdigit() for ch in m.group(1)) and not RE_SST.search(m.group(1)) \
+                and not re.fullmatch(r"\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}", m.group(1)):
+            return FieldResult("invoice_number", m.group(1), 88, "anchor", [m.group(1)])
+    for line, anchor in _find_anchor_lines(result, ANCHORS["invoice_number"]):
+        tail = _value_after_anchor(line, anchor)
+        if tail:
+            token = tail.split()[0].strip(":#").strip()
+            if len(token) >= 3 and any(ch.isdigit() for ch in token):
+                return FieldResult("invoice_number", token, 90, "anchor", [token])
+    head = result.lines[:max(item_start, 1)]
+    for line in head:
+        m = RE_RECEIPT_NO.search(line.text)
+        if m:
+            return FieldResult("invoice_number", m.group(0), 60, "position", [m.group(0)])
+    for line in head:
+        if RE_SST.search(line.text) or RE_TIN.search(line.text):
+            continue
+        m = RE_INVOICE_NO.search(line.text)
+        if m and any(ch.isdigit() for ch in m.group(0)) and not re.fullmatch(r"[A-Z]{1,2}\d{2}", m.group(0)):
+            return FieldResult("invoice_number", m.group(0), 55, "position", [m.group(0)])
+    return FieldResult("invoice_number", None, 0, "anchor", [])
+
+
+def extract_supplier_name(result: OcrResult, item_start: int) -> FieldResult:
+    if not result.lines:
+        return FieldResult("supplier_name", None, 0, "position", [])
+    head = result.lines[:max(item_start, 1)]
+    bill_to_idx = next((i for i, l in enumerate(head)
+                        if "bill to" in _norm(l.text) or "kepada" in _norm(l.text)), None)
+    cand_lines = head[:bill_to_idx] if bill_to_idx else head[:max(1, min(len(head), 8))]
+
+    def clean(text: str) -> str:
+        # drop "(202501213322(821012025-K))"-style registration suffixes
+        return re.sub(r"\(.*?\)+|\[.*?\]", " ", text).strip(" ,.-|")
+
+    def usable(l: Line) -> bool:
+        body = clean(l.text)
+        t = _norm(body)
+        if not t or t in GENERIC_TITLES:
+            return False
+        if not re.search(r"[A-Za-z]{3}", body):
+            return False
+        if re.search(r"\d{5,}", body) or _items.ADDRESS_LIKE.search(body):
+            return False
+        if any(p.search(body) for p in _items.NON_ITEM):
+            return False
+        if re.search(r"\b(tin|sst|gst|tel|fax|email|reg|roc|co\.? no|terms|your ref|our ref|d/o|attn|page|"
+                     r"date|tarikh|time|cashier|invoice|invois|resit|receipt|bill to|sold to|ship to)\b", t):
+            return False
+        return True
+
+    top_lines = [l for l in cand_lines if usable(l)]
+    if not top_lines:
+        return FieldResult("supplier_name", None, 0, "position", [])
+
+    median_h = sorted(l.height for l in head)[len(head) // 2] if head else 1.0
+
+    def score(line: Line) -> float:
+        # Height is capped at 2x the page's typical line: a logo rendered as
+        # text ("watsons") is huge but rarely the legal name.
+        h = min(line.height, 2.0 * median_h)
+        avg_conf = line.conf
+        has_suffix = any(s in line.text.upper() for s in COMPANY_SUFFIXES)
+        n_alpha = len(re.findall(r"[A-Za-z]", line.text))
+        n_words = len(clean(line.text).split())
+        pos = 1.0 - 0.06 * min(cand_lines.index(line), 8)       # earlier lines win ties
+        return h * (2.2 if has_suffix else 1.0) * (avg_conf / 100) * (1.0 if n_alpha >= 6 else 0.6) \
+            * (1.0 if 2 <= n_words <= 8 else 0.8) * pos
+
+    ranked = sorted(top_lines, key=score, reverse=True)
+    best = ranked[0]
+    value = clean(best.text)
+    m = re.search(r"\bbill\s*to\b|\bkepada\b", value, re.I)
+    if m:
+        value = value[:m.start()].strip(" ,.-|")
+    has_suffix = any(s in value.upper() for s in COMPANY_SUFFIXES)
+    conf = min(92.0, best.conf) if has_suffix else min(70.0, best.conf)
+    return FieldResult("supplier_name", value, conf, "position", [l.text for l in ranked[:3]])
+
+
+def extract_buyer_name(result: OcrResult, item_start: int) -> FieldResult:
+    for line, anchor in _find_anchor_lines(result, ANCHORS["buyer_name"]):
+        tail = _value_after_anchor(line, anchor)
+        if tail and re.search(r"[A-Za-z]{2}", tail) and not re.match(r"(?i)(id|no|code|copy)\b", tail):
+            return FieldResult("buyer_name", tail.strip(" :"), 80, "anchor", [tail])
+    return FieldResult("buyer_name", None, 0, "anchor", [])
+
+
+def extract_tax_type(result: OcrResult, summary: _items.Summary) -> FieldResult:
+    text = _norm(result.raw_text)
+    if summary.tax_lines:
+        codes = [tl.type_code for tl in summary.tax_lines]
+        if all(c == "SST" for c in codes):
+            return FieldResult("tax_type_code", "02", 55, "anchor", ["02", "01"])
+        code = next((c for c in codes if c != "SST"), codes[0])
+        return FieldResult("tax_type_code", code, 85, "anchor", list(dict.fromkeys(codes)))
+    for code, hints in TAX_TYPE_HINTS.items():
+        if any(h in text for h in hints):
+            return FieldResult("tax_type_code", code, 75, "anchor", [code])
+    if "sst" in text or "gst" in text:
+        return FieldResult("tax_type_code", "02", 50, "anchor", ["02", "01"])
+    if summary.total_tax_amount and summary.total_tax_amount > 0:
+        return FieldResult("tax_type_code", "02", 35, "default", ["02", "01", "06"])
+    return FieldResult("tax_type_code", "06", 60, "default", ["06"])
+
+
+def extract_payment_mode(result: OcrResult) -> FieldResult:
+    for line in reversed(result.lines):
+        t = _norm(line.text)
+        if "cash sales" in t or "cash bill" in t or "cash sale" in t:
+            continue        # document-type header, not a tender line
+        if re.search(r"\b(change|baki|balance)\b", t):
+            continue        # "CHANGE CASH 0.00" says nothing about how it was paid
+        for code, hints in PAYMENT_MODE_HINTS.items():
+            if any(re.search(r"(?<![a-z])" + re.escape(h) + r"(?![a-z])", t) for h in hints):
+                return FieldResult("payment_mode", code, 80, "anchor", [code])
+    return FieldResult("payment_mode", None, 0, "pattern", [])
+
+
+def extract_supplier_phone(result: OcrResult) -> FieldResult:
+    for line in result.lines:
+        if not any(k in _norm(line.text) for k in ("tel", "phone", "fax", "whatsapp", "hp", "h p")):
+            continue
+        m = RE_MY_PHONE.search(line.text)
+        if m:
+            digits = re.sub(r"[-\s]", "", m.group(1))
+            return FieldResult("supplier_phone", digits, 85, "anchor", [digits])
+    return FieldResult("supplier_phone", None, 0, "anchor", [])
+
+
+def extract_currency(result: OcrResult) -> FieldResult:
+    t = result.raw_text.upper()
+    for cur in ("USD", "SGD", "EUR", "GBP", "AUD", "JPY", "CNY", "THB", "IDR"):
+        if re.search(r"\b" + cur + r"\b", t) and "MYR" not in t and " RM" not in t:
+            return FieldResult("currency", cur, 70, "pattern", [cur])
+    return FieldResult("currency", "MYR", 90 if ("RM" in t or "MYR" in t) else 60, "default", ["MYR"])
+
+
+def document_context(result: OcrResult) -> dict:
+    """Signals for the classifier and the UBL builder (document scenario)."""
+    t = _norm(result.raw_text)
+    return {
+        "is_self_billed": "self-billed" in result.raw_text.lower() or "self billed" in t,
+        "is_credit_note": "credit note" in t or "nota kredit" in t,
+        "is_debit_note": "debit note" in t or "nota debit" in t,
+        "is_refund_note": "refund note" in t,
+        "is_tax_invoice": "tax invoice" in t or "invois cukai" in t,
+        "mentions_ecommerce": any(k in t for k in ("shopee", "lazada", "tiktok shop", "marketplace", "order id")),
+    }
+
+
+def _apply_supplier_memory(field_map: dict[str, FieldResult]) -> None:
+    """
+    Most receipts print no TIN and no SST number.  If this supplier has been
+    confirmed before, fill the gaps from the remembered profile (source
+    "memory") and correct a slightly mis-OCR'd supplier name to the confirmed
+    spelling.  Printed values are never overwritten by memory.
+    """
+    try:
+        store = get_store()
+    except Exception:                                    # pragma: no cover
+        return
+    name = field_map["supplier_name"].value if field_map.get("supplier_name") else None
+    tin = field_map["tin"].value if field_map.get("tin") else None
+    prof = store.supplier_profile(name, tin)
+    if not prof:
+        return
+    for key in ("tin", "registration_no", "sst", "supplier_phone"):
+        val = prof.get(key)
+        f = field_map.get(key)
+        if val and f is not None and not f.value:
+            field_map[key] = FieldResult(key, val, 85.0, "memory", [val])
+    if prof.get("supplier_name") and field_map.get("supplier_name"):
+        f = field_map["supplier_name"]
+        if f.value != prof["supplier_name"]:
+            f.candidates = [prof["supplier_name"]] + [c for c in f.candidates if c != prof["supplier_name"]]
+            f.value = prof["supplier_name"]
+            f.confidence = max(f.confidence, 90.0)
+            f.source = "memory"
+
+
+# ── Orchestrator ─────────────────────────────────────────────────────────────
+def extract_all(result: OcrResult) -> dict:
+    items, unparsed, item_start, summary_start = _items.extract_items(result)
+    summary = _items.extract_summary(result, summary_start)
+
+    text = _norm(result.raw_text)
+    # "Tax Invoice" in the title is NOT evidence that tax was charged.
+    tax_evidence = bool(summary.tax_lines) or bool(
+        re.search(r"(?<![a-z])(sst|gst|cukai|service tax|sales tax)(?![a-z])", text))
+    checks = _items.reconcile(items, summary, tax_evidence=tax_evidence)
+
+    fields = [
+        extract_supplier_name(result, item_start),
+        extract_tin(result),
+        extract_registration_no(result, item_start),
+        extract_sst(result),
+        extract_invoice_number(result, item_start),
+        extract_date(result),
+        extract_time(result),
+        extract_buyer_name(result, item_start),
+        extract_currency(result),
+        extract_payment_mode(result),
+        extract_supplier_phone(result),
+        extract_tax_type(result, summary),
+    ]
+    field_map = {f.key: f for f in fields}
+
+    def money_field(key: str, value: float | None, conf_key: str | None = None) -> FieldResult:
+        src = summary.sources.get(conf_key or key, "derived" if value is not None else "none")
+        conf = summary.confidence.get(conf_key or key, 0.0) if value is not None else 0.0
+        return FieldResult(key, f"{value:.2f}" if value is not None else None, conf, src, [])
+
+    field_map["subtotal"] = money_field("subtotal", summary.subtotal)
+    field_map["discount_amount"] = money_field("discount_amount", summary.discount_amount if summary.discount_amount else None)
+    field_map["charge_amount"] = money_field("charge_amount", summary.charge_amount if summary.charge_amount else None)
+    field_map["total_excluding_tax"] = money_field("total_excluding_tax", summary.total_excluding_tax)
+    field_map["total_tax_amount"] = money_field("total_tax_amount", summary.total_tax_amount)
+    field_map["total_including_tax"] = money_field("total_including_tax", summary.total_including_tax, "total_payable")
+    field_map["rounding_amount"] = money_field("rounding_amount", summary.rounding_amount)
+    field_map["total_payable"] = money_field("total_payable", summary.total_payable)
+    rate = next((tl.rate for tl in summary.tax_lines if tl.rate is not None), None)
+    field_map["tax_rate"] = FieldResult("tax_rate", f"{rate:g}" if rate is not None else None,
+                                        85 if rate is not None else 0, "anchor", [])
+
+    _apply_supplier_memory(field_map)
+
+    for f in field_map.values():
+        f.confidence = max(0.0, min(99.0, round(f.confidence, 1)))
+
+    return {
+        "fields": {k: v.dict() for k, v in field_map.items()},
+        "items": [i.dict() for i in items],
+        "summary": summary.dict(),
+        "checks": [c.dict() for c in checks],
+        "unparsed_items": unparsed,
+        "context": document_context(result),
+        "regions": {"item_start_line": item_start, "summary_start_line": summary_start},
+    }

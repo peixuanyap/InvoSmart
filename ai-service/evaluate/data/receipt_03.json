@@ -1,0 +1,15 @@
+{
+  "supplier_name": "Watson's Personal Care Stores Sdn Bhd",
+  "registration_no": "289892V",
+  "sst": "W10-2408-32000022",
+  "subtotal": "59.00",
+  "total_payable": "59.00",
+  "payment_mode": "03",
+  "items": [
+    {"description": "L/BOY B/WSH MOISTU", "quantity": 1, "unit_price": 22.90, "total_excluding_tax": 22.90, "classification_code": "022"},
+    {"description": "L/BOY B/WSH LAVEND", "quantity": 1, "unit_price": 22.90, "total_excluding_tax": 0.10, "classification_code": "022"},
+    {"description": "SHOK BW GREEN FRES", "quantity": 1, "unit_price": 22.50, "total_excluding_tax": 18.00, "classification_code": "022"},
+    {"description": "SHOK BW GREEN FRES", "quantity": 1, "unit_price": 22.50, "total_excluding_tax": 18.00, "classification_code": "022"},
+    {"description": "WS BASKET TRACKING", "quantity": 1, "unit_price": 0.00, "total_excluding_tax": 0.00, "classification_code": "022"}
+  ]
+}

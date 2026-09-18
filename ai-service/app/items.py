@@ -1,0 +1,1273 @@
+"""
+Stage 4b — line-item table, bill summary and arithmetic reconciliation.
+
+Why a rewrite: the old parser matched whole OCR *lines* against a handful of
+row-shaped regexes.  Anything the regexes did not anticipate (a per-item
+"Saving (6.99)" row, a bill-level "Discount 10%", a "SST 6%" row inside the
+table, a tax-code flag "S"/"Z" after the amount, price-before-qty layouts)
+either produced a wrong item or dropped it.  This module instead reasons
+about TOKENS WITH X-COORDINATES:
+
+  1. classify every token (money / percent / barcode / qty / index / text),
+  2. find the item region (header row .. first summary row),
+  3. learn where the AMOUNT column is from the data itself (the rightmost
+     money tokens cluster),
+  4. walk rows with a small state machine that distinguishes
+        ITEM rows, wrapped DESCRIPTION rows, numbers-only DATA rows and
+        MODIFIER rows (discount / tax / free-of-charge) that attach to the
+        item directly above them,
+  5. parse the summary block (subtotal, bill discount, service charge, one
+     or more tax lines, rounding, total, payment, change),
+  6. reconcile everything arithmetically, choosing between the two legal
+     readings of a discounted line (printed amount is NET vs GROSS) by
+     whichever makes the receipt add up, and allocate bill-level tax to
+     lines the way the LHDN UBL schema needs it (tax per line).
+
+Every LineItem carries the fields LHDN's line-level schema asks for:
+subtotal (qty*price, before discount), discount amount/rate, charge amount,
+total_excluding_tax (net), tax type / rate / amount, total_including_tax.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field, asdict
+
+from .ocr import Line, OcrResult, Word
+
+# ── Token patterns ───────────────────────────────────────────────────────────
+_MONEY_CORE = r"(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}"
+RE_MONEY_TOKEN = re.compile(
+    r"^(?P<open>\()?(?P<neg>-)?(?:RM|MYR|\$)?\s*(?P<num>" + _MONEY_CORE + r")(?P<neg2>-)?(?P<close>\))?(?P<flag>[A-Z]{1,3})?$",
+    re.I)
+# "189,00" — a decimal point misread as a comma
+RE_MONEY_COMMA = re.compile(r"^\(?-?(?:RM)?(\d{1,3}(?:\.\d{3})*),(\d{2})\)?$", re.I)
+RE_PERCENT = re.compile(r"^(\d{1,2}(?:\.\d{1,2})?)%$")
+RE_BARCODE = re.compile(r"^\d{8,14}$")
+RE_INT = re.compile(r"^\d{1,3}$")
+RE_QTY_DEC = re.compile(r"^\d{1,3}\.\d{1,3}$")           # 1.000 / 2.5 (weights)
+RE_QTY_X = re.compile(r"^(?:x|X)?(\d{1,3}(?:\.\d{1,3})?)(?:x|X|@)?$")
+RE_INDEX = re.compile(r"^\d{1,2}[.):]?$")
+RE_TAXFLAG = re.compile(r"^(SR|ZRL|ZR|ES|OS|TX|S|Z|E|T|N|A|B|C)$")
+RE_UOM = re.compile(r"^(?:\d+(?:\.\d+)?)?(ml|l|g|kg|mg|pcs|pc|pkt|pack|unit|units|nos|ea|box|btl|ctn|set|pair|hr|hrs|kwh|m|cm|mm)$", re.I)
+
+RE_ALPHA = re.compile(r"[A-Za-z]{2,}")
+
+HEADER_WORDS = {"description", "desc", "item", "items", "perihal", "butiran", "barang", "product", "particulars",
+                "qty", "quantity", "kuantiti", "kty", "unit", "price", "harga", "amount", "amt", "jumlah",
+                "total", "rm", "disc", "discount", "tax", "sst", "code", "no"}
+
+# ── Keyword families (bilingual; matched on a normalised lowercase string) ──
+KW = {
+    "subtotal": ["subtotal", "sub total", "sub-total", "sub tot", "jumlah kecil", "sub jumlah", "gross total",
+                 "total before", "amount before", "total excl", "jumlah sebelum", "total sales", "sales total",
+                 "total amount excl", "net sales"],
+    "discount": ["discount", "disc", "diskaun", "less", "rebate", "saving", "savings", "promo", "promotion",
+                 "coupon", "voucher", "markdown", "offer", "potongan", "member disc", "you save", "you saved",
+                 "jimat", "penjimatan"],
+    "charge": ["service charge", "svc charge", "svc chg", "service chg", "s/c", "s.c.", "caj perkhidmatan",
+               "delivery charge", "delivery fee", "packaging", "surcharge", "handling", "caj penghantaran",
+               "processing fee", "admin fee"],
+    "tax": ["sst", "gst", "service tax", "sales tax", "tourism tax", "cukai", "tax", "vat", "svc tax",
+            "s.tax", "sv tax", "levy"],
+    "rounding": ["rounding", "round adj", "round", "pembundaran", "adj", "adjustment", "rnd"],
+    "total": ["nett total", "net total", "grand total", "total payable", "total amount", "amount due",
+              "amount payable", "jumlah besar", "jumlah perlu dibayar", "jumlah bayaran", "total due",
+              "balance due", "total incl", "total inclusive", "total (incl", "total rm", "total:", "total",
+              "jumlah", "net payable", "nett payable", "total bill", "bill total", "amt due", "amount payable"],
+    "payment": ["cash", "tunai", "card", "kad", "credit", "debit", "visa", "master", "mastercard", "amex",
+                "tng", "touch n go", "touch 'n go", "grabpay", "grab pay", "boost", "shopeepay", "e-wallet",
+                "ewallet", "duitnow", "qr", "fpx", "online", "tendered", "paid", "payment", "bayaran",
+                "received", "diterima", "cheque", "cek", "transfer", "wallet", "prepaid", "deposit"],
+    "change": ["change", "baki", "balance", "refund", "wang baki"],
+    "count": ["total item", "total items", "total qty", "no of item", "item count", "bilangan", "qty:", "items:",
+              "total quantity", "no. of items", "number of items"],
+    "foc": ["foc", "free", "percuma", "complimentary", "f.o.c"],
+    "words": ["ringgit malaysia", "amount in words", "jumlah dalam perkataan", "malaysian ringgit", "ringgit only"],
+    "inclusive": ["inclusive", "incl.", "incl of", "includes", "included", "termasuk", "inc. sst", "inc sst",
+                  "incl sst", "incl gst", "price include"],
+}
+
+TAX_TYPE_BY_KEYWORD = [
+    ("01", ["sales tax", "cukai jualan", "s.tax", "sales"]),
+    ("02", ["service tax", "cukai perkhidmatan", "svc tax", "sv tax", "service"]),
+    ("03", ["tourism tax", "cukai pelancongan", "ttx"]),
+    ("04", ["high value", "hvgt"]),
+    ("05", ["sales tax on low value", "lvg"]),
+]
+
+_ADDRESS_KW = re.compile(r"\bjalan\b|\bjln\b|\blorong\b|\btaman\b|\bpersiaran\b|\blebuh\b|\bkampung\b|\bkg\b|"
+                         r"\bwisma\b|\bmenara\b|\bblok\b|\bblock\b|\bbandar\b|\bseksyen\b|\bkuala lumpur\b|"
+                         r"\bselangor\b|\bjohor\b|\bpenang\b|\bpulau pinang\b|\bsabah\b|\bsarawak\b|\bmelaka\b|"
+                         r"\bperak\b|\bkedah\b|\bpahang\b|\bnegeri sembilan\b|\bterengganu\b|\bkelantan\b|\bperlis\b", re.I)
+
+
+class _AddressMatcher:
+    """An address line has a street/state keyword AND a number or commas;
+    a dish called "Nasi Goreng Kampung" has the keyword only."""
+    def search(self, text: str):
+        if _ADDRESS_KW.search(text) and (re.search(r"\d", text) or "," in text):
+            return True
+        if len(re.findall(",", text)) >= 2:
+            return True
+        return None
+
+
+ADDRESS_LIKE = _AddressMatcher()
+NON_ITEM = [
+    re.compile(r"\bpage\s+\d+\s+of\s+\d+\b", re.I),
+    re.compile(r"@[\w.-]+\.\w+|https?://|www\.", re.I),
+    re.compile(r"\btel\b|\bphone\b|\bfax\b|\bwhatsapp\b|\bemail\b", re.I),
+    re.compile(r"\btid\b\s*:|\bapproval\s*code\b|\bmid\b\s*:|\bref\s*no\b|\btrace\b", re.I),
+    re.compile(r"\bcustomer\s*id\b|\bpoint\s*(opening|collection|redemption|balance)\b|\bmember\b", re.I),
+    re.compile(r"\bcashier\b|\bcounter\b|\bterminal\b|\bpos\s*id\b|\btable\b\s*(no|:)", re.I),
+    re.compile(r"\b(?:date|tarikh|time|masa)\b\s*:?\s*\d", re.I),
+    re.compile(r"\b(?:invoice|inv|receipt|resit|bill|doc)\b\s*(?:no|number|#)", re.I),
+]
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9%()./:'&\- ]", " ", s.lower())).strip()
+
+
+def _has_kw(text: str, family: str) -> bool:
+    t = " " + _norm(text) + " "
+    for k in KW[family]:
+        if k in t:
+            # Word-boundary guard for very short keys ("disc", "less", "adj", "round", "tax").
+            if len(k) <= 5 and not re.search(r"(?<![a-z])" + re.escape(k) + r"(?![a-z])", t):
+                continue
+            return True
+    return False
+
+
+# ── Token typing ─────────────────────────────────────────────────────────────
+@dataclass
+class Tok:
+    word: Word
+    kind: str               # money | percent | barcode | int | qtydec | taxflag | text | index | uom
+    value: float | None = None
+    negative: bool = False
+    flag: str | None = None
+
+    @property
+    def text(self) -> str:
+        return self.word.text
+
+    @property
+    def x(self) -> int:
+        return self.word.x
+
+    @property
+    def right(self) -> int:
+        return self.word.right
+
+
+def money_value(text: str) -> tuple[float, bool, str | None] | None:
+    """Parse a single money token -> (abs_value, is_negative, trailing_flag)."""
+    t = text.strip()
+    m = RE_MONEY_TOKEN.match(t)
+    if m:
+        val = float(m.group("num").replace(",", ""))
+        neg = bool(m.group("neg") or m.group("neg2") or (m.group("open") and m.group("close")))
+        return val, neg, (m.group("flag") or None)
+    m = RE_MONEY_COMMA.match(t)
+    if m:
+        val = float(m.group(1).replace(".", "") + "." + m.group(2))
+        neg = t.startswith("(") or t.startswith("-")
+        return val, neg, None
+    return None
+
+
+def type_token(w: Word, prev: Tok | None) -> Tok:
+    t = w.text.strip()
+    mv = money_value(t)
+    if mv:
+        val, neg, flag = mv
+        return Tok(w, "money", val, neg, flag)
+    if t in ("-", "(", ")"):                 # detached sign/parenthesis → merge into neighbour
+        return Tok(w, "sign", None, t == "-")
+    if t.lower() in ("x", "@", "*", "at"):   # "2 x 8.50" / "3.50 @ 2" connectors
+        return Tok(w, "op")
+    m = RE_PERCENT.match(t)
+    if m:
+        return Tok(w, "percent", float(m.group(1)))
+    if RE_BARCODE.match(t):
+        return Tok(w, "barcode")
+    if RE_TAXFLAG.match(t):
+        return Tok(w, "taxflag", flag=t.upper())
+    if RE_UOM.match(t):
+        return Tok(w, "uom")
+    if RE_INT.match(t):
+        return Tok(w, "int", float(t))
+    if RE_QTY_DEC.match(t):
+        return Tok(w, "qtydec", float(t))
+    m = RE_QTY_X.match(t)
+    if m and (t[0] in "xX@" or t[-1] in "xX@"):
+        return Tok(w, "int", float(m.group(1)))
+    if RE_INDEX.match(t):
+        return Tok(w, "index", float(re.sub(r"\D", "", t)))
+    return Tok(w, "text")
+
+
+RE_CODE_GLUED = re.compile(r"^(\d{4,14})([A-Za-z/][A-Za-z/&'.-]*)$")   # "1004565L/BOY"
+
+
+def _split_glued_code(words: list[Word]) -> list[Word]:
+    """POS receipts print a product code glued to the name: "1004565L/BOY"."""
+    if not words:
+        return words
+    w = words[0]
+    m = RE_CODE_GLUED.match(w.text)
+    if not m:
+        return words
+    code, rest = m.group(1), m.group(2)
+    unit = w.w / max(len(w.text), 1)
+    a = Word(code, w.conf, w.x, w.y, int(unit * len(code)), w.h, w.frag)
+    b = Word(rest, w.conf, w.x + int(unit * len(code)), w.y, max(int(unit * len(rest)), 1), w.h, w.frag)
+    return [a, b] + words[1:]
+
+
+def tokenize(line: Line) -> list[Tok]:
+    toks: list[Tok] = []
+    prev = None
+    words = _split_glued_code(line.words)
+    for idx, w in enumerate(words):
+        tk = type_token(w, prev)
+        # A leading 4-7 digit number followed by text is a product code, not a
+        # quantity ("88084 L/BOY B/WSH", "95448 WS BASKET").
+        if idx == 0 and re.fullmatch(r"\d{4,7}", w.text) and len(words) > 1 \
+                and not RE_MONEY_TOKEN.match(words[1].text):
+            tk = Tok(w, "barcode")
+        # "1.00 UNIT": a money-shaped number directly before a unit-of-measure
+        # is a quantity.
+        if tk.kind == "money" and idx + 1 < len(words) and RE_UOM.match(words[idx + 1].text) \
+                and not RE_UOM.match(w.text):
+            tk = Tok(w, "qtydec", tk.value)
+        # Fold a detached "-" or "(" into the following money token, and a
+        # detached ")" / "-" into the preceding one:  "( 6.99 )", "6.99 -".
+        if tk.kind == "sign":
+            if toks and toks[-1].kind == "money" and tk.text in (")", "-"):
+                toks[-1].negative = True
+                continue
+            toks.append(tk)
+            continue
+        if tk.kind == "money" and toks and toks[-1].kind == "sign" and toks[-1].text in ("-", "("):
+            tk.negative = True
+            toks.pop()
+        toks.append(tk)
+        prev = tk
+    return [t for t in toks if t.kind != "sign"]
+
+
+def _text_of(toks: list[Tok]) -> str:
+    return " ".join(t.text for t in toks if t.kind in ("text", "uom", "index", "int", "qtydec", "percent", "taxflag"))
+
+
+def _desc_of(toks: list[Tok]) -> str:
+    """Description = the text-ish tokens (keeps sizes like 50ML, drops money/barcode
+    and a bare unit word that follows a quantity: "1.00 UNIT")."""
+    parts = []
+    for i, t in enumerate(toks):
+        if t.kind == "uom" and not re.search(r"\d", t.text) and i > 0 and toks[i - 1].kind in ("int", "qtydec", "money"):
+            continue
+        if t.kind in ("text", "uom", "percent"):
+            parts.append(t.text)
+    return re.sub(r"\s{2,}", " ", " ".join(parts)).strip(" .:-|*#")
+
+
+# ── Data model ───────────────────────────────────────────────────────────────
+@dataclass
+class LineItem:
+    line_number: int
+    description: str
+    quantity: float
+    unit_price: float
+    subtotal: float                       # qty * unit_price (before discount)
+    discount_amount: float = 0.0
+    discount_rate: float | None = None
+    charge_amount: float = 0.0
+    total_excluding_tax: float = 0.0      # net of line discount, before tax
+    tax_type_code: str = "06"             # LHDN TaxTypes: 01 sales, 02 service, 06 N/A, E exempt
+    tax_rate: float | None = None
+    tax_amount: float = 0.0
+    total_including_tax: float = 0.0
+    unit_code: str = "C62"
+    barcode: str | None = None
+    printed_amount: float | None = None   # what the receipt showed in the amount column
+    amount_is_net: bool | None = None
+    confidence: float = 0.0
+    flags: list[str] = field(default_factory=list)
+    classification_code: str | None = None
+    classification_confidence: float = 0.0
+    classification_alternatives: list[dict] = field(default_factory=list)
+    classification_source: str | None = None
+
+    def dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
+class TaxLine:
+    type_code: str
+    rate: float | None
+    amount: float
+    label: str
+
+
+@dataclass
+class Summary:
+    subtotal: float | None = None
+    discount_amount: float = 0.0
+    discount_rate: float | None = None
+    charge_amount: float = 0.0
+    charge_rate: float | None = None
+    tax_lines: list[TaxLine] = field(default_factory=list)
+    total_tax_amount: float | None = None
+    rounding_amount: float = 0.0
+    total_excluding_tax: float | None = None
+    total_including_tax: float | None = None
+    total_payable: float | None = None
+    paid_amount: float | None = None
+    change_amount: float | None = None
+    item_count: int | None = None
+    tax_inclusive: bool = False
+    sources: dict = field(default_factory=dict)   # field -> "printed" | "derived"
+    confidence: dict = field(default_factory=dict)
+
+    def dict(self) -> dict:
+        d = asdict(self)
+        return d
+
+
+@dataclass
+class Check:
+    name: str
+    ok: bool
+    detail: str
+
+    def dict(self) -> dict:
+        return asdict(self)
+
+
+# ── Region detection ─────────────────────────────────────────────────────────
+def _is_header_row(line: Line) -> bool:
+    words = [re.sub(r"[^a-z]", "", w.text.lower()) for w in line.words]
+    hits = sum(1 for w in words if w in HEADER_WORDS)
+    return hits >= 2 and hits >= len(words) * 0.5 and not any(type_token(w, None).kind == "money" for w in line.words)
+
+
+def _is_summary_start(line: Line, toks: list[Tok]) -> bool:
+    t = line.text
+    has_money = any(k.kind == "money" for k in toks)
+    if _has_kw(t, "count") or _has_kw(t, "words"):
+        return True
+    if (_has_kw(t, "subtotal") or _has_kw(t, "total")) and (has_money or len(toks) <= 4):
+        # "Total" inside a product name ("TOTAL CARE SHAMPOO 400ML  1  18.90  18.90")
+        # is guarded three ways: the label must START the row, a summary row
+        # carries at most ONE money value, and it has no quantity column.
+        n = _norm(t)
+        has_qty = any(k.kind in ("int", "qtydec", "barcode") for k in toks)
+        if has_qty and has_money:
+            return False
+        if any(n.startswith(k.split()[0]) for k in KW["subtotal"] + KW["total"]) or n.startswith("gross"):
+            return True
+        # Two-column layouts glue a note onto the totals row ("Notes : Total
+        # Amount Due 255.00 …"): accept when the text before the first money
+        # is short and ends with the total label.
+        text_part = " ".join(k.text for k in toks if k.kind not in ("money",))
+        return len(text_part.split()) <= 6 and bool(re.search(r"\b(total|jumlah|amount due|amount payable)\b", _norm(text_part)))
+    return False
+
+
+def _looks_like_item_start(toks: list[Tok]) -> bool:
+    """A row with a description and a money value in it, or 'N <text>'."""
+    has_text = any(k.kind == "text" for k in toks)
+    has_money = any(k.kind == "money" for k in toks)
+    if has_text and has_money:
+        return True
+    if has_money and any(k.kind in ("int", "qtydec", "op", "barcode") for k in toks):
+        return True          # numbers-only data row ("2 x 8.50  17.00")
+    if toks and toks[0].kind in ("index", "int") and has_text and len(toks) >= 2:
+        return True
+    return False
+
+
+def find_regions(result: OcrResult) -> tuple[int, int]:
+    """Return (first_item_line_idx, summary_start_idx) as indices into result.lines."""
+    lines = result.lines
+    header_idx = None
+    for i, ln in enumerate(lines):
+        if _is_header_row(ln):
+            header_idx = i
+            break
+
+    start = header_idx + 1 if header_idx is not None else None
+    if start is None:
+        # No header: the first row that looks like an item and is not part of
+        # the address/meta block (no address keywords, not a date/tel line).
+        for i, ln in enumerate(lines):
+            toks = tokenize(ln)
+            if _looks_like_item_start(toks) and not ADDRESS_LIKE.search(ln.text) \
+                    and not any(p.search(ln.text) for p in NON_ITEM) and not _is_summary_start(ln, toks):
+                start = i
+                break
+    if start is None:
+        return len(lines), len(lines)
+    if header_idx is None and start > 0:
+        # "Nasi Goreng" / "2 x 8.50  17.00": the numbers row was found first,
+        # its description is the text-only row directly above it.
+        prev = lines[start - 1]
+        ptoks = tokenize(prev)
+        first_has_text = any(k.kind == "text" for k in tokenize(lines[start]))
+        if not first_has_text and ptoks and all(k.kind in ("text", "uom", "index", "int") for k in ptoks) \
+                and not ADDRESS_LIKE.search(prev.text) and not any(p.search(prev.text) for p in NON_ITEM):
+            start -= 1
+
+    end = len(lines)
+    for i in range(start, len(lines)):
+        if _is_summary_start(lines[i], tokenize(lines[i])):
+            end = i
+            break
+    return start, end
+
+
+# ── Header column map (formal invoices) ─────────────────────────────────────
+COLUMN_LABELS = [
+    ("price", r"\b(price|harga|rate|u/price|u\.price)\b"),
+    ("qty", r"\b(qty|quantity|kuantiti|kty|unit|units)\b"),
+    ("discount", r"\b(disc|discount|diskaun|less)\b"),
+    ("subtotal", r"\b(sub ?total|subtotal|jumlah kecil)\b"),
+    ("excl", r"\b(excl|exclude|excluding|before tax|net)\b"),
+    ("tax", r"\b(tax|gst|sst|cukai|vat)\b"),
+    ("amount", r"\b(incl|including|inclusive|amount|amt|total|jumlah)\b"),
+]
+
+
+def _cluster_x(centres: list[float], tol: float) -> list[list[float]]:
+    out: list[list[float]] = []
+    for c in sorted(centres):
+        if out and c - out[-1][-1] <= tol:
+            out[-1].append(c)
+        else:
+            out.append([c])
+    return out
+
+
+def learn_columns(region: list[Line], header: Line | None, page_w: int) -> dict[str, float] | None:
+    """
+    Learn the numeric columns of a multi-column invoice table from the DATA
+    and assign their roles by ARITHMETIC, using header words only as a
+    tie-break.  Header text is unreliable on photographed invoices: two-row
+    headers ("Total Excl. / GST (RM)") get merged across columns by the
+    detector, and one fragment can span two columns.  The numbers themselves
+    cannot lie: the column whose values satisfy qty × value ≈ another column
+    is the unit price; the column that added to another gives the rightmost
+    column is the tax, and its partner is the amount excluding tax.
+    """
+    rows: list[list[Tok]] = []
+    for l in region:
+        toks = tokenize(l)
+        moneys = [t for t in toks if t.kind == "money"]
+        if len(moneys) < 2:
+            continue
+        first_text = next((i for i, t in enumerate(toks) if t.kind == "text"), None)
+        nums = [t for i, t in enumerate(toks) if t.kind in ("money", "qtydec", "int")
+                and (first_text is None or i > first_text)]
+        if nums:
+            rows.append(nums)
+    if not rows:
+        return None
+    tol = 0.035 * page_w
+    clusters = _cluster_x([(t.x + t.right) / 2.0 for r in rows for t in r], tol)
+    centres = [sum(c) / len(c) for c in clusters]
+    # value matrix: row -> cluster index -> Tok
+    grid: list[dict[int, Tok]] = []
+    for r in rows:
+        d: dict[int, Tok] = {}
+        for t in r:
+            cx = (t.x + t.right) / 2.0
+            k = min(range(len(centres)), key=lambda i: abs(centres[i] - cx))
+            if abs(centres[k] - cx) <= tol and k not in d:
+                d[k] = t
+        grid.append(d)
+    n = len(centres)
+    present = [sum(1 for d in grid if k in d) for k in range(n)]
+    keep = [k for k in range(n) if present[k] >= max(1, len(grid) // 2)]
+    if len(keep) < 2:
+        return None
+
+    def val(d: dict[int, Tok], k: int) -> float | None:
+        t = d.get(k)
+        return None if t is None or t.value is None else (-t.value if t.negative else t.value)
+
+    def close_all(f) -> bool:
+        checks = [f(d) for d in grid]
+        checks = [c for c in checks if c is not None]
+        return bool(checks) and all(checks) and len(checks) >= max(1, len(grid) // 2)
+
+    roles: dict[str, int] = {}
+    amount_k = keep[-1]
+    roles["amount"] = amount_k
+    # qty: a column whose tokens are not money-typed (qtydec/int) or whose header says qty
+    for k in keep:
+        toks_k = [d[k] for d in grid if k in d]
+        if toks_k and sum(1 for t in toks_k if t.kind in ("qtydec", "int")) >= len(toks_k) * 0.6:
+            roles["qty"] = k
+            break
+    money_cols = [k for k in keep if k not in roles.values()]
+
+    # price: qty × col ≈ some other column (or the amount)
+    if "qty" in roles:
+        q = roles["qty"]
+        for k in money_cols:
+            def f(d, k=k, q=q):
+                if q not in d or k not in d:
+                    return None
+                qv, pv = val(d, q), val(d, k)
+                if not qv:
+                    return None
+                return any(_close(qv * pv, val(d, j), 0.011) for j in keep if j != k and val(d, j) is not None)
+            if close_all(f):
+                roles["price"] = k
+                break
+    money_cols = [k for k in money_cols if k != roles.get("price")]
+
+    # tax + excl: col_t + col_e ≈ amount, col_t <= col_e
+    for kt in money_cols:
+        if kt == amount_k:
+            continue
+        for ke in money_cols:
+            if ke in (kt, amount_k):
+                continue
+            def f(d, kt=kt, ke=ke):
+                a, t, e = val(d, amount_k), val(d, kt), val(d, ke)
+                if None in (a, t, e):
+                    return None
+                return _close(t + e, a, 0.011) and t <= e
+            if close_all(f):
+                roles["tax"], roles["excl"] = kt, ke
+                break
+        if "tax" in roles:
+            break
+    # a tax column that is all zeros is identified by its header words
+    if "tax" not in roles and header is not None:
+        for kt in money_cols:
+            if kt == amount_k:
+                continue
+            if all(val(d, kt) == 0.0 for d in grid if kt in d) and _header_words_near(header, centres[kt], tol * 1.5) & {"gst", "sst", "tax", "cukai", "vat"}:
+                roles["tax"] = kt
+                # excl = the column left of it whose values equal the amount
+                for ke in money_cols:
+                    if ke not in (kt, amount_k) and centres[ke] < centres[kt] and close_all(lambda d, ke=ke: (
+                            None if val(d, ke) is None or val(d, amount_k) is None else _close(val(d, ke), val(d, amount_k), 0.011))):
+                        roles["excl"] = ke
+                break
+    money_cols = [k for k in money_cols if k not in roles.values()]
+
+    # subtotal: qty × price (before discount) or the column left of excl
+    base_k = roles.get("excl", amount_k)
+    for k in money_cols:
+        if "price" in roles and "qty" in roles and close_all(lambda d, k=k: (
+                None if val(d, k) is None or val(d, roles["qty"]) is None or val(d, roles["price"]) is None
+                else _close(val(d, roles["qty"]) * val(d, roles["price"]), val(d, k), 0.011))):
+            roles["subtotal"] = k
+            break
+    money_cols = [k for k in money_cols if k not in roles.values()]
+    # discount: subtotal - col ≈ excl/amount
+    sub_k = roles.get("subtotal")
+    if sub_k is not None:
+        for k in money_cols:
+            if close_all(lambda d, k=k: (None if None in (val(d, sub_k), val(d, k), val(d, base_k))
+                                         else _close(val(d, sub_k) - abs(val(d, k)), val(d, base_k), 0.011))):
+                roles["discount"] = k
+                break
+    # header words as tie-break for anything still unassigned
+    if header is not None:
+        for k in [k for k in keep if k not in roles.values()]:
+            words = _header_words_near(header, centres[k], tol * 1.5)
+            for name, pat in COLUMN_LABELS:
+                if name not in roles and any(re.search(pat, w) for w in words):
+                    roles[name] = k
+                    break
+    return {name: centres[k] for name, k in roles.items()}
+
+
+def _header_words_near(header: Line, x: float, tol: float) -> set[str]:
+    return {re.sub(r"[^a-z%/]", "", w.text.lower()) for w in header.words if abs(w.cx - x) <= tol}
+
+
+def _assign_by_columns(toks: list[Tok], cols: dict[str, float], tol: float) -> dict[str, Tok]:
+    """Map each numeric token to the nearest header column."""
+    out: dict[str, Tok] = {}
+    for t in toks:
+        if t.kind not in ("money", "int", "qtydec", "percent"):
+            continue
+        cx = (t.x + t.right) / 2.0
+        best, bd = None, tol
+        for name, x in cols.items():
+            d = abs(cx - x)
+            if d < bd:
+                best, bd = name, d
+        if best and best not in out:
+            out[best] = t
+    return out
+
+
+# ── Column geometry ──────────────────────────────────────────────────────────
+def _amount_column(lines: list[Line], page_width: int) -> tuple[float, float]:
+    """
+    Right edge of the amount column, learned from the rows themselves:
+    take the rightmost money token of every row, and pick the densest
+    cluster of their right edges.  Returns (column_right, tolerance).
+    """
+    rights = []
+    for ln in lines:
+        moneys = [t for t in tokenize(ln) if t.kind == "money"]
+        if moneys:
+            rights.append(max(m.right for m in moneys))
+    tol = max(12.0, 0.05 * page_width)
+    if not rights:
+        return float(page_width), tol
+    rights.sort()
+    best, best_n = rights[-1], 0
+    for r in rights:
+        n = sum(1 for q in rights if abs(q - r) <= tol)
+        if n > best_n or (n == best_n and r > best):
+            best, best_n = r, n
+    return float(best), tol
+
+
+# ── Row interpretation ───────────────────────────────────────────────────────
+def _pick_numbers(toks: list[Tok], amount_right: float, tol: float,
+                  cols: dict[str, float] | None = None) -> dict | None:
+    """
+    From a row's tokens work out (qty, unit_price, amount, barcode, flag).
+    With a header column map, numbers are read by column; otherwise prefers
+    combinations that satisfy qty*price ≈ amount, then positional defaults.
+    Returns None when the row has no usable amount.
+    """
+    moneys = [t for t in toks if t.kind == "money"]
+    if not moneys:
+        return None
+    if cols:
+        by = _assign_by_columns(toks, cols, tol * 1.6)
+        amt_tok = by.get("amount") or by.get("excl") or by.get("subtotal")
+        if amt_tok is not None and amt_tok.kind == "money" and (by.get("price") or by.get("excl") or by.get("subtotal")):
+            qty = by["qty"].value if by.get("qty") and by["qty"].value else None
+            price = by["price"].value if by.get("price") and by["price"].kind == "money" else None
+            amount = -amt_tok.value if amt_tok.negative else amt_tok.value
+            net = by["excl"].value if by.get("excl") and by["excl"].kind == "money" else None
+            tax = by["tax"].value if by.get("tax") and by["tax"].kind == "money" else None
+            disc = by["discount"].value if by.get("discount") and by["discount"].kind == "money" else None
+            if qty is None:
+                qty = 1.0 if price is None or price == 0 else round(abs(amount) / price, 3)
+            if price is None:
+                price = round(abs(amount) / qty, 4) if qty else abs(amount)
+            barcode = next((t.text for t in toks if t.kind == "barcode"), None)
+            return {"qty": qty, "price": price, "amount": amount, "barcode": barcode, "flag": None,
+                    "n_money": len(moneys), "amount_tok": amt_tok, "net": net, "tax": tax, "disc": disc,
+                    "by_column": True}
+    # amount = rightmost money; prefer one sitting in the learned column
+    in_col = [m for m in moneys if abs(m.right - amount_right) <= tol]
+    amount_tok = (in_col or moneys)[-1]
+    amount = -amount_tok.value if amount_tok.negative else amount_tok.value
+    others = [m for m in moneys if m is not amount_tok]
+    qty_cands = [t for t in toks if t.kind in ("int", "qtydec") and t.x < amount_tok.x]
+    # a leading index ("1 DESLY …", "2 Creative Curvy …") is not a quantity
+    # when text follows it and the row has other numbers to work with.
+    if qty_cands and toks and qty_cands[0] is toks[0] and any(t.kind == "text" for t in toks[1:]):
+        if len(qty_cands) > 1 or any(t.kind == "barcode" for t in toks) or len(moneys) >= 2:
+            qty_cands = qty_cands[1:]
+    barcode = next((t.text for t in toks if t.kind == "barcode"), None)
+    flag = amount_tok.flag or next((t.flag for t in toks if t.kind == "taxflag" and t.x > amount_tok.x), None)
+
+    best = None
+    for q in qty_cands or []:
+        for p in others:
+            if q.value and abs(q.value * p.value - abs(amount)) <= max(0.011, 0.005 * abs(amount)):
+                best = (q.value, p.value)
+                break
+        if best:
+            break
+    if best is None:
+        # price-only combos: amount == price (qty 1) or qty printed as "2 x"
+        if others:
+            price = others[-1].value if others[-1].x < amount_tok.x else others[0].value
+            qty = qty_cands[-1].value if qty_cands else None
+            if qty is None or qty <= 0:
+                qty = 1.0
+            best = (qty, price)
+        elif qty_cands and qty_cands[-1].value and qty_cands[-1].value > 0:
+            q = qty_cands[-1].value
+            best = (q, round(abs(amount) / q, 4))
+        else:
+            best = (1.0, abs(amount))
+    qty, price = best
+    return {"qty": qty, "price": price, "amount": amount, "barcode": barcode, "flag": flag,
+            "n_money": len(moneys), "amount_tok": amount_tok}
+
+
+def _modifier_kind(text: str) -> str | None:
+    n = _norm(text)
+    if not n:
+        return None
+    if _has_kw(n, "foc") and len(n) < 25:
+        return "foc"
+    if _has_kw(n, "discount"):
+        return "discount"
+    if _has_kw(n, "tax") and len(n) < 40:
+        return "tax"
+    if _has_kw(n, "charge"):
+        return "charge"
+    return None
+
+
+def _tax_type_from_label(text: str) -> str:
+    n = _norm(text)
+    for code, kws in TAX_TYPE_BY_KEYWORD:
+        if any(k in n for k in kws):
+            return code
+    if "sst" in n:
+        return "02" if "service" in n else "SST"       # ambiguous — resolved by context later
+    if "gst" in n:
+        return "01"
+    return "02"
+
+
+# ── Item extraction ──────────────────────────────────────────────────────────
+def extract_items(result: OcrResult) -> tuple[list[LineItem], list[str], int, int]:
+    """Returns (items, unparsed_descriptions, start_idx, summary_idx)."""
+    lines = result.lines
+    start, end = find_regions(result)
+    region = lines[start:end]
+    page_w = result.page_width or (max((l.right for l in lines), default=1000))
+    amount_right, tol = _amount_column(region, page_w)
+    header = lines[start - 1] if start > 0 and _is_header_row(lines[start - 1]) else None
+    cols = learn_columns(region, header, page_w)
+    # Only trust a learned column map when it explains more than the plain
+    # "rightmost money is the amount" heuristic would: at least a price or
+    # an excl/tax pair must have been identified.
+    if cols and not ({"price", "excl", "subtotal"} & set(cols)):
+        cols = None
+    # Left edge of the numeric columns: text-only rows that stay left of it
+    # are wrapped description lines ("Eames Chair (Grey)" under the item row).
+    num_lefts = []
+    for l in region:
+        tk = tokenize(l)
+        if not any(t.kind == "money" for t in tk):
+            continue
+        first_text = next((i for i, t in enumerate(tk) if t.kind == "text"), None)
+        nums = [t.x for i, t in enumerate(tk) if t.kind in ("money", "int", "qtydec")
+                and (first_text is None or i > first_text)]
+        if nums:
+            num_lefts.append(min(nums))
+    desc_limit = (sorted(num_lefts)[len(num_lefts) // 2] - 0.02 * page_w) if num_lefts else None
+    last_row_was_item = False
+
+    items: list[LineItem] = []
+    unparsed: list[str] = []
+    buffer: list[str] = []          # wrapped description text waiting for numbers
+    buffer_barcode: str | None = None
+    n = 0
+
+    def flush(nums: dict, desc: str) -> LineItem | None:
+        nonlocal n
+        desc = desc.strip(" .:-|*#")
+        if len(desc) < 2 or not RE_ALPHA.search(desc):
+            return None
+        qty, price, amount = nums["qty"], nums["price"], nums["amount"]
+        if amount < 0:
+            # A negative amount row with text is a discount/return line, not
+            # an item (handled by the modifier path) — but if we reach here
+            # treat as a returned item: keep the sign.
+            pass
+        n += 1
+        gross = round(qty * price, 2)
+        it = LineItem(line_number=n, description=desc, quantity=qty, unit_price=price,
+                      subtotal=gross, total_excluding_tax=round(amount, 2),
+                      barcode=nums.get("barcode"), printed_amount=round(amount, 2))
+        gap = abs(gross - amount) / max(gross, abs(amount), 0.01)
+        it.confidence = 92.0 if gap < 0.005 else 80.0 if gap < 0.35 else 55.0
+        if gap >= 0.35:
+            it.flags.append("amount_far_from_qty_x_price")
+        if nums.get("flag"):
+            it.flags.append(f"taxflag:{nums['flag']}")
+        if nums.get("by_column"):
+            if nums.get("disc"):
+                it.discount_amount = round(abs(nums["disc"]), 2)
+                it.flags.append("line_discount")
+            if nums.get("net") is not None:
+                it.total_excluding_tax = round(nums["net"], 2)
+                it.printed_amount = round(nums["net"], 2)
+                if nums.get("tax") is not None:
+                    it.tax_amount = round(nums["tax"], 2)
+                    it.flags.append("line_tax")
+                elif abs(amount - nums["net"]) > 0.011:
+                    it.tax_amount = round(amount - nums["net"], 2)
+                    it.flags.append("line_tax")
+            elif nums.get("tax"):
+                it.tax_amount = round(nums["tax"], 2)
+                it.flags.append("line_tax")
+            it.confidence = max(it.confidence, 85.0)
+        if amount == 0 and qty * price == 0:
+            it.flags.append("zero_amount")
+            it.confidence = min(it.confidence, 60.0)
+        items.append(it)
+        return it
+
+    for ln in region:
+        text = ln.text.strip()
+        if not text:
+            continue
+        if any(p.search(text) for p in NON_ITEM):
+            continue
+        toks = tokenize(ln)
+        kinds = [t.kind for t in toks]
+        has_text = "text" in kinds
+        moneys = [t for t in toks if t.kind == "money"]
+        desc_text = _desc_of(toks)
+        mod = _modifier_kind(desc_text) if has_text else None
+        # An UNLABELLED promotion row: the amount-column value is negative and
+        # there is no quantity column ("2ND @ RM0.10  -22.80", "PWP @ 20% SEP26  -4.50").
+        # Whatever the label says, a negative amount under an item is a
+        # discount on that item.
+        if mod is None and items and moneys and moneys[-1].negative \
+                and not any(k in ("int", "qtydec") for k in kinds) and not buffer:
+            mod = "discount"
+        # A row with a quantity column or two money values is an ITEM even if
+        # its name contains "free"/"promo"/"tax" ("SUGAR FREE GUM 2 2.50 5.00").
+        n_money = len(moneys)
+        has_qty_col = any(k.kind in ("int", "qtydec") for k in toks) and n_money >= 1
+        amount_negative = bool(moneys) and moneys[-1].negative
+        if mod and not amount_negative and (n_money >= 2 or (has_qty_col and mod != "discount") or
+                                            (mod == "foc" and moneys and any(m.value for m in moneys))):
+            mod = None
+
+        # ── MODIFIER rows: attach to the item directly above ────────────
+        if mod and items and (moneys or any(k == "percent" for k in kinds)):
+            last = items[-1]
+            pct = next((t.value for t in toks if t.kind == "percent"), None)
+            val = abs(moneys[-1].value) if moneys else None
+            if mod == "discount":
+                if val is None and pct is not None:
+                    val = round(last.subtotal * pct / 100.0, 2)
+                last.discount_amount = round(last.discount_amount + (val or 0.0), 2)
+                last.discount_rate = pct if pct is not None else last.discount_rate
+                last.flags.append("line_discount")
+            elif mod == "tax":
+                last.tax_rate = pct if pct is not None else last.tax_rate
+                if val is not None:
+                    last.tax_amount = round(last.tax_amount + val, 2)
+                last.tax_type_code = _tax_type_from_label(desc_text)
+                last.flags.append("line_tax")
+            elif mod == "charge":
+                last.charge_amount = round(last.charge_amount + (val or 0.0), 2)
+                last.flags.append("line_charge")
+            continue
+        if mod == "foc" and items and not moneys:
+            items[-1].flags.append("foc")
+            continue
+
+        # A bare negative money row ("-6.99" / "(6.99)") with no label is a
+        # discount for the item above.
+        if not has_text and moneys and all(m.negative for m in moneys) and items and len(toks) <= 2:
+            items[-1].discount_amount = round(items[-1].discount_amount + abs(moneys[-1].value), 2)
+            items[-1].flags.append("line_discount")
+            continue
+
+        nums = _pick_numbers(toks, amount_right, tol, cols) if moneys else None
+
+        # ── wrapped description BELOW its item row (formal invoices) ─────
+        if not moneys and has_text and last_row_was_item and not buffer and items and desc_limit is not None \
+                and ln.right <= desc_limit and not (toks[0].kind in ("index", "int") and len(toks) > 1) \
+                and not _modifier_kind(desc_text):
+            items[-1].description = (items[-1].description + " " + desc_text).strip()
+            continue
+        last_row_was_item = False
+
+        # ── DATA-ONLY row: numbers for the buffered description ─────────
+        if nums and not has_text:
+            if buffer:
+                desc = " ".join(buffer)
+                if buffer_barcode and not nums.get("barcode"):
+                    nums["barcode"] = buffer_barcode
+                flush(nums, desc)
+                buffer, buffer_barcode = [], None
+            elif items and items[-1].printed_amount is None:
+                pass
+            # else: numbers with no description — ignore (a stray total row)
+            continue
+
+        # ── ITEM row: description + amount on one row ───────────────────
+        if nums and has_text:
+            desc = desc_text
+            # A leading index number ("3 CMD AHA…") is part of the numbering, not the name.
+            if toks and toks[0].kind in ("index", "int") and (len(toks) > 1 and toks[1].kind == "text"):
+                pass  # _desc_of already excluded int tokens
+            if buffer and len(desc.split()) <= 2 and not _modifier_kind(desc):
+                desc = " ".join(buffer + [desc])            # "… CREAM" + "20G 1 25.60 25.60"
+            elif buffer:
+                # The buffered text had no numbers of its own → it was a
+                # description whose data row we never found.
+                unparsed.append(" ".join(buffer))
+            buffer, buffer_barcode = [], None
+            if flush(nums, desc):
+                last_row_was_item = True
+            continue
+
+        # ── DESCRIPTION rows (no amount) ────────────────────────────────
+        if has_text or "barcode" in kinds:
+            starts_new = bool(toks) and toks[0].kind in ("index", "int") and len(toks) > 1 and toks[1].kind in ("text", "uom")
+            if starts_new and buffer:
+                unparsed.append(" ".join(buffer))
+                buffer, buffer_barcode = [], None
+            if desc_text:
+                buffer.append(desc_text)
+            bc = next((t.text for t in toks if t.kind == "barcode"), None)
+            if bc:
+                buffer_barcode = bc
+            continue
+
+    if buffer:
+        unparsed.append(" ".join(buffer))
+    return items, unparsed, start, end
+
+
+# ── Summary extraction ───────────────────────────────────────────────────────
+def extract_summary(result: OcrResult, summary_start: int) -> Summary:
+    s = Summary()
+    lines = result.lines[summary_start:]
+    # Tax-inclusive pricing is asserted by a sentence ("Total inclusive of 6%
+    # SST", "prices include GST"), never by a column header ("Total Incl. GST").
+    body = "\n".join(_norm(l.text) for l in result.lines if not _is_header_row(l))
+    s.tax_inclusive = bool(re.search(
+        r"(inclusive of|incl\.? of|includes?|included|termasuk|price[s]? (are )?incl)\s*(\d+(\.\d+)?\s*%\s*)?(sst|gst|tax|cukai|vat)",
+        body)) or bool(re.search(r"\b(sst|gst|tax) (is )?(inclusive|included)\b", body))
+
+    def value_for(i: int) -> tuple[float | None, float | None]:
+        """Rightmost money on line i, else on line i+1 if that line is money-only."""
+        toks = tokenize(lines[i])
+        moneys = [t for t in toks if t.kind == "money"]
+        pct = next((t.value for t in toks if t.kind == "percent"), None)
+        if moneys:
+            m = moneys[-1]
+            return (-m.value if m.negative else m.value), pct
+        if i + 1 < len(lines):
+            nt = tokenize(lines[i + 1])
+            if nt and all(t.kind in ("money", "text") for t in nt) and any(t.kind == "money" for t in nt) \
+                    and not any(t.kind == "text" and len(t.text) > 3 for t in nt):
+                m = [t for t in nt if t.kind == "money"][-1]
+                return (-m.value if m.negative else m.value), pct
+        return None, pct
+
+    seen_total_y = None
+    for i, ln in enumerate(lines):
+        t = ln.text
+        n = _norm(t)
+        if not n:
+            continue
+        val, pct = value_for(i)
+
+        if _has_kw(n, "count") and val is None:
+            ints = [tk for tk in tokenize(ln) if tk.kind in ("int",)]
+            if ints:
+                s.item_count = int(ints[-1].value)
+            continue
+        n_text_words = len([k for k in tokenize(ln) if k.kind not in ("money",)])
+        if _has_kw(n, "change") and n_text_words <= 5:
+            if val is not None:
+                s.change_amount = abs(val)
+            continue
+        if _has_kw(n, "payment") and not _has_kw(n, "total") and n_text_words <= 8:
+            if val is not None and (s.paid_amount is None or val >= s.paid_amount):
+                s.paid_amount = abs(val)
+            continue
+        if _has_kw(n, "rounding"):
+            if val is not None:
+                s.rounding_amount = val
+                s.sources["rounding_amount"] = "printed"
+            continue
+        if _has_kw(n, "charge"):
+            if val is not None:
+                s.charge_amount = round(s.charge_amount + abs(val), 2)
+                s.charge_rate = pct
+                s.sources["charge_amount"] = "printed"
+            continue
+        if _has_kw(n, "discount") and not _has_kw(n, "subtotal"):
+            if val is not None:
+                s.discount_amount = round(s.discount_amount + abs(val), 2)
+                s.discount_rate = pct if pct is not None else s.discount_rate
+                s.sources["discount_amount"] = "printed"
+            continue
+        if _has_kw(n, "tax") and not (_has_kw(n, "total") and "tax" not in n.split()[0] and val is None):
+            # "Total incl. SST" lines are totals, not tax lines.
+            if _has_kw(n, "total") and (n.startswith("total") or n.startswith("nett") or n.startswith("net") or n.startswith("grand")):
+                pass
+            else:
+                if val is not None:
+                    s.tax_lines.append(TaxLine(_tax_type_from_label(n), pct, abs(val), t.strip()))
+                    s.sources["total_tax_amount"] = "printed"
+                elif pct is not None:
+                    s.tax_lines.append(TaxLine(_tax_type_from_label(n), pct, 0.0, t.strip()))
+                continue
+        if _has_kw(n, "subtotal"):
+            if val is not None:
+                # prefer the FIRST subtotal-ish line (gross total etc.)
+                if s.subtotal is None:
+                    s.subtotal = abs(val)
+                    s.sources["subtotal"] = "printed"
+            mq = re.search(r"\b(?:qty|quantity|items?)\s*[:.]?\s*(\d{1,4})\b", n)
+            if mq and s.item_count is None:
+                s.item_count = int(mq.group(1))
+            continue
+        if _has_kw(n, "total"):
+            if val is not None:
+                # the LAST total-family line with money wins, unless a
+                # payment line already follows (then keep the earlier one)
+                if s.paid_amount is None:
+                    s.total_payable = abs(val)
+                    s.sources["total_payable"] = "printed"
+                    seen_total_y = ln.y
+                    if _has_kw(n, "inclusive"):
+                        s.tax_inclusive = True
+            continue
+
+    if s.tax_lines:
+        s.total_tax_amount = round(sum(tl.amount for tl in s.tax_lines), 2)
+    return s
+
+
+# ── Reconciliation ───────────────────────────────────────────────────────────
+def _close(a: float | None, b: float | None, tol: float = 0.011) -> bool:
+    return a is not None and b is not None and abs(a - b) <= tol
+
+
+def reconcile(items: list[LineItem], s: Summary, tax_evidence: bool) -> list[Check]:
+    checks: list[Check] = []
+
+    # 1. Net vs gross reading of discounted lines ────────────────────────
+    discounted = [it for it in items if it.discount_amount > 0]
+    for it in items:
+        if it.discount_amount <= 0:
+            it.amount_is_net = True
+            it.total_excluding_tax = round(it.printed_amount if it.printed_amount is not None else it.subtotal, 2)
+    if discounted:
+        def net_sum(as_net: bool) -> float:
+            tot = 0.0
+            for it in items:
+                if it.discount_amount > 0:
+                    tot += it.printed_amount if as_net else it.printed_amount - it.discount_amount
+                else:
+                    tot += it.total_excluding_tax
+            return round(tot, 2)
+        target = s.subtotal
+        if target is None and s.total_payable is not None:
+            target = round(s.total_payable - (s.total_tax_amount or 0.0) - s.rounding_amount
+                           + s.discount_amount - s.charge_amount, 2)
+        a, b = net_sum(True), net_sum(False)
+        if target is not None and (_close(a, target) or _close(b, target)):
+            as_net = _close(a, target)
+        else:
+            # No summary to check against: decide per line by arithmetic.
+            as_net = None
+        for it in discounted:
+            if as_net is None:
+                line_as_net = not _close(it.printed_amount, it.subtotal, 0.011)
+            else:
+                line_as_net = as_net
+            it.amount_is_net = line_as_net
+            it.total_excluding_tax = round(it.printed_amount if line_as_net else it.printed_amount - it.discount_amount, 2)
+            if it.discount_rate is None and it.subtotal > 0:
+                it.discount_rate = round(100.0 * it.discount_amount / it.subtotal, 2)
+            # A discount reconciling qty*price with the printed net is strong evidence the line is right.
+            if _close(it.subtotal - it.discount_amount, it.total_excluding_tax, 0.011):
+                it.confidence = max(it.confidence, 95.0)
+                it.flags = [f for f in it.flags if f != "amount_far_from_qty_x_price"]
+
+    for it in items:
+        it.total_excluding_tax = round(it.total_excluding_tax + it.charge_amount, 2)
+
+    line_sum = round(sum(it.total_excluding_tax for it in items), 2)
+
+    # 2. Subtotal ───────────────────────────────────────────────────────
+    if s.subtotal is None and items:
+        s.subtotal = line_sum
+        s.sources["subtotal"] = "derived"
+        s.confidence["subtotal"] = 70.0
+    elif s.subtotal is not None and items:
+        ok = _close(s.subtotal, line_sum, 0.011)
+        checks.append(Check("items_sum_equals_subtotal", ok,
+                            f"sum(lines)={line_sum:.2f} vs subtotal={s.subtotal:.2f}"))
+        s.confidence["subtotal"] = 97.0 if ok else 55.0
+        if not ok:
+            _try_repair_items(items, s.subtotal, checks)
+            line_sum = round(sum(it.total_excluding_tax for it in items), 2)
+    if s.item_count is not None and items:
+        ok = s.item_count == len(items) or s.item_count == round(sum(i.quantity for i in items))
+        checks.append(Check("item_count_matches", ok, f"printed={s.item_count} parsed={len(items)}"))
+
+    # 3. Tax-inclusive receipts: printed lines already include tax ──────
+    tax_total = s.total_tax_amount
+    rate = next((tl.rate for tl in s.tax_lines if tl.rate), None)
+    if s.tax_inclusive and rate and items:
+        for it in items:
+            gross_incl = it.total_excluding_tax
+            net = round(gross_incl / (1 + rate / 100.0), 2)
+            it.tax_amount = round(gross_incl - net, 2)
+            it.total_excluding_tax = net
+            it.tax_rate = rate
+            it.total_including_tax = gross_incl
+            it.flags.append("tax_inclusive_split")
+        line_sum = round(sum(it.total_excluding_tax for it in items), 2)
+        if s.subtotal is not None:
+            s.subtotal = line_sum  # printed/derived subtotal was inclusive; LHDN wants exclusive
+        if tax_total is None or tax_total == 0.0:
+            tax_total = round(sum(it.tax_amount for it in items), 2)
+            s.total_tax_amount = tax_total
+            s.sources["total_tax_amount"] = "derived"
+
+    # 4. Total excluding tax = subtotal - bill discount + bill charges ───
+    if s.subtotal is not None:
+        s.total_excluding_tax = round(s.subtotal - s.discount_amount + s.charge_amount, 2)
+        s.sources["total_excluding_tax"] = "derived" if any(
+            s.sources.get(k) == "derived" for k in ("subtotal",)) else "printed"
+
+    # 5. Tax ────────────────────────────────────────────────────────────
+    if tax_total is None and s.total_payable is not None and s.total_excluding_tax is not None:
+        gap = round(s.total_payable - s.total_excluding_tax - s.rounding_amount, 2)
+        if abs(gap) <= 0.011:
+            tax_total = 0.0
+            s.total_tax_amount = 0.0
+            s.sources["total_tax_amount"] = "derived"
+        elif tax_evidence and gap > 0:
+            tax_total = gap
+            s.total_tax_amount = gap
+            s.sources["total_tax_amount"] = "derived"
+            s.confidence["total_tax_amount"] = 60.0
+            checks.append(Check("tax_derived_from_gap", True, f"tax = payable - excl - rounding = {gap:.2f}"))
+        else:
+            checks.append(Check("unexplained_gap", False,
+                                f"payable {s.total_payable:.2f} - excl {s.total_excluding_tax:.2f} - rounding "
+                                f"{s.rounding_amount:.2f} = {gap:.2f} with no tax line — items may be missing"))
+            s.confidence["subtotal"] = min(s.confidence.get("subtotal", 70.0), 40.0)
+
+    # 6. Allocate bill-level tax to lines (LHDN needs tax per line) ─────
+    if items and tax_total and tax_total > 0 and not any(it.tax_amount > 0 for it in items):
+        code = s.tax_lines[0].type_code if s.tax_lines else "02"
+        if code == "SST":
+            # Malaysian SST: service tax is 6 % / 8 %, sales tax 5 % / 10 %.
+            if rate in (6.0, 8.0):
+                code = "02"
+            elif rate in (5.0, 10.0):
+                code = "01"
+            else:
+                code = "02" if any(_looks_like_service(it.description) for it in items) else "01"
+        # taxable lines: everything unless a Z/E/ZRL flag says otherwise
+        taxable = [it for it in items if not any(f in ("taxflag:Z", "taxflag:ZRL", "taxflag:E", "taxflag:ZR", "taxflag:ES")
+                                                  for f in it.flags)]
+        base = sum(it.total_excluding_tax for it in taxable) or 1.0
+        if rate is None and base > 0:
+            rate = round(100.0 * tax_total / base, 2)
+        remaining = tax_total
+        for k, it in enumerate(taxable):
+            if k == len(taxable) - 1:
+                share = round(remaining, 2)
+            else:
+                share = round(tax_total * it.total_excluding_tax / base, 2)
+                remaining = round(remaining - share, 2)
+            it.tax_amount = share
+            it.tax_rate = rate
+            it.tax_type_code = code
+            it.flags.append("tax_allocated_from_bill")
+        for it in items:
+            if it not in taxable:
+                it.tax_type_code = "E"
+                it.tax_rate = 0.0
+    for it in items:
+        if it.tax_amount == 0 and it.tax_rate in (None, 0.0):
+            it.tax_type_code = it.tax_type_code if it.tax_type_code in ("E",) else "06"
+            it.tax_rate = 0.0
+        elif it.tax_amount > 0 and it.tax_type_code in ("06", "SST"):
+            it.tax_type_code = "02" if _looks_like_service(it.description) else "01"
+        it.total_including_tax = round(it.total_excluding_tax + it.tax_amount, 2)
+        if it.tax_rate is None and it.subtotal:
+            it.tax_rate = round(100.0 * it.tax_amount / max(it.total_excluding_tax, 0.01), 2)
+
+    if items and any(it.tax_amount > 0 for it in items):
+        lt = round(sum(it.tax_amount for it in items), 2)
+        if tax_total is None:
+            s.total_tax_amount = lt
+            s.sources["total_tax_amount"] = "derived"
+        elif not _close(lt, tax_total, 0.02):
+            checks.append(Check("line_tax_equals_bill_tax", False, f"sum(line tax)={lt:.2f} vs bill tax={tax_total:.2f}"))
+    if s.total_tax_amount is None:
+        s.total_tax_amount = 0.0 if items and s.total_payable is not None and _close(
+            s.total_payable, (s.total_excluding_tax or 0) + s.rounding_amount, 0.011) else None
+
+    # 7. Total payable ──────────────────────────────────────────────────
+    if s.total_excluding_tax is not None:
+        expected = round(s.total_excluding_tax + (s.total_tax_amount or 0.0) + s.rounding_amount, 2)
+        s.total_including_tax = round(s.total_excluding_tax + (s.total_tax_amount or 0.0), 2)
+        if s.total_payable is None:
+            s.total_payable = expected
+            s.sources["total_payable"] = "derived"
+            s.confidence["total_payable"] = 65.0
+        else:
+            ok = _close(s.total_payable, expected, 0.011)
+            checks.append(Check("excl_plus_tax_plus_rounding_equals_payable", ok,
+                                f"{s.total_excluding_tax:.2f} + {s.total_tax_amount or 0:.2f} + {s.rounding_amount:.2f} "
+                                f"= {expected:.2f} vs payable {s.total_payable:.2f}"))
+            if ok:
+                for k in ("subtotal", "total_excluding_tax", "total_tax_amount", "total_payable"):
+                    s.confidence[k] = max(s.confidence.get(k, 90.0), 96.0)
+            else:
+                # A rounding line that was not printed explains a ≤ 0.05 gap.
+                gap = round(s.total_payable - (s.total_excluding_tax + (s.total_tax_amount or 0.0)), 2)
+                if abs(gap) <= 0.05 and s.sources.get("rounding_amount") != "printed":
+                    s.rounding_amount = gap
+                    s.sources["rounding_amount"] = "derived"
+                    checks[-1] = Check(checks[-1].name, True, checks[-1].detail + f" (implied rounding {gap:+.2f})")
+                else:
+                    for k in ("total_excluding_tax", "total_tax_amount", "total_payable"):
+                        s.confidence[k] = min(s.confidence.get(k, 90.0), 60.0)
+    if s.paid_amount is not None and s.total_payable is not None and s.change_amount is not None:
+        ok = _close(s.paid_amount - s.change_amount, s.total_payable, 0.011)
+        checks.append(Check("paid_minus_change_equals_payable", ok,
+                            f"{s.paid_amount:.2f} - {s.change_amount:.2f} vs {s.total_payable:.2f}"))
+    for k in ("subtotal", "total_excluding_tax", "total_tax_amount", "total_payable", "rounding_amount"):
+        s.confidence.setdefault(k, 90.0 if s.sources.get(k) == "printed" else 70.0)
+    return checks
+
+
+def _looks_like_service(desc: str) -> bool:
+    return bool(re.search(r"\b(fee|service|svc|consult|subscription|rental|repair|maintenance|labour|labor|"
+                          r"charge|installation|training|course|membership|hosting|design|cleaning|delivery)\b",
+                          desc, re.I))
+
+
+def _try_repair_items(items: list[LineItem], subtotal: float, checks: list[Check]) -> None:
+    """
+    Sum of lines ≠ subtotal.  Try the two most common single-line OCR
+    failures, and accept a repair only if it makes the receipt add up
+    EXACTLY — otherwise leave the numbers alone and flag them.
+
+      a. one line's amount lost its decimal point ("6291" for "62.91"), or
+      b. one line's printed amount is wrong but qty*price(-discount) is right.
+    """
+    total = round(sum(it.total_excluding_tax for it in items), 2)
+    diff = round(subtotal - total, 2)
+    for it in items:
+        alt = round(it.subtotal - it.discount_amount + it.charge_amount, 2)
+        if _close(round(total - it.total_excluding_tax + alt, 2), subtotal, 0.011) and not _close(alt, it.total_excluding_tax):
+            checks.append(Check("repaired_line_amount", True,
+                                f"line {it.line_number}: {it.total_excluding_tax:.2f} -> {alt:.2f} (qty*price-discount) makes subtotal match"))
+            it.total_excluding_tax = alt
+            it.flags.append("amount_repaired_from_qty_x_price")
+            it.confidence = min(it.confidence, 75.0)
+            return
+    # unresolved: flag the line(s) whose qty*price disagrees with the amount
+    for it in items:
+        if "amount_far_from_qty_x_price" in it.flags:
+            it.confidence = min(it.confidence, 50.0)
+    checks.append(Check("items_sum_mismatch_unresolved", False,
+                        f"difference {diff:+.2f}; possible missing/misread line"))

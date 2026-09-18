@@ -1,0 +1,61 @@
+{
+  "n_images": 2,
+  "conditions": {
+    "rapid/raw": {
+      "mean_cer": 0.243,
+      "mean_wer": 0.2751
+    },
+    "rapid/preprocessed": {
+      "mean_cer": 0.0139,
+      "mean_wer": 0.0615
+    },
+    "tesseract/raw": {
+      "mean_cer": 0.7532,
+      "mean_wer": 1.3807
+    },
+    "tesseract/preprocessed": {
+      "mean_cer": 0.1454,
+      "mean_wer": 0.2309
+    }
+  },
+  "per_image": [
+    {
+      "file": "receipt_01.png",
+      "rapid/raw": {
+        "cer": 0.2284,
+        "wer": 0.1882
+      },
+      "rapid/preprocessed": {
+        "cer": 0.0058,
+        "wer": 0.0706
+      },
+      "tesseract/raw": {
+        "cer": 0.0307,
+        "wer": 0.0471
+      },
+      "tesseract/preprocessed": {
+        "cer": 0.0,
+        "wer": 0.0
+      }
+    },
+    {
+      "file": "receipt_02.jpeg",
+      "rapid/raw": {
+        "cer": 0.2576,
+        "wer": 0.3619
+      },
+      "rapid/preprocessed": {
+        "cer": 0.022,
+        "wer": 0.0524
+      },
+      "tesseract/raw": {
+        "cer": 1.4758,
+        "wer": 2.7143
+      },
+      "tesseract/preprocessed": {
+        "cer": 0.2909,
+        "wer": 0.4619
+      }
+    }
+  ]
+}

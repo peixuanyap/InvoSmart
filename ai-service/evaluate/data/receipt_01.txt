@@ -1,0 +1,21 @@
+SYARIKAT MAJU JAYA SDN BHD
+No. 12, Jalan Ampang, 50450 Kuala Lumpur
+TIN: C2345678901 SST: W10-1808-32000001
+Tel: 03-2145 6789
+TAX INVOICE
+Invoice No : INV-2026-0085
+Date : 15/08/2026
+Time : 14:32
+Bill To : Tech Solutions Sdn Bhd
+Description Qty Price Amount
+Consultation Fee 2 350.00 700.00
+Dell Latitude Laptop 1 3200.00 3200.00
+Unifi Broadband Sept 1 159.00 159.00
+Printing A4 Colour 50 0.80 40.00
+SUBTOTAL 4099.00
+SST 6% 245.94
+ROUNDING 0.06
+TOTAL PAYABLE RM 4345.00
+CASH 5000.00
+CHANGE 655.00
+TERIMA KASIH / THANK YOU

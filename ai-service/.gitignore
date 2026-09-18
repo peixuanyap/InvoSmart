@@ -1,0 +1,7 @@
+data/learning.json
+data/corrections.jsonl
+data/learning.tmp
+__pycache__/
+.pytest_cache/
+venv/
+*_comparison.png

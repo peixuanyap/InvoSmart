@@ -1,0 +1,18 @@
+{
+  "supplier_name": "SYARIKAT MAJU JAYA SDN BHD",
+  "tin": "C2345678901",
+  "sst": "W10-1808-32000001",
+  "invoice_number": "INV-2026-0085",
+  "issue_date": "2026-08-15",
+  "subtotal": "4099.00",
+  "total_excluding_tax": "4099.00",
+  "total_tax_amount": "245.94",
+  "rounding_amount": "0.06",
+  "total_payable": "4345.00",
+  "items": [
+    {"description": "Consultation Fee", "quantity": 2, "unit_price": 350.00, "total_excluding_tax": 700.00, "classification_code": "022"},
+    {"description": "Dell Latitude Laptop", "quantity": 1, "unit_price": 3200.00, "total_excluding_tax": 3200.00, "classification_code": "003"},
+    {"description": "Unifi Broadband Sept", "quantity": 1, "unit_price": 159.00, "total_excluding_tax": 159.00, "classification_code": "017"},
+    {"description": "Printing A4 Colour", "quantity": 50, "unit_price": 0.80, "total_excluding_tax": 40.00, "classification_code": "022"}
+  ]
+}
