@@ -95,7 +95,8 @@ def main() -> None:
     args = ap.parse_args()
     engine = resolve_engine(args.engine)
     model = get_model()
-    item_stats = {"truth": 0, "got": 0, "matched": 0, "amount_ok": 0, "qty_ok": 0, "code_ok": 0}
+    item_stats = {"truth": 0, "got": 0, "matched": 0, "amount_ok": 0, "qty_ok": 0, "code_ok": 0,
+                  "amount_n": 0, "qty_n": 0, "code_n": 0}
 
     root = Path(args.dir)
     stats = defaultdict(lambda: {"correct": 0, "extracted": 0, "present": 0})
@@ -118,11 +119,21 @@ def main() -> None:
             item_stats["got"] += len(got_items)
             for g, t in match_items(got_items, truth_items):
                 item_stats["matched"] += 1
-                if abs(float(g["total_excluding_tax"]) - float(t.get("total_excluding_tax", -1))) < 0.011:
-                    item_stats["amount_ok"] += 1
-                if "quantity" in t and abs(float(g["quantity"]) - float(t["quantity"])) < 0.001:
-                    item_stats["qty_ok"] += 1
+                # Ground truth may legitimately omit a per-line amount: a hotel
+                # folio prints tax-inclusive charges and a bill-level tax, and
+                # the exact net per line is not recoverable from what is on the
+                # page.  Scoring such a line either way would be inventing a
+                # number, so it is left out of the amount denominator.
+                if "total_excluding_tax" in t:
+                    item_stats["amount_n"] += 1
+                    if abs(float(g["total_excluding_tax"]) - float(t["total_excluding_tax"])) < 0.011:
+                        item_stats["amount_ok"] += 1
+                if "quantity" in t:
+                    item_stats["qty_n"] += 1
+                    if abs(float(g["quantity"]) - float(t["quantity"])) < 0.001:
+                        item_stats["qty_ok"] += 1
                 if "classification_code" in t:
+                    item_stats["code_n"] += 1
                     pred = model.predict(g["description"], supplier_name=supplier, context=result["context"])
                     if pred["code"] == str(t["classification_code"]).zfill(3):
                         item_stats["code_ok"] += 1
@@ -170,9 +181,9 @@ def main() -> None:
         p = item_stats["matched"] / max(item_stats["got"], 1)
         r = item_stats["matched"] / item_stats["truth"]
         print(f"\nLINE ITEMS   precision {p:.3f}  recall {r:.3f}  "
-              f"amount-exact {item_stats['amount_ok']}/{item_stats['matched']}  "
-              f"qty-exact {item_stats['qty_ok']}/{item_stats['matched']}  "
-              f"classification {item_stats['code_ok']}/{item_stats['matched']}")
+              f"amount-exact {item_stats['amount_ok']}/{item_stats['amount_n']}  "
+              f"qty-exact {item_stats['qty_ok']}/{item_stats['qty_n']}  "
+              f"classification {item_stats['code_ok']}/{item_stats['code_n']}")
         table["_items"] = item_stats
 
     print("\nCONFIDENCE CALIBRATION")

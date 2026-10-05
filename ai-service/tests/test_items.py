@@ -385,3 +385,119 @@ def test_invoice_with_discount_and_tax_columns():
     s = p["summary"]
     assert s["subtotal"] == 1250.0 and s["total_tax_amount"] == 75.0 and s["total_payable"] == 1325.0
     assert _ok(p, "items_sum_equals_subtotal") and _ok(p, "excl_plus_tax_plus_rounding_equals_payable")
+
+
+# ── 15. AEON POS: scan line ABOVE the product name, discount BELOW it ───────
+def test_aeon_price_row_before_product_name():
+    r = build([
+        "AEON CO. (M) BHD (126926-H)",
+        "ST ID : W10-1808-32000514",
+        "VALUED CUSTOMER: 4107095599",
+        [("1x 2373087239006", 40), right("239.00", 760)],
+        "CROCODILE BB (MIROZA)",
+        [("DISC 50% @ 119.50", 40), right("-119.50", 760)],
+        "E-Voucher Entitlement : 1",
+        [("Sub-total", 40), right("119.50", 760)],
+        [("Total Sales INCL SVC TAX", 40), right("119.50", 760)],
+        [("Total After Adj INCL SVC TAX", 40), right("119.50", 760)],
+        [("Visa", 40), right("119.50", 760)],
+        [("Item Count 1   Change Amt", 40), right("0.00", 760)],
+    ], page_width=800)
+    p = extract_all(r)
+    it = _items(p)
+    assert len(it) == 1 and p["unparsed_items"] == []
+    # the product name comes from the row BELOW the scan line, not from the
+    # "DISC 50%" modifier row that follows it
+    assert it[1]["description"] == "CROCODILE BB (MIROZA)"
+    assert it[1]["barcode"] == "2373087239006"
+    assert it[1]["quantity"] == 1.0 and it[1]["unit_price"] == 239.0
+    assert it[1]["discount_amount"] == 119.5 and it[1]["discount_rate"] == 50.0
+    assert it[1]["total_excluding_tax"] == 119.5
+    s = p["summary"]
+    # "Total After Adj" is a total, not a rounding line, and "Total Sales INCL
+    # SVC TAX" is a total, not 119.50 of tax
+    assert s["rounding_amount"] == 0.0 and s["total_payable"] == 119.5
+    assert s["total_tax_amount"] == 0.0
+    assert p["fields"]["supplier_name"]["value"] == "AEON CO. (M) BHD"   # "(M)" kept, "(126926-H)" dropped
+    assert p["fields"]["issue_time"]["value"] is None                # trading hours are not the issue time
+    assert _ok(p, "items_sum_equals_subtotal") and _ok(p, "excl_plus_tax_plus_rounding_equals_payable")
+
+
+# ── 16. Hotel folio: two-column letterhead, DEBIT/CREDIT ledger ─────────────
+def _hyatt_rows():
+    L, R, V = 60, 560, 800
+    return [
+        [("HYATT REGENCY RESORT", L), ("HYATT REGENCY KUANTAN RESORT", R)],
+        [("Telok Chempedak, 25050 Kuantan", R)],
+        [("Pahang Darul Makmur, Malaysia", R)],
+        [("Phone: +609 518 1234", R)],
+        [("Fam Yoke Fong", L), ("Fax: +609 567 7577", R)],
+        [("4 Jln A Off Jln Jambu Jln Kuch", L), ("Email: kuantan.regency@hyatt.com", R)],
+        [("Kuala Lumpur", L), ("Property SST No: W10-1808-31021093", R)],
+        [("Malaysia", L)],
+        [("Room / Bilik", R), ("4406", V)],
+        [("Arrival / Ketibaan", R), ("25 Sep 26", V)],
+        [("Departure / Perlepasan", R), ("27 Sep 26", V)],
+        [("Confirmation No.", R), ("1440688", V)],
+        [("Page / Mukasurat", R), ("1 of 1", V)],
+        [("Date / Tarikh", R), ("27 Sep 26", V)],
+        [("Cashier / Juruwang", R), ("10010609", V)],
+        [("COMPANY: Booking.com Pay Hotel", L), ("Invoice No. / No. Invois", R)],
+        [("INFORMATION INVOICE", R)],
+        [("DATE/TARIKH", L), ("DESCRIPTION/DESKRIPSI", 230), ("REFERENCE/RUJUKAN", 470),
+         right("DEBIT/DEBIT", 880), right("CREDIT/KREDIT", 1000)],
+        [("25 Sep 26", L), ("Accommodation", 230), right("1,158.60", 880)],
+        [("25 Sep 26", L), ("Accommodation", 230), ("Yoke Fong Fam #4407=>Yoke", 470), right("980.40", 880)],
+        [("Fong Fam #4406", 470)],
+        [("26 Sep 26", L), ("Accommodation", 230), right("1,158.60", 880)],
+        [("26 Sep 26", L), ("Accommodation", 230), ("Yoke Fong Fam #4407=>Yoke", 470), right("980.40", 880)],
+        [("Fong Fam #4406", 470)],
+        [("27 Sep 26", L), ("Visa", 230), ("XXXXXXXXXXXX3122 XX/XX", 470), right("4,278.00", 1000)],
+        [right("Total in MYR", 760), right("4,278.00", 880), right("4,278.00", 1000)],
+        [("World of Hyatt Summary", L), right("Total Service Tax 6% MYR", 760), right("0.00", 880)],
+        [right("Total Service Tax 8% MYR", 760), right("316.00", 880)],
+        [("Membership:", L), ("XXXXXX900M", 280), right("Total Tourism Tax MYR", 760), right("0.00", 880)],
+        [("Membership Level :", L), ("MEMB", 280), right("Total Sustainability Charges MYR", 760), right("12.00", 880)],
+        [right("Balance MYR", 760), right("0.00", 880)],
+    ]
+
+
+def test_hotel_folio_two_column_letterhead_and_credit_column():
+    p = extract_all(build(_hyatt_rows(), page_width=1040))
+    f = p["fields"]
+    # The hotel name only exists as a line once the letterhead's two columns
+    # are grouped separately; before that it was interleaved with the guest's
+    # address and the guest's name was returned as the supplier.
+    assert f["supplier_name"]["value"] == "HYATT REGENCY KUANTAN RESORT"
+    assert f["sst"]["value"] == "W10-1808-31021093"
+    assert f["supplier_phone"]["value"] == "+6095181234"
+    assert f["issue_date"]["value"] == "2026-09-27"              # "27 Sep 26"
+
+    it = _items(p)
+    assert len(it) == 4                                          # the Visa CREDIT row is a settlement
+    assert all(i["description"].startswith("Accommodation") for i in it.values())
+    assert all(i["quantity"] == 1.0 for i in it.values())        # not 26, the day of month
+    assert p["unparsed_items"] == []
+
+    s = p["summary"]
+    assert s["total_payable"] == 4278.0                          # not the 12.00 sustainability charge
+    assert s["total_tax_amount"] == 316.0                        # the 8 % line, not the 6 % line at 0.00
+    assert s["charge_amount"] == 12.0
+    assert s["total_excluding_tax"] == 3962.0                    # 4278.00 - 316.00
+    assert f["tax_rate"]["value"] == "8"
+    assert _ok(p, "excl_plus_tax_plus_rounding_equals_payable")
+
+
+def test_two_column_split_leaves_a_totals_block_alone():
+    """A label/amount totals block has a wide gutter too — it must not split."""
+    p = extract_all(build([
+        "Watson's Personal Care Stores Sdn Bhd",
+        "Company Reg No. :289892V",
+        [("88084 L/BOY B/WSH MOISTU", 40), right("22.90", 760)],
+        [("95448 WS BASKET TRACKING", 40), right("0.00", 760)],
+        [("SUBTOTAL (QTY 2)", 40), right("RM22.90", 760)],
+        [("DUITNOW QR", 40), right("RM22.90", 760)],
+        [("CHANGE CASH", 40), right("RM0.00", 760)],
+    ], page_width=800))
+    assert p["summary"]["subtotal"] == 22.90
+    assert p["summary"]["total_payable"] == 22.90

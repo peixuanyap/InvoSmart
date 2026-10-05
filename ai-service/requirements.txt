@@ -43,3 +43,6 @@ pytest>=8.0
 #       python -m train.seed_data && python -m train.train_classifier
 # * LEARNING_STORE=path/to/learning.json  where user corrections are kept
 #   (default data/learning.json); MAX_PDF_PAGES=10 for scanned PDFs.
+
+# Required by starlette.testclient for `python -m pytest`
+httpx2>=0.28

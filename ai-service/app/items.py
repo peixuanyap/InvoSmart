@@ -54,7 +54,10 @@ RE_ALPHA = re.compile(r"[A-Za-z]{2,}")
 
 HEADER_WORDS = {"description", "desc", "item", "items", "perihal", "butiran", "barang", "product", "particulars",
                 "qty", "quantity", "kuantiti", "kty", "unit", "price", "harga", "amount", "amt", "jumlah",
-                "total", "rm", "disc", "discount", "tax", "sst", "code", "no"}
+                "total", "rm", "disc", "discount", "tax", "sst", "code", "no",
+                # ledger / folio headers, and the Malay half of a bilingual one
+                "date", "tarikh", "deskripsi", "reference", "rujukan", "debit", "credit", "kredit",
+                "charges", "caj", "payment", "bayaran"}
 
 # ── Keyword families (bilingual; matched on a normalised lowercase string) ──
 KW = {
@@ -66,7 +69,8 @@ KW = {
                  "jimat", "penjimatan"],
     "charge": ["service charge", "svc charge", "svc chg", "service chg", "s/c", "s.c.", "caj perkhidmatan",
                "delivery charge", "delivery fee", "packaging", "surcharge", "handling", "caj penghantaran",
-               "processing fee", "admin fee"],
+               "processing fee", "admin fee", "sustainability charge", "sustainability charges",
+               "green fee", "heritage fee", "resort fee", "facility charge", "caj kemudahan"],
     "tax": ["sst", "gst", "service tax", "sales tax", "tourism tax", "cukai", "tax", "vat", "svc tax",
             "s.tax", "sv tax", "levy"],
     "rounding": ["rounding", "round adj", "round", "pembundaran", "adj", "adjustment", "rnd"],
@@ -119,6 +123,7 @@ NON_ITEM = [
     re.compile(r"\btel\b|\bphone\b|\bfax\b|\bwhatsapp\b|\bemail\b", re.I),
     re.compile(r"\btid\b\s*:|\bapproval\s*code\b|\bmid\b\s*:|\bref\s*no\b|\btrace\b", re.I),
     re.compile(r"\bcustomer\s*id\b|\bpoint\s*(opening|collection|redemption|balance)\b|\bmember\b", re.I),
+    re.compile(r"\bentitlement\b|\bstamps?\s*(earned|collected)\b|\bloyalty\s*point", re.I),
     re.compile(r"\bcashier\b|\bcounter\b|\bterminal\b|\bpos\s*id\b|\btable\b\s*(no|:)", re.I),
     re.compile(r"\b(?:date|tarikh|time|masa)\b\s*:?\s*\d", re.I),
     re.compile(r"\b(?:invoice|inv|receipt|resit|bill|doc)\b\s*(?:no|number|#)", re.I),
@@ -227,6 +232,32 @@ def _split_glued_code(words: list[Word]) -> list[Word]:
     return [a, b] + words[1:]
 
 
+_MONTHS = r"jan|feb|mac|mar|apr|mei|may|jun|jul|ogo|aug|sep|sept|okt|oct|nov|dis|dec"
+RE_MONTH = re.compile(rf"^({_MONTHS})\.?$", re.I)
+
+
+def _mark_dates(toks: list[Tok]) -> list[Tok]:
+    """
+    Retype the numbers of a "25 Sep 26" / "3 Nov 2026" date into kind "date".
+
+    A ledger row begins with its posting date, and its day-of-month is a bare
+    integer sitting exactly where a quantity column would be — which is how
+    every line of a hotel folio came back with `quantity: 26`, the day the
+    stay ended.  Typing the date explicitly keeps it out of both the quantity
+    candidates and the description.
+    """
+    out = list(toks)
+    for i, t in enumerate(out):
+        if not RE_MONTH.match(t.text):
+            continue
+        if i and out[i - 1].kind in ("int", "index", "qtydec") and (out[i - 1].value or 0) <= 31:
+            out[i - 1] = Tok(out[i - 1].word, "date")
+            out[i] = Tok(t.word, "date")
+            if i + 1 < len(out) and out[i + 1].kind in ("int", "index") and (out[i + 1].value or 0) <= 2100:
+                out[i + 1] = Tok(out[i + 1].word, "date")
+    return out
+
+
 def tokenize(line: Line) -> list[Tok]:
     toks: list[Tok] = []
     prev = None
@@ -256,7 +287,7 @@ def tokenize(line: Line) -> list[Tok]:
             toks.pop()
         toks.append(tk)
         prev = tk
-    return [t for t in toks if t.kind != "sign"]
+    return _mark_dates([t for t in toks if t.kind != "sign"])
 
 
 def _text_of(toks: list[Tok]) -> str:
@@ -351,9 +382,26 @@ class Check:
 
 # ── Region detection ─────────────────────────────────────────────────────────
 def _is_header_row(line: Line) -> bool:
-    words = [re.sub(r"[^a-z]", "", w.text.lower()) for w in line.words]
-    hits = sum(1 for w in words if w in HEADER_WORDS)
-    return hits >= 2 and hits >= len(words) * 0.5 and not any(type_token(w, None).kind == "money" for w in line.words)
+    # A bilingual header prints both languages in one cell ("DATE/TARIKH",
+    # "DESCRIPTION/DESKRIPSI"), so each cell is scored on its parts.
+    words = []
+    for w in line.words:
+        words.extend(p for p in (re.sub(r"[^a-z]", "", s) for s in w.text.lower().split("/")) if p)
+    if not words:
+        return False
+    toks = tokenize(line)
+    if any(t.kind in ("money", "date") for t in toks):
+        # "Date / Tarikh   27 Sep 26" is a labelled value, not a table header:
+        # two of its three words are header words, which used to be enough to
+        # make it one — and then the item region began at the letterhead.
+        return False
+    hits = {w for w in words if w in HEADER_WORDS}
+    # Three distinct column words: "Property SST No:" and "Invoice No. / No.
+    # Invois" each score two and are labels, not headers — and taking the
+    # first of them as the header started the item table at the letterhead.
+    if len(hits) < 3:
+        return False
+    return len(hits) >= len(set(words)) * 0.5
 
 
 def _is_summary_start(line: Line, toks: list[Tok]) -> bool:
@@ -433,13 +481,17 @@ def find_regions(result: OcrResult) -> tuple[int, int]:
 
 # ── Header column map (formal invoices) ─────────────────────────────────────
 COLUMN_LABELS = [
+    # "credit" is listed first so a CREDIT/KREDIT column is never mistaken for
+    # the amount column: on a hotel folio or any ledger-style invoice that
+    # column holds payments and settlements, which are not line items.
+    ("credit", r"\b(credit|kredit)\b"),
     ("price", r"\b(price|harga|rate|u/price|u\.price)\b"),
     ("qty", r"\b(qty|quantity|kuantiti|kty|unit|units)\b"),
     ("discount", r"\b(disc|discount|diskaun|less)\b"),
     ("subtotal", r"\b(sub ?total|subtotal|jumlah kecil)\b"),
     ("excl", r"\b(excl|exclude|excluding|before tax|net)\b"),
     ("tax", r"\b(tax|gst|sst|cukai|vat)\b"),
-    ("amount", r"\b(incl|including|inclusive|amount|amt|total|jumlah)\b"),
+    ("amount", r"\b(incl|including|inclusive|amount|amt|total|jumlah|debit)\b"),
 ]
 
 
@@ -638,17 +690,43 @@ def _amount_column(lines: list[Line], page_width: int) -> tuple[float, float]:
 
 
 # ── Row interpretation ───────────────────────────────────────────────────────
+def _credit_column(header: Line | None, page_w: int) -> tuple[float, float] | None:
+    """
+    (centre, tolerance) of a CREDIT / KREDIT column, if the table has one.
+
+    Ledger-style invoices — hotel folios above all — print charges under DEBIT
+    and settlements (a card payment, a deposit applied) under CREDIT.  A value
+    in the credit column is not a line item; counting it as one both invents a
+    phantom item and doubles the subtotal.
+    """
+    if header is None:
+        return None
+    for w in header.words:
+        if re.search(r"\b(credit|kredit)\b", w.text, re.I):
+            return (w.x + w.right) / 2.0, 0.06 * page_w
+    return None
+
+
 def _pick_numbers(toks: list[Tok], amount_right: float, tol: float,
-                  cols: dict[str, float] | None = None) -> dict | None:
+                  cols: dict[str, float] | None = None,
+                  credit: tuple[float, float] | None = None) -> dict | None:
     """
     From a row's tokens work out (qty, unit_price, amount, barcode, flag).
     With a header column map, numbers are read by column; otherwise prefers
     combinations that satisfy qty*price ≈ amount, then positional defaults.
-    Returns None when the row has no usable amount.
+    Returns None when the row has no usable amount, or a dict carrying
+    `credit_only` when every value on the row sits in the credit column.
     """
     moneys = [t for t in toks if t.kind == "money"]
     if not moneys:
         return None
+    if credit is not None:
+        cx, ctol = credit
+        charged = [m for m in moneys if abs((m.x + m.right) / 2.0 - cx) > ctol]
+        if not charged:
+            return {"credit_only": True, "amount": moneys[-1].value}
+        toks = [t for t in toks if t.kind != "money" or t in charged]
+        moneys = charged
     if cols:
         by = _assign_by_columns(toks, cols, tol * 1.6)
         amt_tok = by.get("amount") or by.get("excl") or by.get("subtotal")
@@ -722,6 +800,46 @@ def _modifier_kind(text: str) -> str | None:
     return None
 
 
+# Greedy, so it strips through the LAST total word: a two-column page glues the
+# opposite column onto the label ("World of Hyatt Summary Total Service Tax 6%").
+_RE_STRIP_TOTAL = re.compile(r"^.*\b(?:total|jumlah)s?\b[\s:.-]*")
+_TAX_HEADS = ("service tax", "sales tax", "tourism tax", "svc tax", "sv tax", "s.tax",
+              "sst", "gst", "vat", "cukai", "tax", "levy")
+
+
+def _names_a_tax(n: str) -> bool:
+    """
+    Is this summary line naming a TAX, or a total that merely mentions one?
+
+    Strip the leading total word and look at what is left.  "Total Service Tax
+    8% MYR" becomes "service tax 8% myr" — the tax is the subject.  "Total
+    Sales INCL SVC TAX" becomes "sales incl svc tax", where the tax is a
+    qualifier on a sales total, and "Total After Adj INCL SVC TAX" likewise.
+    Getting this backwards cost a hotel its 316.00 tax, and reading it the
+    other way turned a supermarket's 119.50 sales total into 119.50 of tax.
+    """
+    rest = _RE_STRIP_TOTAL.sub("", n, count=1).strip()
+    return any(rest.startswith(h) for h in _TAX_HEADS)
+
+
+_RE_TOTAL_HEAD = re.compile(r"^(total|sub ?-? ?total|grand|nett?|balance|jumlah)\b")
+_RE_STRONG_ROUNDING = re.compile(r"\b(rounding|adjustment|pembundaran|round adj)\b")
+
+
+def _total_headed_adjustment(n: str) -> bool:
+    """
+    "Total After Adj INCL SVC TAX   119.50" is a TOTAL, not a rounding line.
+
+    The rounding family has to match the short forms real receipts print
+    ("Adj", "Rnd", "Round"), and those turn up inside total labels too.  When
+    the line is headed by a total word and the only rounding evidence is one
+    of those abbreviations, it is the total that is being named.  Reading it
+    as rounding cost twice over: a bogus 119.50 rounding, and a total payable
+    of 239.00 derived as excl + tax + that rounding.
+    """
+    return bool(_RE_TOTAL_HEAD.match(n)) and not _RE_STRONG_ROUNDING.search(n)
+
+
 def _tax_type_from_label(text: str) -> str:
     n = _norm(text)
     for code, kws in TAX_TYPE_BY_KEYWORD:
@@ -762,12 +880,14 @@ def extract_items(result: OcrResult) -> tuple[list[LineItem], list[str], int, in
         if nums:
             num_lefts.append(min(nums))
     desc_limit = (sorted(num_lefts)[len(num_lefts) // 2] - 0.02 * page_w) if num_lefts else None
+    credit = _credit_column(header, page_w)
     last_row_was_item = False
 
     items: list[LineItem] = []
     unparsed: list[str] = []
     buffer: list[str] = []          # wrapped description text waiting for numbers
     buffer_barcode: str | None = None
+    pending: dict | None = None     # numbers printed BEFORE their product name
     n = 0
 
     def flush(nums: dict, desc: str) -> LineItem | None:
@@ -875,7 +995,9 @@ def extract_items(result: OcrResult) -> tuple[list[LineItem], list[str], int, in
             items[-1].flags.append("line_discount")
             continue
 
-        nums = _pick_numbers(toks, amount_right, tol, cols) if moneys else None
+        nums = _pick_numbers(toks, amount_right, tol, cols, credit) if moneys else None
+        if nums and nums.get("credit_only"):
+            continue            # a settlement in the CREDIT column, not an item
 
         # ── wrapped description BELOW its item row (formal invoices) ─────
         if not moneys and has_text and last_row_was_item and not buffer and items and desc_limit is not None \
@@ -893,8 +1015,15 @@ def extract_items(result: OcrResult) -> tuple[list[LineItem], list[str], int, in
                     nums["barcode"] = buffer_barcode
                 flush(nums, desc)
                 buffer, buffer_barcode = [], None
-            elif items and items[-1].printed_amount is None:
-                pass
+            elif nums.get("barcode") and nums["amount"] > 0:
+                # Some POS terminals print the scan line FIRST and the product
+                # name underneath it:
+                #     1x 2373087239006          239.00
+                #     CROCODILE BB (MIROZA)
+                #     DISC 50% @ 119.50        -119.50
+                # Hold the numbers for the next description row.  The barcode
+                # is what makes this safe: a stray totals row has none.
+                pending = nums
             # else: numbers with no description — ignore (a stray total row)
             continue
 
@@ -911,12 +1040,18 @@ def extract_items(result: OcrResult) -> tuple[list[LineItem], list[str], int, in
                 # description whose data row we never found.
                 unparsed.append(" ".join(buffer))
             buffer, buffer_barcode = [], None
+            pending = None
             if flush(nums, desc):
                 last_row_was_item = True
             continue
 
         # ── DESCRIPTION rows (no amount) ────────────────────────────────
         if has_text or "barcode" in kinds:
+            # The name for a scan line that was printed above it.
+            if pending is not None and desc_text and not _modifier_kind(desc_text):
+                flush(pending, desc_text)
+                pending = None
+                continue
             starts_new = bool(toks) and toks[0].kind in ("index", "int") and len(toks) > 1 and toks[1].kind in ("text", "uom")
             if starts_new and buffer:
                 unparsed.append(" ".join(buffer))
@@ -982,7 +1117,7 @@ def extract_summary(result: OcrResult, summary_start: int) -> Summary:
             if val is not None and (s.paid_amount is None or val >= s.paid_amount):
                 s.paid_amount = abs(val)
             continue
-        if _has_kw(n, "rounding"):
+        if _has_kw(n, "rounding") and not _total_headed_adjustment(n):
             if val is not None:
                 s.rounding_amount = val
                 s.sources["rounding_amount"] = "printed"
@@ -1000,8 +1135,12 @@ def extract_summary(result: OcrResult, summary_start: int) -> Summary:
                 s.sources["discount_amount"] = "printed"
             continue
         if _has_kw(n, "tax") and not (_has_kw(n, "total") and "tax" not in n.split()[0] and val is None):
-            # "Total incl. SST" lines are totals, not tax lines.
-            if _has_kw(n, "total") and (n.startswith("total") or n.startswith("nett") or n.startswith("net") or n.startswith("grand")):
+            # "Total incl. SST" names a total that happens to contain tax;
+            # "Total Service Tax 8% MYR  316.00" names the tax itself.  The
+            # discriminator is a qualifier ("inclusive", "after", "before"),
+            # not where the word "total" sits — reading the 8 % line as a
+            # total was what reported this invoice's 316.00 tax as 0.00.
+            if _has_kw(n, "total") and not _names_a_tax(n):
                 pass
             else:
                 if val is not None:
@@ -1107,8 +1246,34 @@ def reconcile(items: list[LineItem], s: Summary, tax_evidence: bool) -> list[Che
         checks.append(Check("item_count_matches", ok, f"printed={s.item_count} parsed={len(items)}"))
 
     # 3. Tax-inclusive receipts: printed lines already include tax ──────
+    charge_inside = False
     tax_total = s.total_tax_amount
     rate = next((tl.rate for tl in s.tax_lines if tl.rate), None)
+
+    # Some documents never print the word "inclusive" but say it in their
+    # arithmetic: a hotel folio whose charges sum exactly to the printed total
+    # while a tax of 316.00 is also printed can only mean the tax sits inside
+    # those charges.  Split it back out in proportion to the printed amounts —
+    # exact arithmetic on printed numbers, with no rate assumed, because the
+    # bill mixes 6 % and 8 % lines and a flat sustainability charge.
+    if (not s.tax_inclusive and items and tax_total and tax_total > 0
+            and _close(s.total_payable, line_sum) and line_sum > tax_total):
+        remaining = tax_total
+        for k, it in enumerate(items):
+            share = (round(remaining, 2) if k == len(items) - 1
+                     else round(tax_total * it.total_excluding_tax / line_sum, 2))
+            remaining = round(remaining - share, 2)
+            it.tax_amount = share
+            it.total_including_tax = it.total_excluding_tax
+            it.total_excluding_tax = round(it.total_excluding_tax - share, 2)
+            it.flags.append("tax_inclusive_split")
+        line_sum = round(sum(it.total_excluding_tax for it in items), 2)
+        s.subtotal = line_sum
+        s.sources["subtotal"] = "derived"
+        charge_inside = True            # the bill charge is inside those lines too
+        checks.append(Check("tax_inside_printed_total", True,
+                            f"lines sum to the printed total {s.total_payable:.2f} with "
+                            f"{tax_total:.2f} tax printed — lines read as tax-inclusive"))
     if s.tax_inclusive and rate and items:
         for it in items:
             gross_incl = it.total_excluding_tax
@@ -1128,7 +1293,8 @@ def reconcile(items: list[LineItem], s: Summary, tax_evidence: bool) -> list[Che
 
     # 4. Total excluding tax = subtotal - bill discount + bill charges ───
     if s.subtotal is not None:
-        s.total_excluding_tax = round(s.subtotal - s.discount_amount + s.charge_amount, 2)
+        add_charge = 0.0 if charge_inside else s.charge_amount
+        s.total_excluding_tax = round(s.subtotal - s.discount_amount + add_charge, 2)
         s.sources["total_excluding_tax"] = "derived" if any(
             s.sources.get(k) == "derived" for k in ("subtotal",)) else "printed"
 

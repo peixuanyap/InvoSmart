@@ -16,7 +16,7 @@ import re
 from dataclasses import dataclass, asdict
 from datetime import datetime
 
-from .ocr import Line, OcrResult, Word
+from .ocr import Line, OcrResult, Word, regroup_columns
 from . import items as _items
 from .memory import get_store
 
@@ -41,6 +41,7 @@ DATE_PATTERNS: list[tuple[re.Pattern, list[str]]] = [
     (re.compile(r"\b(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})\b"), ["%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y"]),
     (re.compile(r"\b(\d{1,2}[/.-]\d{1,2}[/.-]\d{2})\b"), ["%d/%m/%y", "%d-%m-%y", "%d.%m.%y"]),
     (re.compile(r"\b(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})\b"), ["%d %b %Y", "%d %B %Y"]),
+    (re.compile(r"\b(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2})(?!\d)"), ["%d %b %y", "%d %B %y"]),
     (re.compile(r"\b(\d{1,2}[-/][A-Za-z]{3}[-/]\d{2,4})\b"), ["%d-%b-%Y", "%d-%b-%y", "%d/%b/%Y", "%d/%b/%y"]),
     (re.compile(r"\b([A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})\b"), ["%b %d, %Y", "%B %d, %Y", "%b %d %Y", "%B %d %Y"]),
 ]
@@ -266,12 +267,20 @@ def extract_date(result: OcrResult) -> FieldResult:
 
 
 def _norm_time(m: re.Match) -> str:
-    hh, mm, ss, ampm = int(m.group(1)), m.group(2), m.group(3) or "00", (m.group(4) or "").upper()
+    # RE_TIME_DOT ("8.17") captures only hour and minute, RE_TIME_COLON also
+    # seconds and an AM/PM marker.
+    g = list(m.groups()) + [None, None]
+    hh, mm, ss, ampm = int(g[0]), g[1], g[2] or "00", (g[3] or "").upper()
     if ampm == "PM" and hh < 12:
         hh += 12
     if ampm == "AM" and hh == 12:
         hh = 0
     return f"{hh:02d}:{mm}:{ss}"
+
+
+_RE_OPENING_HOURS = re.compile(
+    r"\b(hrs|hours|waktu|jam)\b|\b(mon|tue|wed|thu|fri|sat|sun|isnin|selasa|rabu|khamis|jumaat|sabtu|ahad)\b\s*[-–]|"
+    r"\b(opening|business|shopping|trading|operating)\s+(hours?|time)", re.I)
 
 
 def extract_time(result: OcrResult) -> FieldResult:
@@ -285,9 +294,25 @@ def extract_time(result: OcrResult) -> FieldResult:
         m = RE_TIME_DOT.search(text)
         if m:
             return FieldResult("issue_time", _norm_time(m), 82, "anchor", [])
-    m = RE_TIME_COLON.search(result.raw_text)
-    if m:
-        return FieldResult("issue_time", _norm_time(m), 55, "pattern", [])
+    # Fallback: scan line by line rather than the whole page at once.  A shop's
+    # trading hours print a dozen times before the transaction time does
+    # ("SUN-THU: 10:00 HRS - 22:00 HRS"), and the first match on the page used
+    # to win.  A line that also carries a date is the stronger candidate.
+    best: tuple[int, str] | None = None
+    for ln in result.lines:
+        text = _unglue_datetime(ln.text)
+        if _RE_OPENING_HOURS.search(text):
+            continue
+        # Colon form only here: "0.00" on a totals line is money, not 00:00.
+        m = RE_TIME_COLON.search(text)
+        if not m:
+            continue
+        dated = any(p.search(text) for p, _ in DATE_PATTERNS)
+        rank = 2 if dated else 1
+        if best is None or rank > best[0]:
+            best = (rank, _norm_time(m))
+    if best:
+        return FieldResult("issue_time", best[1], 75 if best[0] == 2 else 55, "pattern", [])
     return FieldResult("issue_time", None, 0, "pattern", [])
 
 
@@ -330,8 +355,13 @@ def extract_supplier_name(result: OcrResult, item_start: int) -> FieldResult:
     cand_lines = head[:bill_to_idx] if bill_to_idx else head[:max(1, min(len(head), 8))]
 
     def clean(text: str) -> str:
-        # drop "(202501213322(821012025-K))"-style registration suffixes
-        return re.sub(r"\(.*?\)+|\[.*?\]", " ", text).strip(" ,.-|")
+        # Drop "(202501213322(821012025-K))"-style registration suffixes, but
+        # only those: a registration number always carries digits, while
+        # "AEON CO. (M) BHD" and "GENTING (MALAYSIA) BERHAD" put part of the
+        # registered name in brackets and must keep it.  Collapse the gap the
+        # removal leaves, or the name comes back with a double space in it.
+        out = re.sub(r"\((?=[^)]*\d)[^()]*(?:\([^()]*\)[^()]*)*\)|\[[^\]]*\d[^\]]*\]", " ", text)
+        return re.sub(r"\s{2,}", " ", out).strip(" ,.-|")
 
     def usable(l: Line) -> bool:
         body = clean(l.text)
@@ -355,6 +385,27 @@ def extract_supplier_name(result: OcrResult, item_start: int) -> FieldResult:
 
     median_h = sorted(l.height for l in head)[len(head) // 2] if head else 1.0
 
+    def letterhead(line: Line) -> float:
+        """
+        How strongly the next few lines read as this line's own contact block.
+
+        This is how a person finds the supplier on a letterhead: the trading
+        name is the line that an address, a phone number, a fax, an email and
+        a tax number hang off.  It is the signal that separates a hotel's
+        "HYATT REGENCY KUANTAN RESORT" — followed by its street, phone, fax,
+        email and SST number — from the stylised logo above it and from the
+        guest's name and address printed alongside in the opposite column.
+        """
+        i = head.index(line)
+        score = 0.0
+        for nxt in head[i + 1:i + 6]:
+            t = _norm(nxt.text)
+            if re.search(r"\b(tel|phone|telefon|fax|faks|email|e-mail|sst|gst|tin|no\.? ?sst)\b", t):
+                score += 1.0
+            elif _items.ADDRESS_LIKE.search(nxt.text) or re.search(r"\b\d{5}\b", t):
+                score += 0.5
+        return min(score, 3.0)
+
     def score(line: Line) -> float:
         # Height is capped at 2x the page's typical line: a logo rendered as
         # text ("watsons") is huge but rarely the legal name.
@@ -365,7 +416,7 @@ def extract_supplier_name(result: OcrResult, item_start: int) -> FieldResult:
         n_words = len(clean(line.text).split())
         pos = 1.0 - 0.06 * min(cand_lines.index(line), 8)       # earlier lines win ties
         return h * (2.2 if has_suffix else 1.0) * (avg_conf / 100) * (1.0 if n_alpha >= 6 else 0.6) \
-            * (1.0 if 2 <= n_words <= 8 else 0.8) * pos
+            * (1.0 if 2 <= n_words <= 8 else 0.8) * pos * (1.0 + 0.45 * letterhead(line))
 
     ranked = sorted(top_lines, key=score, reverse=True)
     best = ranked[0]
@@ -481,6 +532,13 @@ def _apply_supplier_memory(field_map: dict[str, FieldResult]) -> None:
 
 # ── Orchestrator ─────────────────────────────────────────────────────────────
 def extract_all(result: OcrResult) -> dict:
+    # Pass 1 locates the line-item table; pass 2 un-shuffles the two-column
+    # blocks above and below it (an A4 letterhead prints the buyer on the left
+    # and the supplier on the right, and plain y-overlap grouping interleaves
+    # them into one unreadable row).  The table itself is never re-grouped.
+    probe_start, probe_end = _items.find_regions(result)
+    result = regroup_columns(result, protect=(probe_start, probe_end))
+
     items, unparsed, item_start, summary_start = _items.extract_items(result)
     summary = _items.extract_summary(result, summary_start)
 
@@ -519,7 +577,10 @@ def extract_all(result: OcrResult) -> dict:
     field_map["total_including_tax"] = money_field("total_including_tax", summary.total_including_tax, "total_payable")
     field_map["rounding_amount"] = money_field("rounding_amount", summary.rounding_amount)
     field_map["total_payable"] = money_field("total_payable", summary.total_payable)
-    rate = next((tl.rate for tl in summary.tax_lines if tl.rate is not None), None)
+    # Prefer the rate that was actually charged: a hotel folio prints a 6 %
+    # line at 0.00 above the 8 % line that carries the money.
+    rate = next((tl.rate for tl in summary.tax_lines if tl.rate is not None and tl.amount),
+                next((tl.rate for tl in summary.tax_lines if tl.rate is not None), None))
     field_map["tax_rate"] = FieldResult("tax_rate", f"{rate:g}" if rate is not None else None,
                                         85 if rate is not None else 0, "anchor", [])
 
