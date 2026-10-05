@@ -5,7 +5,7 @@ import { positiveNumber } from '../../core/validators/lhdn.validators';
 import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
-import { InvoiceService } from '../../core/services/invoice.service';
+import { InvoiceService, ReceiptExtraction } from '../../core/services/invoice.service';
 
 // ── Types ──────────────────────────────────────────────────────────
 interface Client {
@@ -71,6 +71,8 @@ export class InvoiceCreateComponent implements OnInit {
   uploadedPreview = signal<string>('');
   extracting = signal(false);
   extractedFields = signal<ExtractedField[]>([]);
+  extraction = signal<ReceiptExtraction | null>(null);
+  extractError = signal('');
  
   // ── Form step nav ───────────────────────────────────────────────
   activeSection = signal<string>('billing');
@@ -508,70 +510,139 @@ export class InvoiceCreateComponent implements OnInit {
   }
  
   onFileSelected(event: Event) {
-    const file = (event.target as HTMLInputElement).files?.[0];
-    if (!file) return;
-    this.uploadedFile.set(file);
-    const reader = new FileReader();
-    reader.onload = (e) => this.uploadedPreview.set(e.target?.result as string);
-    reader.readAsDataURL(file);
-    this.runExtraction(file);
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    // Reset so choosing the same file again (e.g. after an error) still fires.
+    input.value = '';
+    if (file) this.acceptFile(file);
   }
  
   onDrop(event: DragEvent) {
     event.preventDefault();
     const file = event.dataTransfer?.files[0];
-    if (!file) return;
+    if (file) this.acceptFile(file);
+  }
+
+  private acceptFile(file: File) {
     this.uploadedFile.set(file);
-    const reader = new FileReader();
-    reader.onload = (e) => this.uploadedPreview.set(e.target?.result as string);
-    reader.readAsDataURL(file);
+    this.uploadedPreview.set('');
+    // A PDF can't be shown in an <img>; the template shows its name instead.
+    if (file.type.startsWith('image/')) {
+      const reader = new FileReader();
+      reader.onload = (e) => this.uploadedPreview.set(e.target?.result as string);
+      reader.readAsDataURL(file);
+    }
     this.runExtraction(file);
   }
  
   onDragOver(event: DragEvent) { event.preventDefault(); }
  
+  /** Reads the receipt via backend → ai-service and moves to the review step. */
   runExtraction(file: File) {
     this.extracting.set(true);
-    // Simulate AI extraction — replace with real Anthropic API call
-    setTimeout(() => {
-      this.extractedFields.set([
-        { key:'supplierName',  label:'Supplier name',   value:'Syarikat Maju Sdn Bhd', confidence:97, options:['Syarikat Maju Sdn Bhd','SYARIKAT MAJU SDN BHD','Maju Sdn Bhd'] },
-        { key:'tin',           label:'TIN number',       value:'C2345678901',           confidence:94, options:['C2345678901','C23456789'] },
-        { key:'invoiceNumber', label:'Invoice number',   value:'INV-2024-0085',         confidence:92, options:['INV-2024-0085','INV20240085'] },
-        { key:'invoiceDate',   label:'Invoice date',     value:'2024-08-15',            confidence:88, options:['2024-08-15','15/08/2024','08-15-2024'] },
-        { key:'item',          label:'Item',             value:'Professional Services',  confidence:85, options:['Professional Services','Consulting Services','Professional Consulting'] },
-        { key:'totalAmount',   label:'Total amount (RM)',value:'1,345.09',              confidence:72, options:['1,345.09','1345.09','RM1,345.09'] },
-      ]);
-      this.extracting.set(false);
-      this.pageStep.set('review');
-    }, 2000);
+    this.extractError.set('');
+    this.invoiceSvc.extractReceipt(file).subscribe({
+      next: (res) => {
+        this.extraction.set(res);
+        this.extractedFields.set(res.review);
+        this.extracting.set(false);
+        this.pageStep.set('review');
+      },
+      error: (e: any) => {
+        this.extracting.set(false);
+        this.extractError.set(e.error?.message || 'Could not read this document. Try another file or enter details manually.');
+      },
+    });
   }
  
   updateExtracted(idx: number, value: string) {
+    if (value === '__custom__') value = '';
     const fields = [...this.extractedFields()];
     fields[idx] = { ...fields[idx], value };
     this.extractedFields.set(fields);
   }
+
+  /** Item lines the ai-service was unsure about, for the review step. */
+  reviewItems = computed(() => this.extraction()?.draft.items ?? []);
+  needsReviewCount = computed(() => this.extraction()?.needsReview.length ?? 0);
  
+  /**
+   * Copies the reviewed extraction into the invoice form. Everything stays
+   * editable there; nothing is saved until the user saves the invoice.
+   */
   applyExtracted() {
+    const ext = this.extraction();
     const fields = this.extractedFields();
     const get = (key: string) => fields.find(f => f.key === key)?.value || '';
+    if (!ext) { this.pageStep.set('form'); return; }
+    const d = ext.draft;
+
+    const supplier = get('supplier_name');
+    const issueDate = get('issue_date');
     this.form.patchValue({
-      invoiceNumber: get('invoiceNumber') || this.form.get('invoiceNumber')?.value,
-      invoiceDate:   get('invoiceDate')   || this.form.get('invoiceDate')?.value,
-      description:   get('item'),
+      // The receipt's number is the supplier's reference; our own invoice
+      // number stays on the company sequence.
+      referenceNo:  get('invoice_number') || this.form.get('referenceNo')?.value,
+      invoiceDate:  /^\d{4}-\d{2}-\d{2}$/.test(issueDate) ? issueDate : this.form.get('invoiceDate')?.value,
+      currency:     get('currency') || d.currency || this.form.get('currency')?.value,
+      description:  this.form.get('description')?.value || (supplier ? `Receipt from ${supplier}` : ''),
+      taxOption:    d.taxOption,
+      showChargeDiscount: !!(d.discountAmount || d.chargeAmount),
+      discountAmount: d.discountAmount ? String(d.discountAmount) : '',
+      chargeAmount:   d.chargeAmount   ? String(d.chargeAmount)   : '',
+      roundingEnabled: d.roundingEnabled,
+      ...(d.paymentMode ? { paymentMode: d.paymentMode } : {}),
     });
+
+    if (d.items.length) {
+      while (this.items.length) this.items.removeAt(0);
+      for (const it of d.items) {
+        this.addItem();
+        this.items.at(this.items.length - 1).patchValue({
+          itemName:    it.itemName,
+          classifCode: it.classifCode || '006',
+          uom:         it.uom,
+          quantity:    it.quantity,
+          unitPrice:   it.unitPrice,
+          discount:    it.discount,
+          taxType:     it.taxType,
+          taxPercent:  it.taxPercent,
+        });
+      }
+    }
+
+    // Pre-select the counterparty if it is already a saved client.
+    const match = this.findClient(get('buyer_name')) || this.findClient(supplier);
+    if (match) {
+      this.form.patchValue({ clientId: String(match.id) });
+      this.onClientChange({ target: { value: String(match.id) } } as unknown as Event);
+    }
+
+    this.syncFormValues();
     this.pageStep.set('form');
   }
+
+  private findClient(name: string): Client | undefined {
+    const n = name.trim().toLowerCase();
+    if (!n) return undefined;
+    return this.clients().find(c => c.name?.trim().toLowerCase() === n);
+  }
  
-  changeFile() { this.pageStep.set('upload'); this.uploadedFile.set(null); this.uploadedPreview.set(''); }
+  changeFile() {
+    this.pageStep.set('upload');
+    this.uploadedFile.set(null);
+    this.uploadedPreview.set('');
+    this.extraction.set(null);
+    this.extractError.set('');
+  }
  
   confidenceClass(c: number): string {
     if (c >= 90) return 'conf-high';
     if (c >= 75) return 'conf-mid';
     return 'conf-low';
   }
-  confidenceLabel(c: number): string { return `${c}% confident`; }
+  confidenceLabel(c: number): string { return c > 0 ? `${c}% confident` : 'Not found'; }
+  classificationConfidenceTitle(c: number): string { return `Classification ${c}% confident`; }
  
   // ── Nav helpers ───────────────────────────────────────────────────
   scrollTo(section: string) {
