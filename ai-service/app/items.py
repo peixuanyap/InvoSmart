@@ -99,7 +99,8 @@ TAX_TYPE_BY_KEYWORD = [
     ("05", ["sales tax on low value", "lvg"]),
 ]
 
-_ADDRESS_KW = re.compile(r"\bjalan\b|\bjln\b|\blorong\b|\btaman\b|\bpersiaran\b|\blebuh\b|\bkampung\b|\bkg\b|"
+# "j[l1i]n": OCR reads the "l" of "Jln" as I or 1 ("4 JIn A Off JIn Jambu").
+_ADDRESS_KW = re.compile(r"\bjalan\b|\bj[l1i]n\b|\blorong\b|\btaman\b|\bpersiaran\b|\blebuh\b|\bkampung\b|\bkg\b|"
                          r"\bwisma\b|\bmenara\b|\bblok\b|\bblock\b|\bbandar\b|\bseksyen\b|\bkuala lumpur\b|"
                          r"\bselangor\b|\bjohor\b|\bpenang\b|\bpulau pinang\b|\bsabah\b|\bsarawak\b|\bmelaka\b|"
                          r"\bperak\b|\bkedah\b|\bpahang\b|\bnegeri sembilan\b|\bterengganu\b|\bkelantan\b|\bperlis\b", re.I)
@@ -332,9 +333,15 @@ class LineItem:
     classification_confidence: float = 0.0
     classification_alternatives: list[dict] = field(default_factory=list)
     classification_source: str | None = None
+    # Indices into OcrResult.lines this item was built from: its description
+    # lines, its data row, and any modifier rows (discount, tax, charge) that
+    # attached to it. Internal geometry for the overlay — not part of the API.
+    source_lines: list[int] = field(default_factory=list)
 
     def dict(self) -> dict:
-        return asdict(self)
+        d = asdict(self)
+        d.pop("source_lines", None)
+        return d
 
 
 @dataclass
@@ -644,6 +651,25 @@ def learn_columns(region: list[Line], header: Line | None, page_w: int) -> dict[
     return {name: centres[k] for name, k in roles.items()}
 
 
+_RE_REFERENCE_COL = re.compile(r"^(reference|rujukan|ref\.?|remarks?|catatan|notes?)$", re.I)
+
+
+def _reference_column(header: Line | None, page_w: float) -> tuple[float, float] | None:
+    """
+    x-span of a REFERENCE / RUJUKAN (or remarks / notes) column in the header,
+    from the label's left edge to the next header label. Ledger-style invoices
+    print booking notes there, on the item's row and on wrapped rows below it.
+    """
+    if header is None:
+        return None
+    words = sorted(header.words, key=lambda w: w.x)
+    for i, w in enumerate(words):
+        if any(_RE_REFERENCE_COL.match(part) for part in re.split(r"[/|]", w.text.strip(" :"))):
+            hi = words[i + 1].x if i + 1 < len(words) else page_w
+            return (w.x - 0.01 * page_w, hi - 0.01 * page_w)
+    return None
+
+
 def _header_words_near(header: Line, x: float, tol: float) -> set[str]:
     return {re.sub(r"[^a-z%/]", "", w.text.lower()) for w in header.words if abs(w.cx - x) <= tol}
 
@@ -853,8 +879,8 @@ def _tax_type_from_label(text: str) -> str:
 
 
 # ── Item extraction ──────────────────────────────────────────────────────────
-def extract_items(result: OcrResult) -> tuple[list[LineItem], list[str], int, int]:
-    """Returns (items, unparsed_descriptions, start_idx, summary_idx)."""
+def extract_items(result: OcrResult) -> tuple[list[LineItem], list[str], int, int, list[int]]:
+    """Returns (items, unparsed_descriptions, start_idx, summary_idx, unparsed_line_indices)."""
     lines = result.lines
     start, end = find_regions(result)
     region = lines[start:end]
@@ -881,6 +907,7 @@ def extract_items(result: OcrResult) -> tuple[list[LineItem], list[str], int, in
             num_lefts.append(min(nums))
     desc_limit = (sorted(num_lefts)[len(num_lefts) // 2] - 0.02 * page_w) if num_lefts else None
     credit = _credit_column(header, page_w)
+    ref_span = _reference_column(header, page_w)
     last_row_was_item = False
 
     items: list[LineItem] = []
@@ -888,6 +915,9 @@ def extract_items(result: OcrResult) -> tuple[list[LineItem], list[str], int, in
     buffer: list[str] = []          # wrapped description text waiting for numbers
     buffer_barcode: str | None = None
     pending: dict | None = None     # numbers printed BEFORE their product name
+    buf_idx: list[int] = []         # line indices behind `buffer`
+    pend_idx: int | None = None     # line index behind `pending`
+    unparsed_lines: list[int] = []
     n = 0
 
     def flush(nums: dict, desc: str) -> LineItem | None:
@@ -935,137 +965,178 @@ def extract_items(result: OcrResult) -> tuple[list[LineItem], list[str], int, in
         items.append(it)
         return it
 
-    for ln in region:
-        text = ln.text.strip()
-        if not text:
-            continue
-        if any(p.search(text) for p in NON_ITEM):
-            continue
-        toks = tokenize(ln)
-        kinds = [t.kind for t in toks]
-        has_text = "text" in kinds
-        moneys = [t for t in toks if t.kind == "money"]
-        desc_text = _desc_of(toks)
-        mod = _modifier_kind(desc_text) if has_text else None
-        # An UNLABELLED promotion row: the amount-column value is negative and
-        # there is no quantity column ("2ND @ RM0.10  -22.80", "PWP @ 20% SEP26  -4.50").
-        # Whatever the label says, a negative amount under an item is a
-        # discount on that item.
-        if mod is None and items and moneys and moneys[-1].negative \
-                and not any(k in ("int", "qtydec") for k in kinds) and not buffer:
-            mod = "discount"
-        # A row with a quantity column or two money values is an ITEM even if
-        # its name contains "free"/"promo"/"tax" ("SUGAR FREE GUM 2 2.50 5.00").
-        n_money = len(moneys)
-        has_qty_col = any(k.kind in ("int", "qtydec") for k in toks) and n_money >= 1
-        amount_negative = bool(moneys) and moneys[-1].negative
-        if mod and not amount_negative and (n_money >= 2 or (has_qty_col and mod != "discount") or
-                                            (mod == "foc" and moneys and any(m.value for m in moneys))):
-            mod = None
-
-        # ── MODIFIER rows: attach to the item directly above ────────────
-        if mod and items and (moneys or any(k == "percent" for k in kinds)):
-            last = items[-1]
-            pct = next((t.value for t in toks if t.kind == "percent"), None)
-            val = abs(moneys[-1].value) if moneys else None
-            if mod == "discount":
-                if val is None and pct is not None:
-                    val = round(last.subtotal * pct / 100.0, 2)
-                last.discount_amount = round(last.discount_amount + (val or 0.0), 2)
-                last.discount_rate = pct if pct is not None else last.discount_rate
-                last.flags.append("line_discount")
-            elif mod == "tax":
-                last.tax_rate = pct if pct is not None else last.tax_rate
-                if val is not None:
-                    last.tax_amount = round(last.tax_amount + val, 2)
-                last.tax_type_code = _tax_type_from_label(desc_text)
-                last.flags.append("line_tax")
-            elif mod == "charge":
-                last.charge_amount = round(last.charge_amount + (val or 0.0), 2)
-                last.flags.append("line_charge")
-            continue
-        if mod == "foc" and items and not moneys:
-            items[-1].flags.append("foc")
-            continue
-
-        # A bare negative money row ("-6.99" / "(6.99)") with no label is a
-        # discount for the item above.
-        if not has_text and moneys and all(m.negative for m in moneys) and items and len(toks) <= 2:
-            items[-1].discount_amount = round(items[-1].discount_amount + abs(moneys[-1].value), 2)
-            items[-1].flags.append("line_discount")
-            continue
-
-        nums = _pick_numbers(toks, amount_right, tol, cols, credit) if moneys else None
-        if nums and nums.get("credit_only"):
-            continue            # a settlement in the CREDIT column, not an item
-
-        # ── wrapped description BELOW its item row (formal invoices) ─────
-        if not moneys and has_text and last_row_was_item and not buffer and items and desc_limit is not None \
-                and ln.right <= desc_limit and not (toks[0].kind in ("index", "int") and len(toks) > 1) \
-                and not _modifier_kind(desc_text):
-            items[-1].description = (items[-1].description + " " + desc_text).strip()
-            continue
-        last_row_was_item = False
-
-        # ── DATA-ONLY row: numbers for the buffered description ─────────
-        if nums and not has_text:
-            if buffer:
-                desc = " ".join(buffer)
-                if buffer_barcode and not nums.get("barcode"):
-                    nums["barcode"] = buffer_barcode
-                flush(nums, desc)
-                buffer, buffer_barcode = [], None
-            elif nums.get("barcode") and nums["amount"] > 0:
-                # Some POS terminals print the scan line FIRST and the product
-                # name underneath it:
-                #     1x 2373087239006          239.00
-                #     CROCODILE BB (MIROZA)
-                #     DISC 50% @ 119.50        -119.50
-                # Hold the numbers for the next description row.  The barcode
-                # is what makes this safe: a stray totals row has none.
-                pending = nums
-            # else: numbers with no description — ignore (a stray total row)
-            continue
-
-        # ── ITEM row: description + amount on one row ───────────────────
-        if nums and has_text:
-            desc = desc_text
-            # A leading index number ("3 CMD AHA…") is part of the numbering, not the name.
-            if toks and toks[0].kind in ("index", "int") and (len(toks) > 1 and toks[1].kind == "text"):
-                pass  # _desc_of already excluded int tokens
-            if buffer and len(desc.split()) <= 2 and not _modifier_kind(desc):
-                desc = " ".join(buffer + [desc])            # "… CREAM" + "20G 1 25.60 25.60"
-            elif buffer:
-                # The buffered text had no numbers of its own → it was a
-                # description whose data row we never found.
-                unparsed.append(" ".join(buffer))
-            buffer, buffer_barcode = [], None
-            pending = None
-            if flush(nums, desc):
-                last_row_was_item = True
-            continue
-
-        # ── DESCRIPTION rows (no amount) ────────────────────────────────
-        if has_text or "barcode" in kinds:
-            # The name for a scan line that was printed above it.
-            if pending is not None and desc_text and not _modifier_kind(desc_text):
-                flush(pending, desc_text)
-                pending = None
+    for idx, ln in enumerate(region, start):
+        _n_items, _n_unp = len(items), len(unparsed)
+        _buf_len, _pend = len(buffer), pending
+        _last = items[-1] if items else None
+        _snap = _item_state(_last)
+        try:
+            text = ln.text.strip()
+            if not text:
                 continue
-            starts_new = bool(toks) and toks[0].kind in ("index", "int") and len(toks) > 1 and toks[1].kind in ("text", "uom")
-            if starts_new and buffer:
-                unparsed.append(" ".join(buffer))
+            if any(p.search(text) for p in NON_ITEM):
+                continue
+            toks = tokenize(ln)
+            if ref_span:
+                # Text under a REFERENCE column is a booking note or a guest
+                # name ("Guest Name #4407=>…"), not part of the item name.
+                toks = [t for t in toks if t.kind == "money" or not (ref_span[0] <= t.x < ref_span[1])]
+                if not toks:
+                    continue
+            kinds = [t.kind for t in toks]
+            has_text = "text" in kinds
+            moneys = [t for t in toks if t.kind == "money"]
+            desc_text = _desc_of(toks)
+            mod = _modifier_kind(desc_text) if has_text else None
+            # An UNLABELLED promotion row: the amount-column value is negative and
+            # there is no quantity column ("2ND @ RM0.10  -22.80", "PWP @ 20% SEP26  -4.50").
+            # Whatever the label says, a negative amount under an item is a
+            # discount on that item.
+            if mod is None and items and moneys and moneys[-1].negative \
+                    and not any(k in ("int", "qtydec") for k in kinds) and not buffer:
+                mod = "discount"
+            # A row with a quantity column or two money values is an ITEM even if
+            # its name contains "free"/"promo"/"tax" ("SUGAR FREE GUM 2 2.50 5.00").
+            n_money = len(moneys)
+            has_qty_col = any(k.kind in ("int", "qtydec") for k in toks) and n_money >= 1
+            amount_negative = bool(moneys) and moneys[-1].negative
+            if mod and not amount_negative and (n_money >= 2 or (has_qty_col and mod != "discount") or
+                                                (mod == "foc" and moneys and any(m.value for m in moneys))):
+                mod = None
+
+            # ── MODIFIER rows: attach to the item directly above ────────────
+            if mod and items and (moneys or any(k == "percent" for k in kinds)):
+                last = items[-1]
+                pct = next((t.value for t in toks if t.kind == "percent"), None)
+                val = abs(moneys[-1].value) if moneys else None
+                if mod == "discount":
+                    if val is None and pct is not None:
+                        val = round(last.subtotal * pct / 100.0, 2)
+                    last.discount_amount = round(last.discount_amount + (val or 0.0), 2)
+                    last.discount_rate = pct if pct is not None else last.discount_rate
+                    last.flags.append("line_discount")
+                elif mod == "tax":
+                    last.tax_rate = pct if pct is not None else last.tax_rate
+                    if val is not None:
+                        last.tax_amount = round(last.tax_amount + val, 2)
+                    last.tax_type_code = _tax_type_from_label(desc_text)
+                    last.flags.append("line_tax")
+                elif mod == "charge":
+                    last.charge_amount = round(last.charge_amount + (val or 0.0), 2)
+                    last.flags.append("line_charge")
+                continue
+            if mod == "foc" and items and not moneys:
+                items[-1].flags.append("foc")
+                continue
+
+            # A bare negative money row ("-6.99" / "(6.99)") with no label is a
+            # discount for the item above.
+            if not has_text and moneys and all(m.negative for m in moneys) and items and len(toks) <= 2:
+                items[-1].discount_amount = round(items[-1].discount_amount + abs(moneys[-1].value), 2)
+                items[-1].flags.append("line_discount")
+                continue
+
+            nums = _pick_numbers(toks, amount_right, tol, cols, credit) if moneys else None
+            if nums and nums.get("credit_only"):
+                continue            # a settlement in the CREDIT column, not an item
+
+            # ── wrapped description BELOW its item row (formal invoices) ─────
+            if not moneys and has_text and last_row_was_item and not buffer and items and desc_limit is not None \
+                    and ln.right <= desc_limit and not (toks[0].kind in ("index", "int") and len(toks) > 1) \
+                    and not _modifier_kind(desc_text):
+                items[-1].description = (items[-1].description + " " + desc_text).strip()
+                continue
+            last_row_was_item = False
+
+            # ── DATA-ONLY row: numbers for the buffered description ─────────
+            if nums and not has_text:
+                if buffer:
+                    desc = " ".join(buffer)
+                    if buffer_barcode and not nums.get("barcode"):
+                        nums["barcode"] = buffer_barcode
+                    flush(nums, desc)
+                    buffer, buffer_barcode = [], None
+                elif nums.get("barcode") and nums["amount"] > 0:
+                    # Some POS terminals print the scan line FIRST and the product
+                    # name underneath it:
+                    #     1x 2373087239006          239.00
+                    #     CROCODILE BB (MIROZA)
+                    #     DISC 50% @ 119.50        -119.50
+                    # Hold the numbers for the next description row.  The barcode
+                    # is what makes this safe: a stray totals row has none.
+                    pending = nums
+                # else: numbers with no description — ignore (a stray total row)
+                continue
+
+            # ── ITEM row: description + amount on one row ───────────────────
+            if nums and has_text:
+                desc = desc_text
+                # A leading index number ("3 CMD AHA…") is part of the numbering, not the name.
+                if toks and toks[0].kind in ("index", "int") and (len(toks) > 1 and toks[1].kind == "text"):
+                    pass  # _desc_of already excluded int tokens
+                if buffer and len(desc.split()) <= 2 and not _modifier_kind(desc):
+                    desc = " ".join(buffer + [desc])            # "… CREAM" + "20G 1 25.60 25.60"
+                elif buffer:
+                    # The buffered text had no numbers of its own → it was a
+                    # description whose data row we never found.
+                    unparsed.append(" ".join(buffer))
                 buffer, buffer_barcode = [], None
-            if desc_text:
-                buffer.append(desc_text)
-            bc = next((t.text for t in toks if t.kind == "barcode"), None)
-            if bc:
-                buffer_barcode = bc
-            continue
+                pending = None
+                if flush(nums, desc):
+                    last_row_was_item = True
+                continue
+
+            # ── DESCRIPTION rows (no amount) ────────────────────────────────
+            if has_text or "barcode" in kinds:
+                # The name for a scan line that was printed above it.
+                if pending is not None and desc_text and not _modifier_kind(desc_text):
+                    flush(pending, desc_text)
+                    pending = None
+                    continue
+                starts_new = bool(toks) and toks[0].kind in ("index", "int") and len(toks) > 1 and toks[1].kind in ("text", "uom")
+                if starts_new and buffer:
+                    unparsed.append(" ".join(buffer))
+                    buffer, buffer_barcode = [], None
+                if desc_text:
+                    buffer.append(desc_text)
+                bc = next((t.text for t in toks if t.kind == "barcode"), None)
+                if bc:
+                    buffer_barcode = bc
+                continue
+        finally:
+            # Attribute this line. Reading the state change after the fact keeps
+            # the bookkeeping out of every branch above.
+            if len(unparsed) > _n_unp:
+                unparsed_lines.extend(buf_idx)
+                buf_idx = []
+            if len(items) > _n_items:
+                owned = [idx]
+                if _pend is not None and pending is None and pend_idx is not None:
+                    owned.append(pend_idx)
+                    pend_idx = None
+                if buf_idx and not buffer:
+                    owned.extend(buf_idx)
+                    buf_idx = []
+                items[-1].source_lines = sorted(set(owned))
+            elif pending is not None and pending is not _pend:
+                pend_idx = idx
+            elif len(buffer) > (0 if len(unparsed) > _n_unp else _buf_len):
+                buf_idx.append(idx)
+            elif _last is not None and _item_state(_last) != _snap:
+                _last.source_lines.append(idx)
 
     if buffer:
         unparsed.append(" ".join(buffer))
-    return items, unparsed, start, end
+        unparsed_lines.extend(buf_idx)
+    return items, unparsed, start, end, unparsed_lines
+
+
+def _item_state(it: "LineItem | None") -> tuple | None:
+    """What a modifier row can change on the item above it."""
+    if it is None:
+        return None
+    return (it.description, it.discount_amount, it.charge_amount, it.tax_amount,
+            it.tax_rate, len(it.flags))
 
 
 # ── Summary extraction ───────────────────────────────────────────────────────
@@ -1103,11 +1174,17 @@ def extract_summary(result: OcrResult, summary_start: int) -> Summary:
             continue
         val, pct = value_for(i)
 
-        if _has_kw(n, "count") and val is None:
-            ints = [tk for tk in tokenize(ln) if tk.kind in ("int",)]
-            if ints:
+        if _has_kw(n, "count"):
+            # "Item Count 1   Change Amt 0.00" (AEON) prints the count and the
+            # change on ONE line: take the integer before the first amount,
+            # then let the line fall through so the change is still read.
+            toks = tokenize(ln)
+            first_money = next((k for k, tk in enumerate(toks) if tk.kind == "money"), len(toks))
+            ints = [tk for tk in toks[:first_money] if tk.kind == "int"]
+            if ints and s.item_count is None:
                 s.item_count = int(ints[-1].value)
-            continue
+            if val is None:
+                continue
         n_text_words = len([k for k in tokenize(ln) if k.kind not in ("money",)])
         if _has_kw(n, "change") and n_text_words <= 5:
             if val is not None:

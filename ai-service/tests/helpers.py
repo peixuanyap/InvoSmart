@@ -43,3 +43,37 @@ def R(*frags):
 def right(text: str, right_edge: int) -> tuple[str, int]:
     """Place a fragment so that its right edge lands on `right_edge`."""
     return (text, right_edge - CHAR_W * len(text))
+
+
+_MONEY = __import__("re").compile(r"^\(?-?[\d,]+\.\d{2}\)?$")
+_QTY = __import__("re").compile(r"^\d{1,3}x?$")
+
+
+def build_lines(lines: list[str], page_width: int = 820) -> OcrResult:
+    """
+    Lay plain receipt text out the way RapidOCR returns a thermal receipt: text
+    from the left margin, the trailing amounts right-aligned into columns, and a
+    quantity just left of them. Lets a test reproduce the LINE STRUCTURE of a
+    real OCR run from its raw_text without needing the image or the engine.
+    """
+    words: list[Word] = []
+    y = 30
+    for line in lines:
+        toks = line.split()
+        tail = []
+        while toks and _MONEY.match(toks[-1]) and len(tail) < 3:
+            tail.insert(0, toks.pop())
+        qty = toks.pop() if len(tail) >= 2 and toks and _QTY.match(toks[-1]) else None
+        x = 30
+        for t in toks:
+            words.append(Word(t, 98.0, x, y, CHAR_W * len(t), LINE_H - 4))
+            x += CHAR_W * (len(t) + 1)
+        for edge, t in zip((790, 650, 540), reversed(tail)):
+            words.append(Word(t, 98.0, edge - CHAR_W * len(t), y, CHAR_W * len(t), LINE_H - 4))
+        if qty:
+            words.append(Word(qty, 98.0, 470, y, CHAR_W * len(qty), LINE_H - 4))
+        y += LINE_H + 8
+    lines_ = group_into_lines(words)
+    return OcrResult(words=words, lines=lines_, mean_conf=98.0,
+                     raw_text="\n".join(l.text for l in lines_), engine="fixture",
+                     page_width=page_width, page_height=y)

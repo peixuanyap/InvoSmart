@@ -333,7 +333,78 @@ def group_into_lines(words: list[Word], overlap_ratio: float = 0.45) -> list[Lin
             cur_top, cur_bot = w.y, w.bottom
     cur.words.sort(key=lambda t: t.x)
     lines.append(cur)
-    return lines
+    out: list[Line] = []
+    for ln in lines:
+        out.extend(split_stacked(ln))
+    return out
+
+
+# ── Stacked rows ─────────────────────────────────────────────────────────────
+#
+# On a curled or photographed A4 page RapidOCR returns detector boxes TALLER
+# than the row pitch, so each row's box overlaps the next one and the overlap
+# test above chains a whole block into one "line":
+#
+#   "Total Total Service Tourism Tax Tax 8% MYR MYR 316.00 0.00"
+#
+# which is "Total Service Tax 8% MYR 316.00" and "Total Tourism Tax MYR 0.00"
+# printed one above the other. The tax amount is then unreadable, and so is
+# the hotel letterhead.
+#
+# The giveaway is geometric: two words in ONE row can never sit on top of
+# each other. A line containing such a pair is re-split by merging its words
+# into rows closest-first, refusing any merge that would put two stacked
+# words in the same row. A line with no stacked pair is returned untouched,
+# so a straight thermal receipt is never affected.
+
+STACK_X_OVERLAP = 0.3       # of the narrower word: "on top of each other"
+STACK_DY = 0.3              # of the shorter word: centres clearly apart
+ROW_MERGE_DY = 0.8          # of the median word height: furthest two parts of one row may sit
+
+
+def _stacked(a: Word, b: Word) -> bool:
+    overlap = min(a.right, b.right) - max(a.x, b.x)
+    return (overlap > STACK_X_OVERLAP * max(1, min(a.w, b.w))
+            and abs(a.cy - b.cy) > STACK_DY * max(1, min(a.h, b.h)))
+
+
+def split_stacked(line: Line) -> list[Line]:
+    words = line.words
+    n = len(words)
+    if n < 2 or not any(_stacked(words[i], words[j]) for i in range(n) for j in range(i + 1, n)):
+        return [line]
+    heights = sorted(w.h for w in words)
+    tol = ROW_MERGE_DY * heights[len(heights) // 2]
+
+    # Start from detector fragments: words split out of one detector box
+    # share its geometry and are certainly one row.
+    groups: dict = {}
+    for w in words:
+        groups.setdefault((w.frag, w.y, w.h), []).append(w)
+    rows = list(groups.values())
+
+    def centre(r):
+        cs = sorted(w.cy for w in r)
+        return cs[len(cs) // 2]
+
+    while True:
+        best = None
+        for i in range(len(rows)):
+            for j in range(i + 1, len(rows)):
+                d = abs(centre(rows[i]) - centre(rows[j]))
+                if d > tol or (best is not None and d >= best[0]):
+                    continue
+                if any(_stacked(a, b) for a in rows[i] for b in rows[j]):
+                    continue
+                best = (d, i, j)
+        if best is None:
+            break
+        _, i, j = best
+        rows[i] = rows[i] + rows[j]
+        del rows[j]
+
+    rows.sort(key=centre)
+    return [Line(words=sorted(r, key=lambda t: t.x)) for r in rows]
 
 
 def words_right_of(line: Line, anchor_word: Word) -> list[Word]:
@@ -432,6 +503,61 @@ def _right_aligned(lines: list[Line], share: float = 0.6) -> bool:
     return best >= share * len(lines)
 
 
+def find_gutter(words: list[Word], page_width: int) -> float | None:
+    """
+    The x of a vertical strip no word crosses, found from the WORDS.
+
+    This has to work on words rather than on grouped lines, because by the time
+    lines exist the evidence can be gone.  A page photographed with a curl puts
+    the right-hand column's rows at different heights from the left's, so the
+    two chain together during grouping; the merged row is then sorted by x,
+    which INTERLEAVES the columns ("YATTREGENCY RESORT Pahang Phone: HYATT
+    Telok Fax: ...") and leaves no gap anywhere along it.  Every word still sits
+    squarely in its own column, so the occupancy histogram still shows the
+    gutter that the merged line no longer does.
+    """
+    if len(words) < 12 or page_width <= 0:
+        return None
+    lo = min(w.x for w in words)
+    hi = max(w.right for w in words)
+    span = hi - lo
+    min_gap = MIN_GUTTER_FRAC * page_width
+    if span < 4 * min_gap:
+        return None
+
+    bins = 240
+    occupied = np.zeros(bins, dtype=bool)
+    for w in words:
+        a = int((w.x - lo) / span * (bins - 1))
+        b = int((w.right - lo) / span * (bins - 1))
+        occupied[max(a, 0):min(b, bins - 1) + 1] = True
+
+    # Longest clear run whose centre lies in the middle 60 % of the text span.
+    best_len, best_mid = 0, None
+    i = 0
+    while i < bins:
+        if occupied[i]:
+            i += 1
+            continue
+        j = i
+        while j < bins and not occupied[j]:
+            j += 1
+        mid_frac = ((i + j) / 2) / bins
+        if 0.20 <= mid_frac <= 0.80 and (j - i) > best_len:
+            best_len, best_mid = j - i, (i + j) / 2
+        i = j
+    if best_mid is None or (best_len / bins) * span < min_gap:
+        return None
+
+    x = lo + (best_mid / bins) * span
+    left = sum(1 for w in words if w.right <= x)
+    right = sum(1 for w in words if w.x >= x)
+    # Both sides must carry real content, or this is a margin, not a gutter.
+    if min(left, right) < 0.15 * len(words):
+        return None
+    return x
+
+
 def find_column_bands(lines: list[Line], page_width: int,
                       overlap_ratio: float = 0.45) -> list[tuple[int, int, float]]:
     """Return non-overlapping (first_row, last_row, gutter_x) bands, in order."""
@@ -506,23 +632,43 @@ def regroup_columns(result: "OcrResult", protect: tuple[int, int],
     hi = max(lo, min(protect[1], len(lines)))
     changed = False
 
+    def _split_whole(seg: list[Line], x: float) -> list[Line] | None:
+        """Re-group the entire segment either side of one gutter."""
+        lw, rw = _sides(seg, x)
+        left = group_into_lines(lw, overlap_ratio)
+        right = group_into_lines(rw, overlap_ratio)
+        if not _flows_independently(left, right, overlap_ratio):
+            return None
+        return sorted(left + right, key=lambda l: (l.top, l.left))
+
     def regroup(seg: list[Line]) -> list[Line]:
         nonlocal changed
         if len(seg) < MIN_BAND_ROWS:
             return seg
+        # Row-level bands first: they localise a gutter that only spans part of
+        # the segment, and they leave the rest of it alone.
         bands = find_column_bands(seg, page_width, overlap_ratio)
-        if not bands:
+        if bands:
+            changed = True
+            out, cursor = [], 0
+            for first, last, x in bands:
+                out.extend(seg[cursor:first])
+                lw, rw = _sides(seg[first:last + 1], x)
+                regrouped = group_into_lines(lw, overlap_ratio) + group_into_lines(rw, overlap_ratio)
+                out.extend(sorted(regrouped, key=lambda l: (l.top, l.left)))
+                cursor = last + 1
+            out.extend(seg[cursor:])
+            return out
+        # Nothing found row-wise. On a curled page the columns have already been
+        # chained into rows that interleave, so ask the words instead.
+        x = find_gutter([w for l in seg for w in l.words], page_width)
+        if x is None:
+            return seg
+        split = _split_whole(seg, x)
+        if split is None:
             return seg
         changed = True
-        out, cursor = [], 0
-        for first, last, x in bands:
-            out.extend(seg[cursor:first])
-            lw, rw = _sides(seg[first:last + 1], x)
-            regrouped = group_into_lines(lw, overlap_ratio) + group_into_lines(rw, overlap_ratio)
-            out.extend(sorted(regrouped, key=lambda l: (l.top, l.left)))
-            cursor = last + 1
-        out.extend(seg[cursor:])
-        return out
+        return split
 
     # The header row directly above the table stays with the table: the column
     # map is learned from it, and splitting it would lose that.

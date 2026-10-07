@@ -22,12 +22,15 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, Response
 
+from .annotate import make_annotated_overlay
 from .classify import get_model
 from .compare_view import make_comparison_panel
 from .extract import extract_all
 from .memory import get_store
 from .ocr import Line, OcrResult, Word, available_engines, group_into_lines, resolve_engine, run_ocr
 from .preprocess import preprocess, preprocess_raw
+from .quality import assess as assess_quality
+from .readiness import assess as assess_readiness
 
 MAX_PDF_PAGES = int(os.getenv("MAX_PDF_PAGES", "10"))
 
@@ -70,6 +73,45 @@ async def debug_compare(file: UploadFile = File(...)) -> Response:
     return Response(content=png_bytes, media_type="image/png")
 
 
+@app.post("/quality")
+async def quality_check(file: UploadFile = File(...)) -> dict:
+    """
+    Score an image WITHOUT reading it — blur, exposure, contrast, resolution.
+
+    Costs a few milliseconds against ~30 s for a full extraction, so the
+    front end can call it the moment a photo is chosen and ask for a better
+    one while the user still has the receipt in front of them.
+    """
+    raw = await file.read()
+    if len(raw) > MAX_BYTES:
+        raise HTTPException(413, "File exceeds 10 MB")
+    if file.content_type == "application/pdf":
+        return {"label": "not_applicable", "usable": True, "warnings": [], "advice": []}
+    try:
+        return assess_quality(raw).dict()
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/debug/annotate")
+async def debug_annotate(file: UploadFile = File(...), engine: str | None = None) -> Response:
+    """
+    Returns a PNG: the preprocessed page with every extracted value boxed and
+    labelled, line items banded, and a legend. Runs the same path as /extract,
+    so the picture cannot disagree with the JSON.
+    """
+    raw = await file.read()
+    if len(raw) > MAX_BYTES:
+        raise HTTPException(413, "File exceeds 10 MB")
+    eng = resolve_engine(engine)
+    try:
+        png_bytes = make_annotated_overlay(
+            raw, profile="tesseract" if eng == "tesseract" else "rapid", engine=eng)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return Response(content=png_bytes, media_type="image/png")
+
+
 @app.get("/debug/view", response_class=HTMLResponse)
 def debug_view() -> str:
     """
@@ -95,10 +137,23 @@ def debug_view() -> str:
     #result img { max-width: 100%; border: 1px solid #ddd; border-radius: 8px; }
     #status { margin-top: 0.75rem; color: #666; font-size: 0.9rem; }
     input[type=file] { display: none; }
+    #tabs { margin-bottom: 1rem; }
+    .tab {
+      font: inherit; padding: 0.5rem 0.9rem; margin-right: 0.4rem; cursor: pointer;
+      border: 1px solid #ccc; background: #fff; border-radius: 8px; color: #333;
+    }
+    .tab.active { background: #1f4e79; border-color: #1f4e79; color: #fff; }
+    pre { background: #fff; border: 1px solid #ddd; border-radius: 8px;
+          padding: 1rem; overflow-x: auto; font-size: 0.85rem; }
   </style>
 </head>
 <body>
   <h1>InvoSmart — what the OCR engine actually sees</h1>
+  <div id="tabs">
+    <button class="tab active" data-mode="compare">Before / after preprocessing</button>
+    <button class="tab" data-mode="annotate">Where each value came from</button>
+    <button class="tab" data-mode="quality">Photo quality only</button>
+  </div>
   <div id="drop">
     Drop a receipt image here, or click to choose a file
     <input type="file" id="fileInput" accept="image/*">
@@ -111,6 +166,17 @@ def debug_view() -> str:
     const fileInput = document.getElementById('fileInput');
     const status = document.getElementById('status');
     const result = document.getElementById('result');
+    let mode = 'compare';
+    let lastFile = null;
+
+    document.querySelectorAll('.tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        mode = btn.dataset.mode;
+        if (lastFile) handleFile(lastFile);
+      });
+    });
 
     drop.addEventListener('click', () => fileInput.click());
     drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('hover'); });
@@ -124,21 +190,32 @@ def debug_view() -> str:
       if (fileInput.files.length) handleFile(fileInput.files[0]);
     });
 
+    const ENDPOINTS = {
+      compare:  '/debug/compare',
+      annotate: '/debug/annotate',
+      quality:  '/quality'
+    };
+
     async function handleFile(file) {
-      status.textContent = 'Processing ' + file.name + '...';
+      lastFile = file;
+      status.textContent = (mode === 'quality' ? 'Checking ' : 'Processing ') + file.name + '...';
       result.innerHTML = '';
       const form = new FormData();
       form.append('file', file);
       try {
-        const res = await fetch('/debug/compare', { method: 'POST', body: form });
+        const res = await fetch(ENDPOINTS[mode], { method: 'POST', body: form });
         if (!res.ok) {
           const text = await res.text();
           status.textContent = 'Error: ' + res.status + ' ' + text;
           return;
         }
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        result.innerHTML = '<img src="' + url + '">';
+        if (mode === 'quality') {
+          const data = await res.json();
+          result.innerHTML = '<pre>' + JSON.stringify(data, null, 2) + '</pre>';
+        } else {
+          const blob = await res.blob();
+          result.innerHTML = '<img src="' + URL.createObjectURL(blob) + '">';
+        }
         status.textContent = 'Done — ' + file.name;
       } catch (err) {
         status.textContent = 'Error: ' + err;
@@ -152,9 +229,10 @@ def debug_view() -> str:
 
 @app.post("/extract")
 async def extract(file: UploadFile = File(...), classify: bool = True,
-                  engine: str | None = None) -> dict:
+                  engine: str | None = None, force: bool = False) -> dict:
     """
     engine: "rapid" (default when installed), "tesseract", or "auto".
+    force:  run the pipeline even on an image the quality gate rejected.
     """
     raw = await file.read()
     if len(raw) > MAX_BYTES:
@@ -163,6 +241,27 @@ async def extract(file: UploadFile = File(...), classify: bool = True,
         raise HTTPException(415, f"Unsupported type {file.content_type}")
 
     t0 = time.perf_counter()
+
+    # Judge the photograph before spending 30 s reading it.  A blurred photo
+    # produces missing fields that look exactly like fields the receipt never
+    # printed, and the user cannot tell the two apart — so say so up front,
+    # while they still have the receipt in their hand.
+    quality = None
+    if file.content_type != "application/pdf":
+        try:
+            quality = assess_quality(raw).dict()
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        if not quality["usable"] and not force:
+            return {
+                "source": "quality_gate",
+                "accepted": False,
+                "quality": quality,
+                "readiness": {"score": 0, "verdict": "needs_review",
+                              "headline": "Please take another photo",
+                              "reasons": quality["warnings"], "fix_first": []},
+                "timings_ms": {"total": round((time.perf_counter() - t0) * 1000)},
+            }
 
     eng = resolve_engine(engine)
     if file.content_type == "application/pdf":
@@ -195,7 +294,9 @@ async def extract(file: UploadFile = File(...), classify: bool = True,
 
     return {
         "source": "ocr",
+        "accepted": True,
         "engine": ocr.engine,
+        "quality": quality,
         "preprocessing": diag,
         "ocr": {
             "mean_confidence": round(ocr.mean_conf, 2),
@@ -210,6 +311,7 @@ async def extract(file: UploadFile = File(...), classify: bool = True,
             "total": round((time.perf_counter() - t0) * 1000),
         },
         "needs_review": _needs_review(payload),
+        "readiness": assess_readiness(payload, quality).dict(),
     }
 
 
@@ -466,11 +568,16 @@ def _finalise_from_pdf_words(spans: list[dict], classify: bool, t0: float, sourc
         _attach_classification(payload)
     return {
         "source": source,
+        "accepted": True,
         "engine": "pdf_text_layer",
+        # A digital PDF has no photograph to judge, so there is no quality
+        # report — not a missing one, an inapplicable one.
+        "quality": None,
         "preprocessing": {"skipped": "PDF text layer read via PyMuPDF (real geometry, not OCR)"},
         "ocr": {"mean_confidence": 99.0, "word_count": len(words),
                 "line_count": len(lines), "raw_text": raw_text},
         **_payload_body(payload),
         "timings_ms": {"total": round((time.perf_counter() - t0) * 1000)},
         "needs_review": _needs_review(payload),
+        "readiness": assess_readiness(payload, None).dict(),
     }

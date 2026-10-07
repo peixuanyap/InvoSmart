@@ -1,5 +1,5 @@
 {
-  "overall_accuracy": 0.8966,
+  "overall_accuracy": 1.0,
   "per_field": {
     "charge_amount": {
       "precision": 1.0,
@@ -56,21 +56,21 @@
       "n": 5
     },
     "supplier_name": {
-      "precision": 0.833,
-      "recall": 0.833,
-      "f1": 0.833,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
       "n": 6
     },
     "supplier_phone": {
-      "precision": 0.0,
-      "recall": 0.0,
-      "f1": 0.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
       "n": 1
     },
     "tax_rate": {
-      "precision": 0.0,
-      "recall": 0.0,
-      "f1": 0.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
       "n": 1
     },
     "tax_type_code": {
@@ -86,55 +86,55 @@
       "n": 2
     },
     "total_excluding_tax": {
-      "precision": 0.8,
-      "recall": 0.8,
-      "f1": 0.8,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
       "n": 5
     },
     "total_payable": {
-      "precision": 0.833,
-      "recall": 0.833,
-      "f1": 0.833,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
       "n": 6
     },
     "total_tax_amount": {
-      "precision": 0.8,
-      "recall": 0.8,
-      "f1": 0.8,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
       "n": 5
     },
     "_items": {
       "truth": 24,
       "got": 24,
-      "matched": 22,
+      "matched": 24,
       "amount_ok": 20,
-      "qty_ok": 22,
-      "code_ok": 22,
+      "qty_ok": 24,
+      "code_ok": 24,
       "amount_n": 20,
-      "qty_n": 22,
-      "code_n": 22
+      "qty_n": 24,
+      "code_n": 24
     }
   },
   "calibration": {
     "90-100": {
-      "correct": 36,
-      "total": 36,
+      "correct": 39,
+      "total": 39,
       "actual_accuracy": 1.0
     },
     "75-89": {
-      "correct": 11,
-      "total": 12,
-      "actual_accuracy": 0.917
+      "correct": 14,
+      "total": 14,
+      "actual_accuracy": 1.0
     },
     "50-74": {
-      "correct": 4,
-      "total": 8,
-      "actual_accuracy": 0.5
+      "correct": 5,
+      "total": 5,
+      "actual_accuracy": 1.0
     },
     "0-49": {
-      "correct": 1,
-      "total": 2,
-      "actual_accuracy": 0.5
+      "correct": 0,
+      "total": 0,
+      "actual_accuracy": 0.0
     }
   },
   "per_file": [
@@ -160,7 +160,7 @@
     },
     {
       "file": "receipt_05.jpeg",
-      "correct": 5,
+      "correct": 11,
       "total": 11
     },
     {

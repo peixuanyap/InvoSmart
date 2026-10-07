@@ -346,6 +346,18 @@ def extract_invoice_number(result: OcrResult, item_start: int) -> FieldResult:
     return FieldResult("invoice_number", None, 0, "anchor", [])
 
 
+def clean_name(text: str) -> str:
+    """
+    Drop "(202501213322(821012025-K))"-style registration suffixes, but only
+    those: a registration number always carries digits, while "AEON CO. (M)
+    BHD" and "GENTING (MALAYSIA) BERHAD" put part of the registered name in
+    brackets and must keep it.  Collapse the gap the removal leaves, or the
+    name comes back with a double space in it.
+    """
+    out = re.sub(r"\((?=[^)]*\d)[^()]*(?:\([^()]*\)[^()]*)*\)|\[[^\]]*\d[^\]]*\]", " ", text)
+    return re.sub(r"\s{2,}", " ", out).strip(" ,.-|")
+
+
 def extract_supplier_name(result: OcrResult, item_start: int) -> FieldResult:
     if not result.lines:
         return FieldResult("supplier_name", None, 0, "position", [])
@@ -354,14 +366,7 @@ def extract_supplier_name(result: OcrResult, item_start: int) -> FieldResult:
                         if "bill to" in _norm(l.text) or "kepada" in _norm(l.text)), None)
     cand_lines = head[:bill_to_idx] if bill_to_idx else head[:max(1, min(len(head), 8))]
 
-    def clean(text: str) -> str:
-        # Drop "(202501213322(821012025-K))"-style registration suffixes, but
-        # only those: a registration number always carries digits, while
-        # "AEON CO. (M) BHD" and "GENTING (MALAYSIA) BERHAD" put part of the
-        # registered name in brackets and must keep it.  Collapse the gap the
-        # removal leaves, or the name comes back with a double space in it.
-        out = re.sub(r"\((?=[^)]*\d)[^()]*(?:\([^()]*\)[^()]*)*\)|\[[^\]]*\d[^\]]*\]", " ", text)
-        return re.sub(r"\s{2,}", " ", out).strip(" ,.-|")
+    clean = clean_name
 
     def usable(l: Line) -> bool:
         body = clean(l.text)
@@ -429,12 +434,105 @@ def extract_supplier_name(result: OcrResult, item_start: int) -> FieldResult:
     return FieldResult("supplier_name", value, conf, "position", [l.text for l in ranked[:3]])
 
 
-def extract_buyer_name(result: OcrResult, item_start: int) -> FieldResult:
+def extract_buyer_name(result: OcrResult, item_start: int,
+                       supplier: FieldResult | None = None) -> FieldResult:
     for line, anchor in _find_anchor_lines(result, ANCHORS["buyer_name"]):
         tail = _value_after_anchor(line, anchor)
         if tail and re.search(r"[A-Za-z]{2}", tail) and not re.match(r"(?i)(id|no|code|copy)\b", tail):
             return FieldResult("buyer_name", tail.strip(" :"), 80, "anchor", [tail])
+    member = _buyer_from_member_block(result)
+    if member.value:
+        return member
+    return _buyer_by_position(result, item_start, supplier)
+
+
+_RE_NAME_LINE = re.compile(r"^\s*(?:name|nama)\s*[:.]\s*(.+)$", re.I)
+_RE_MEMBER_CTX = re.compile(r"customer|member|pelanggan|ahli|loyalty|card\s*no", re.I)
+
+
+def _buyer_from_member_block(result: OcrResult) -> FieldResult:
+    """
+    Pharmacy and retail receipts identify a registered customer in a member
+    block, not under "Bill To":
+
+        Customer ID : (XXX) XXX - 1234
+        Name        : TAN AH KOW
+
+    "Name :" alone is too common to trust (it can label a cashier), so it is
+    taken only when a customer / member line sits just above it.
+    """
+    lines = result.lines
+    for i, line in enumerate(lines):
+        m = _RE_NAME_LINE.match(line.text)
+        if not m:
+            continue
+        name = m.group(1).strip(" :")
+        if len(re.findall(r"[A-Za-z]{2,}", name)) < 2 or re.search(r"\d", name):
+            continue
+        if any(_RE_MEMBER_CTX.search(lines[j].text) for j in range(max(0, i - 3), i)):
+            return FieldResult("buyer_name", name, 75, "anchor", [name])
     return FieldResult("buyer_name", None, 0, "anchor", [])
+
+
+def _buyer_by_position(result: OcrResult, item_start: int,
+                       supplier: FieldResult | None) -> FieldResult:
+    """
+    No "Bill To" anywhere — so read the page the way a person does.
+
+    A formal invoice addresses the customer in a block of its own: a name, then
+    their address, set in the column OPPOSITE the supplier's letterhead.  A
+    hotel folio is the clearest case — it prints the guest top left and the
+    hotel top right, and the words "bill to" appear nowhere on it, which is why
+    an anchor-only rule returns null on a document where the buyer's name is
+    one of the largest things on the page.
+
+    Two conditions, both required, so this stays silent on a thermal receipt
+    (which has no buyer block at all): the candidate must sit on the other side
+    of the page from the supplier, and it must be followed by its own address.
+    """
+    head = result.lines[:max(item_start, 1)]
+    if len(head) < 4 or not supplier or not supplier.value:
+        return FieldResult("buyer_name", None, 0, "anchor", [])
+
+    sup_line = next((l for l in head if _norm(supplier.value)[:18] in _norm(l.text)), None)
+    if sup_line is None:
+        return FieldResult("buyer_name", None, 0, "anchor", [])
+    page_w = result.page_width or max((l.right for l in head), default=1)
+    sup_mid = (sup_line.left + sup_line.right) / 2.0
+
+    candidates: list[tuple[float, Line]] = []
+    for i, line in enumerate(head):
+        if line is sup_line:
+            continue
+        text = clean_name(line.text)
+        t = _norm(text)
+        if not t or t in GENERIC_TITLES or len(text) > 60:
+            continue
+        words = [w for w in text.split() if re.search(r"[A-Za-z]", w)]
+        if not (2 <= len(words) <= 6):
+            continue
+        if re.search(r"\d", text) or _items.ADDRESS_LIKE.search(text):
+            continue
+        if re.search(r"\b(tel|phone|fax|email|sst|gst|tin|reg|no|page|date|tarikh|invoice|"
+                     r"invois|cashier|room|bilik|total|company)\b", t):
+            continue
+        # Its own address underneath: that is what makes it a BLOCK and not a
+        # stray line of prose.
+        following = head[i + 1:i + 4]
+        if not any(_items.ADDRESS_LIKE.search(n.text) for n in following):
+            continue
+        # Opposite side of the page from the letterhead.
+        mid = (line.left + line.right) / 2.0
+        if abs(mid - sup_mid) < 0.22 * page_w:
+            continue
+        candidates.append((abs(mid - sup_mid), line))
+
+    if not candidates:
+        return FieldResult("buyer_name", None, 0, "anchor", [])
+    candidates.sort(key=lambda c: -c[0])
+    best = candidates[0][1]
+    return FieldResult("buyer_name", clean_name(best.text), 65, "position",
+                       [clean_name(l.text) for _, l in candidates[:3]])
 
 
 def extract_tax_type(result: OcrResult, summary: _items.Summary) -> FieldResult:
@@ -531,15 +629,26 @@ def _apply_supplier_memory(field_map: dict[str, FieldResult]) -> None:
 
 
 # ── Orchestrator ─────────────────────────────────────────────────────────────
-def extract_all(result: OcrResult) -> dict:
-    # Pass 1 locates the line-item table; pass 2 un-shuffles the two-column
-    # blocks above and below it (an A4 letterhead prints the buyer on the left
-    # and the supplier on the right, and plain y-overlap grouping interleaves
-    # them into one unreadable row).  The table itself is never re-grouped.
-    probe_start, probe_end = _items.find_regions(result)
-    result = regroup_columns(result, protect=(probe_start, probe_end))
+def prepare_result(result: OcrResult) -> OcrResult:
+    """
+    Pass 1 locates the line-item table; pass 2 un-shuffles the two-column
+    blocks above and below it (an A4 letterhead prints the buyer on the left
+    and the supplier on the right, and plain y-overlap grouping interleaves
+    them into one unreadable row).  The table itself is never re-grouped.
 
-    items, unparsed, item_start, summary_start = _items.extract_items(result)
+    Separate from extract_all so a caller that needs the line indices in
+    `regions` to line up with a set of lines — the overlay renderer — can hold
+    the same OcrResult the extraction ran on.
+    """
+    probe_start, probe_end = _items.find_regions(result)
+    return regroup_columns(result, protect=(probe_start, probe_end))
+
+
+def extract_all(result: OcrResult, already_prepared: bool = False) -> dict:
+    if not already_prepared:
+        result = prepare_result(result)
+
+    items, unparsed, item_start, summary_start, unparsed_lines = _items.extract_items(result)
     summary = _items.extract_summary(result, summary_start)
 
     text = _norm(result.raw_text)
@@ -548,15 +657,16 @@ def extract_all(result: OcrResult) -> dict:
         re.search(r"(?<![a-z])(sst|gst|cukai|service tax|sales tax)(?![a-z])", text))
     checks = _items.reconcile(items, summary, tax_evidence=tax_evidence)
 
+    supplier = extract_supplier_name(result, item_start)
     fields = [
-        extract_supplier_name(result, item_start),
+        supplier,
         extract_tin(result),
         extract_registration_no(result, item_start),
         extract_sst(result),
         extract_invoice_number(result, item_start),
         extract_date(result),
         extract_time(result),
-        extract_buyer_name(result, item_start),
+        extract_buyer_name(result, item_start, supplier),
         extract_currency(result),
         extract_payment_mode(result),
         extract_supplier_phone(result),
@@ -566,7 +676,11 @@ def extract_all(result: OcrResult) -> dict:
 
     def money_field(key: str, value: float | None, conf_key: str | None = None) -> FieldResult:
         src = summary.sources.get(conf_key or key, "derived" if value is not None else "none")
-        conf = summary.confidence.get(conf_key or key, 0.0) if value is not None else 0.0
+        # Fields the reconciler never scores (a printed charge or discount) used
+        # to fall through to 0 % — read off the page, they deserve the same
+        # footing as the other printed amounts.
+        default = 85.0 if src == "printed" else 70.0
+        conf = summary.confidence.get(conf_key or key, default) if value is not None else 0.0
         return FieldResult(key, f"{value:.2f}" if value is not None else None, conf, src, [])
 
     field_map["subtotal"] = money_field("subtotal", summary.subtotal)
@@ -575,6 +689,12 @@ def extract_all(result: OcrResult) -> dict:
     field_map["total_excluding_tax"] = money_field("total_excluding_tax", summary.total_excluding_tax)
     field_map["total_tax_amount"] = money_field("total_tax_amount", summary.total_tax_amount)
     field_map["total_including_tax"] = money_field("total_including_tax", summary.total_including_tax, "total_payable")
+    # Excl + tax is a computation. It inherits "printed" from the amount payable
+    # only when the two are the same number; otherwise (a rounding line sits
+    # between them, 4344.94 vs 4345.00) it was never on the page.
+    incl, pay = summary.total_including_tax, summary.total_payable
+    if incl is not None and (pay is None or abs(incl - pay) > 0.005):
+        field_map["total_including_tax"].source = "derived"
     field_map["rounding_amount"] = money_field("rounding_amount", summary.rounding_amount)
     field_map["total_payable"] = money_field("total_payable", summary.total_payable)
     # Prefer the rate that was actually charged: a hotel folio prints a 6 %
@@ -596,5 +716,8 @@ def extract_all(result: OcrResult) -> dict:
         "checks": [c.dict() for c in checks],
         "unparsed_items": unparsed,
         "context": document_context(result),
-        "regions": {"item_start_line": item_start, "summary_start_line": summary_start},
+        "regions": {"item_start_line": item_start, "summary_start_line": summary_start,
+                    # internal geometry for the overlay; main.py does not return it
+                    "item_lines": [it.source_lines for it in items],
+                    "unparsed_lines": unparsed_lines},
     }

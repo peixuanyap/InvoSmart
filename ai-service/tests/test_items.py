@@ -81,7 +81,7 @@ def test_two_line_pos_layout_with_item_savings():
         [("Gross Total", 400), right("358.71", A)],
         [("Rounding Adj.", 400), right("0.00", A)],
         [("Nett Total", 40), right("358.71", A)],
-        [("Credit Card 484281XXXXXX0664", 40), right("358.71", A)],
+        [("Credit Card 411111XXXXXX1111", 40), right("358.71", A)],
     ])
     p = extract_all(r)
     it = _items(p)
@@ -392,7 +392,7 @@ def test_aeon_price_row_before_product_name():
     r = build([
         "AEON CO. (M) BHD (126926-H)",
         "ST ID : W10-1808-32000514",
-        "VALUED CUSTOMER: 4107095599",
+        "VALUED CUSTOMER: 4000000001",
         [("1x 2373087239006", 40), right("239.00", 760)],
         "CROCODILE BB (MIROZA)",
         [("DISC 50% @ 119.50", 40), right("-119.50", 760)],
@@ -418,6 +418,8 @@ def test_aeon_price_row_before_product_name():
     # SVC TAX" is a total, not 119.50 of tax
     assert s["rounding_amount"] == 0.0 and s["total_payable"] == 119.5
     assert s["total_tax_amount"] == 0.0
+    # count and change share one line; both are read
+    assert s["item_count"] == 1 and s["change_amount"] == 0.0
     assert p["fields"]["supplier_name"]["value"] == "AEON CO. (M) BHD"   # "(M)" kept, "(126926-H)" dropped
     assert p["fields"]["issue_time"]["value"] is None                # trading hours are not the issue time
     assert _ok(p, "items_sum_equals_subtotal") and _ok(p, "excl_plus_tax_plus_rounding_equals_payable")
@@ -431,14 +433,14 @@ def _hyatt_rows():
         [("Telok Chempedak, 25050 Kuantan", R)],
         [("Pahang Darul Makmur, Malaysia", R)],
         [("Phone: +609 518 1234", R)],
-        [("Fam Yoke Fong", L), ("Fax: +609 567 7577", R)],
-        [("4 Jln A Off Jln Jambu Jln Kuch", L), ("Email: kuantan.regency@hyatt.com", R)],
+        [("Alicia Tan", L), ("Fax: +609 567 7577", R)],
+        [("12 Jalan Contoh 3 Taman Contoh", L), ("Email: kuantan.regency@hyatt.com", R)],
         [("Kuala Lumpur", L), ("Property SST No: W10-1808-31021093", R)],
         [("Malaysia", L)],
-        [("Room / Bilik", R), ("4406", V)],
+        [("Room / Bilik", R), ("1206", V)],
         [("Arrival / Ketibaan", R), ("25 Sep 26", V)],
         [("Departure / Perlepasan", R), ("27 Sep 26", V)],
-        [("Confirmation No.", R), ("1440688", V)],
+        [("Confirmation No.", R), ("1000001", V)],
         [("Page / Mukasurat", R), ("1 of 1", V)],
         [("Date / Tarikh", R), ("27 Sep 26", V)],
         [("Cashier / Juruwang", R), ("10010609", V)],
@@ -447,12 +449,12 @@ def _hyatt_rows():
         [("DATE/TARIKH", L), ("DESCRIPTION/DESKRIPSI", 230), ("REFERENCE/RUJUKAN", 470),
          right("DEBIT/DEBIT", 880), right("CREDIT/KREDIT", 1000)],
         [("25 Sep 26", L), ("Accommodation", 230), right("1,158.60", 880)],
-        [("25 Sep 26", L), ("Accommodation", 230), ("Yoke Fong Fam #4407=>Yoke", 470), right("980.40", 880)],
-        [("Fong Fam #4406", 470)],
+        [("25 Sep 26", L), ("Accommodation", 230), ("Alicia Tan #1207=>Alicia", 470), right("980.40", 880)],
+        [("Tan #1206", 470)],
         [("26 Sep 26", L), ("Accommodation", 230), right("1,158.60", 880)],
-        [("26 Sep 26", L), ("Accommodation", 230), ("Yoke Fong Fam #4407=>Yoke", 470), right("980.40", 880)],
-        [("Fong Fam #4406", 470)],
-        [("27 Sep 26", L), ("Visa", 230), ("XXXXXXXXXXXX3122 XX/XX", 470), right("4,278.00", 1000)],
+        [("26 Sep 26", L), ("Accommodation", 230), ("Alicia Tan #1207=>Alicia", 470), right("980.40", 880)],
+        [("Tan #1206", 470)],
+        [("27 Sep 26", L), ("Visa", 230), ("XXXXXXXXXXXX1111 XX/XX", 470), right("4,278.00", 1000)],
         [right("Total in MYR", 760), right("4,278.00", 880), right("4,278.00", 1000)],
         [("World of Hyatt Summary", L), right("Total Service Tax 6% MYR", 760), right("0.00", 880)],
         [right("Total Service Tax 8% MYR", 760), right("316.00", 880)],
@@ -475,7 +477,8 @@ def test_hotel_folio_two_column_letterhead_and_credit_column():
 
     it = _items(p)
     assert len(it) == 4                                          # the Visa CREDIT row is a settlement
-    assert all(i["description"].startswith("Accommodation") for i in it.values())
+    # the REFERENCE column's guest name / room note is not part of the item name
+    assert all(i["description"] == "Accommodation" for i in it.values())
     assert all(i["quantity"] == 1.0 for i in it.values())        # not 26, the day of month
     assert p["unparsed_items"] == []
 
@@ -501,3 +504,143 @@ def test_two_column_split_leaves_a_totals_block_alone():
     ], page_width=800))
     assert p["summary"]["subtotal"] == 22.90
     assert p["summary"]["total_payable"] == 22.90
+
+
+# ── 18. Curled photo: the two columns chain into interleaved mega-rows ──────
+def test_word_level_gutter_recovers_a_chained_letterhead():
+    """
+    A page photographed with a curl puts the right column's rows at different
+    heights from the left's, so grouping chains them together. Sorting the
+    merged row by x then INTERLEAVES the columns and destroys the gutter, so a
+    row-level search finds nothing. The words still sit in their own columns.
+    """
+    from app.ocr import OcrResult, Word, find_gutter, group_into_lines, regroup_columns
+
+    words = []
+
+    def row(texts, x0, y, h=26, step=12):
+        cur = x0
+        for t in texts:
+            words.append(Word(t, 95.0, cur, y, 11 * len(t), h))
+            cur += 11 * len(t) + step
+
+    left = [["YATTREGENCY", "RESORT"], ["Alicia", "Tan"],
+            ["12", "Jalan", "Contoh", "3", "Taman", "Contoh"],
+            ["Kuala", "Lumpur"], ["Malaysia"]]
+    right = [["HYATT", "REGENCY", "KUANTAN", "RESORT"],
+             ["Telok", "Chempedak,", "25050", "Kuantan"],
+             ["Pahang", "Darul", "Makmur,", "Malaysia"],
+             ["Phone:", "+609", "518", "1234"], ["Fax:", "+609", "567", "7577"],
+             ["Email:", "kuantan.regency@hyatt.com"],
+             ["Property", "SST", "No:W10-1808-31021093"]]
+    for i, l in enumerate(left):
+        row(l, 60, 100 + i * 22)
+    for i, r in enumerate(right):
+        row(r, 760, 108 + i * 16)
+
+    lines = group_into_lines(words)
+
+    assert find_gutter(words, 1400) is not None
+    res = OcrResult(words=words, lines=lines, mean_conf=95.0, raw_text="",
+                    engine="fixture", page_width=1400, page_height=400)
+    out = regroup_columns(res, protect=(len(lines), len(lines)))
+    texts = [l.text for l in out.lines]
+    assert "HYATT REGENCY KUANTAN RESORT" in texts
+    assert "Alicia Tan" in texts
+    assert "Phone: +609 518 1234" in texts
+
+
+def test_gutter_is_not_found_on_a_single_column_receipt():
+    """A thermal receipt has one column; a margin is not a gutter."""
+    from app.ocr import find_gutter
+    r = build([
+        "CARING PHARMACY SDN BHD",
+        "26 Jalan Batu Ambar, Kuala Lumpur",
+        "Tel: 603-62522348",
+        [("DESLY AQUA GEL 50ML", 40), right("189.00", 760)],
+        [("PROTECLITE SPF50", 40), right("85.00", 760)],
+        [("Total", 40), right("274.00", 760)],
+    ], page_width=800)
+    assert find_gutter(r.words, 800) is None
+
+
+def test_buyer_name_without_a_bill_to_anchor():
+    """A hotel folio never prints "Bill To" — the guest is simply the block in
+    the column opposite the letterhead, with their own address under it."""
+    p = extract_all(build(_hyatt_rows(), page_width=1040))
+    assert p["fields"]["buyer_name"]["value"] == "Alicia Tan"
+    assert p["fields"]["buyer_name"]["source"] == "position"
+
+
+def test_thermal_receipt_gets_no_invented_buyer():
+    p = extract_all(build([
+        "CARING PHARMACY SDN BHD",
+        "26 Jalan Batu Ambar, Off Jalan Ipoh",
+        "Kuala Lumpur",
+        "Tel: 603-62522348",
+        [("DESLY AQUA GEL 50ML", 40), right("189.00", 760)],
+        [("Total", 40), right("189.00", 760)],
+    ], page_width=800))
+    assert p["fields"]["buyer_name"]["value"] is None
+
+
+def _photo_words(rows):
+    """Rows of (text, x, y, h) detector boxes, one fragment per box, split into
+    words the way the OCR layer splits them."""
+    from app.ocr import Word
+    words = []
+    for frag, (text, x, y, h) in enumerate(rows):
+        cur = x
+        for t in text.split():
+            words.append(Word(t, 95.0, cur, y, 11 * len(t), h, frag))
+            cur += 11 * len(t) + 12
+    return words
+
+
+def test_stacked_rows_on_a_curled_page_are_split():
+    """
+    Geometry measured from a real RapidOCR run on a photographed A4 folio: the
+    detector boxes are taller than the row pitch, so each row overlaps the next
+    and grouping chained two tax lines into one:
+        "Total Total Service Tourism Tax Tax 8% MYR MYR 316.00 0.00"
+    The 8 % tax amount was then unreadable.
+    """
+    from app.ocr import group_into_lines
+    lines = group_into_lines(_photo_words([
+        ("Total Service Tax 8% MYR", 1152, 2064, 44), ("316.00", 1722, 2062, 40),
+        ("Total Tourism Tax MYR", 1193, 2119, 43), ("0.00", 1756, 2117, 39),
+    ]))
+    assert [l.text for l in lines] == ["Total Service Tax 8% MYR 316.00", "Total Tourism Tax MYR 0.00"]
+
+
+def test_stacked_letterhead_rows_are_split():
+    """Boxes 75-80 px tall on a 31 px row pitch: five letterhead rows chained."""
+    from app.ocr import group_into_lines
+    lines = group_into_lines(_photo_words([
+        ("HYATT REGENCY KUANTAN RESORT", 1379, 668, 81),
+        ("Telok Chempedak, 25050 Kuantan", 1379, 701, 77),
+        ("Pahang Darul Makmur, Malaysia", 1377, 735, 73),
+        ("Phone: +609 518 1234", 1377, 769, 58),
+        ("Fax: +609 567 7577", 1379, 803, 52),
+    ]))
+    assert [l.text for l in lines] == ["HYATT REGENCY KUANTAN RESORT", "Telok Chempedak, 25050 Kuantan",
+                                       "Pahang Darul Makmur, Malaysia", "Phone: +609 518 1234",
+                                       "Fax: +609 567 7577"]
+
+
+def test_a_straight_row_is_never_split():
+    """Words that merely sit at slightly different heights on one row (a
+    tilted receipt) are side by side, never stacked, so the row stays whole."""
+    from app.ocr import group_into_lines
+    lines = group_into_lines(_photo_words([
+        ("TOTAL SALES INCL SST", 40, 500, 30), ("119.50", 700, 508, 30),
+    ]))
+    assert [l.text for l in lines] == ["TOTAL SALES INCL SST 119.50"]
+
+
+def test_street_keyword_survives_the_jln_misread():
+    """RapidOCR prints "Jln" as "JIn"; the address must still read as one."""
+    from app.items import ADDRESS_LIKE
+    assert ADDRESS_LIKE.search("12 JIn Contoh Off JIn Jambu")
+    assert ADDRESS_LIKE.search("12 J1n Contoh")
+    assert not ADDRESS_LIKE.search("Nasi Goreng Kampung")
