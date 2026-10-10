@@ -10,6 +10,7 @@ import adminRotes from './routes/adminRoutes.js';
 import clientRoutes from './routes/clientRoutes.js';
 import invoiceRoutes from './routes/invoiceRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
+import aiRoutes from './routes/aiRoutes.js';
 import errorHandling from './middlewares/errorHandler.js';
 import initDatabase from './data/initDatabase.js';
 import runMigrations from './data/migrate.js';
@@ -40,6 +41,7 @@ app.use('/api/admin', adminRotes);
 app.use('/api/clients', clientRoutes);
 app.use('/api/invoices', invoiceRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/ai', aiRoutes);
 
 initDatabase().then(() => runMigrations());;
 

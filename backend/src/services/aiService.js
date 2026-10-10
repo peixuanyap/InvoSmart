@@ -24,40 +24,111 @@ export class AiServiceError extends Error {
   }
 }
 
+const fileForm = (buffer, mimeType, fileName) => {
+  const form = new FormData();
+  form.append('file', new Blob([buffer], { type: mimeType }), fileName);
+  return form;
+};
+
+/**
+ * Calls one ai-service endpoint and returns the fetch Response once it is
+ * known to be OK. Network failures, timeouts and ai-service errors all
+ * become AiServiceError with the status the backend should answer with.
+ *
+ * @param {string} path     ai-service path, e.g. "/extract" or "/learning/stats"
+ * @param {object} options  { method, form, json, query, timeoutMs }
+ */
+const callAi = async (path, { method = 'GET', form, json, query, timeoutMs = AI_TIMEOUT_MS } = {}) => {
+  const qs = query ? `?${new URLSearchParams(query)}` : '';
+  const init = { method, signal: AbortSignal.timeout(timeoutMs) };
+  if (form) init.body = form;
+  if (json !== undefined) {
+    init.body = JSON.stringify(json);
+    init.headers = { 'Content-Type': 'application/json' };
+  }
+
+  let res;
+  try {
+    res = await fetch(`${AI_SERVICE_URL}${path}${qs}`, init);
+  } catch (err) {
+    if (err.name === 'TimeoutError') {
+      throw new AiServiceError(504, 'The AI service took too long to answer. Please try again.');
+    }
+    throw new AiServiceError(503, `The AI service is unavailable (${AI_SERVICE_URL}).`);
+  }
+
+  if (!res.ok) {
+    let detail = '';
+    try { detail = (await res.json()).detail || ''; } catch { /* non-JSON error body */ }
+    if (typeof detail !== 'string') detail = JSON.stringify(detail);
+    // 4xx answers are about what the caller sent and are worth passing through.
+    const status = [400, 413, 415, 422].includes(res.status) ? res.status : 502;
+    throw new AiServiceError(status, detail || `AI service request failed (${res.status}).`);
+  }
+  return res;
+};
+
 /**
  * Sends a receipt to POST /extract and returns the raw ai-service response.
  *
  * @param {Buffer} buffer    file bytes
  * @param {string} mimeType  one of ALLOWED_RECEIPT_TYPES
  * @param {string} fileName  original name, only used for the multipart part
+ * @param {object} options   { force } — read the photo even if the quality gate rejects it
  */
-export const extractReceipt = async (buffer, mimeType, fileName = 'receipt') => {
-  const form = new FormData();
-  form.append('file', new Blob([buffer], { type: mimeType }), fileName);
-
-  let res;
-  try {
-    res = await fetch(`${AI_SERVICE_URL}/extract`, {
-      method: 'POST',
-      body: form,
-      signal: AbortSignal.timeout(AI_TIMEOUT_MS),
-    });
-  } catch (err) {
-    if (err.name === 'TimeoutError') {
-      throw new AiServiceError(504, 'Receipt reading timed out. Please try again.');
-    }
-    throw new AiServiceError(503, `Receipt reading service is unavailable (${AI_SERVICE_URL}).`);
-  }
-
-  if (!res.ok) {
-    let detail = '';
-    try { detail = (await res.json()).detail || ''; } catch { /* non-JSON error body */ }
-    // 413 / 415 are the caller's fault and worth passing through as-is.
-    const status = [400, 413, 415].includes(res.status) ? res.status : 502;
-    throw new AiServiceError(status, detail || `Receipt reading failed (${res.status}).`);
-  }
+export const extractReceipt = async (buffer, mimeType, fileName = 'receipt', { force = false } = {}) => {
+  const res = await callAi('/extract', {
+    method: 'POST',
+    form: fileForm(buffer, mimeType, fileName),
+    query: force ? { force: 'true' } : undefined,
+  });
   return res.json();
 };
+
+// ── Other ai-service endpoints ──────────────────────────────────────────────
+
+/** GET /health: classifier loaded, OCR engines available. */
+export const getHealth = async () => (await callAi('/health', { timeoutMs: 10000 })).json();
+
+/** POST /quality: blur / exposure / resolution score, no OCR (milliseconds). */
+export const checkQuality = async (buffer, mimeType, fileName = 'receipt') =>
+  (await callAi('/quality', { method: 'POST', form: fileForm(buffer, mimeType, fileName), timeoutMs: 30000 })).json();
+
+/** POST /debug/annotate: PNG of the page with every extracted value boxed. */
+export const annotateReceipt = async (buffer, mimeType, fileName = 'receipt') => {
+  const res = await callAi('/debug/annotate', { method: 'POST', form: fileForm(buffer, mimeType, fileName) });
+  return Buffer.from(await res.arrayBuffer());
+};
+
+/** POST /debug/compare: PNG of the original next to the preprocessed image. */
+export const compareReceipt = async (buffer, mimeType, fileName = 'receipt') => {
+  const res = await callAi('/debug/compare', { method: 'POST', form: fileForm(buffer, mimeType, fileName) });
+  return Buffer.from(await res.arrayBuffer());
+};
+
+/** POST /classify: LHDN classification code suggestion for one item description. */
+export const classifyItem = async ({ description, supplierName, context } = {}) =>
+  (await callAi('/classify', {
+    method: 'POST',
+    json: { description: description || '', supplier_name: supplierName || null, context: context || null },
+    timeoutMs: 30000,
+  })).json();
+
+/** POST /corrections: teach the ai-service what the user changed. */
+export const sendCorrections = async (payload) =>
+  (await callAi('/corrections', { method: 'POST', json: payload, timeoutMs: 30000 })).json();
+
+/** GET /learning/stats */
+export const getLearningStats = async () => (await callAi('/learning/stats', { timeoutMs: 30000 })).json();
+
+/** GET /corrections/export: CSV text of every corrected line. */
+export const exportCorrections = async () => (await callAi('/corrections/export', { timeoutMs: 30000 })).text();
+
+/** POST /retrain: starts a background retrain on the ai-service. */
+export const startRetrain = async () => (await callAi('/retrain', { method: 'POST', timeoutMs: 30000 })).json();
+
+/** GET /retrain/status */
+export const getRetrainStatus = async () => (await callAi('/retrain/status', { timeoutMs: 30000 })).json();
 
 // ── Extraction → invoice draft ──────────────────────────────────────────────
 
@@ -105,6 +176,9 @@ export const toInvoiceDraft = (ai) => {
       confidence:               Math.round(num(it.confidence)),
       classificationConfidence: Math.round(num(it.classification_confidence)),
       classificationAlternatives: (it.classification_alternatives || []).map((a) => a.code).filter(Boolean),
+      classificationReason:     it.classification_reason || null,
+      extractedDescription:     it.description,
+      extractedCode:            it.classification_code || null,
     };
   });
 
@@ -112,10 +186,21 @@ export const toInvoiceDraft = (ai) => {
     const f = fields[key] || {};
     const v = f.value ?? '';
     const candidates = [...new Set([v, ...(f.candidates || [])].filter(Boolean))];
-    return { key, label, value: v, confidence: Math.round(num(f.confidence)), options: candidates };
+    return {
+      key, label, value: v, confidence: Math.round(num(f.confidence)), options: candidates,
+      source: f.source || null,
+      // What the ai-service read, kept so the corrections sent on save can
+      // tell "the user changed this" from "the user confirmed this".
+      extracted: f.value ?? null,
+    };
   });
 
   return {
+    // false when the quality gate turned the photo away before reading it;
+    // the user can retake it or ask for it to be read anyway (force).
+    accepted:  ai.accepted !== false,
+    quality:   ai.quality || null,
+    readiness: ai.readiness || null,
     draft: {
       // The receipt's own number is the supplier's reference, not ours: our
       // invoice number stays on the company's sequence.

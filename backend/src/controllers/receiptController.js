@@ -26,7 +26,8 @@ export const extractReceiptDraft = async (req, res, next) => {
       return handleResponse(res, 413, "File exceeds 10 MB.");
 
     const fileName = decodeURIComponent(req.headers["x-file-name"] || "receipt");
-    const ai = await extractReceipt(buffer, mimeType, fileName);
+    const force = req.query.force === "true";
+    const ai = await extractReceipt(buffer, mimeType, fileName, { force });
     return handleResponse(res, 200, "Receipt read", toInvoiceDraft(ai));
   } catch (err) {
     // Answered here rather than in errorHandler, which hides the message of

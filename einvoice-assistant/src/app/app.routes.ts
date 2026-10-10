@@ -52,6 +52,7 @@ export const routes: Routes = [
 
     // Admin — login + admin role needed
     { path: 'pending-approvals', canActivate: [authGuard, permission('can_approve_invoices')], loadComponent: () => import('./admin/pending-approval/pending-approval.component').then(m => m.PendingApprovalComponent) },
+    { path: 'ai-assistant', canActivate: [authGuard, adminGuard], loadComponent: () => import('./admin/ai-learning/ai-learning.component').then(m => m.AiLearningComponent) },
     { path: 'user-management', canActivate: [authGuard, permissionAny(['can_invite_users', 'can_manage_users'])], loadComponent: () => import('./admin/user-management/user-management.component').then(m => m.UserManagementComponent) },
 
     // Fallback

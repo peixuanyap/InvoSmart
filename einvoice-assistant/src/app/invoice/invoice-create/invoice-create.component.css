@@ -756,3 +756,29 @@ select option[value="__add__"] {
 .review-items-tbl th, .review-items-tbl td { padding: 6px 8px; border-bottom: 1px solid #eee; text-align: left; }
 .review-items-tbl th { color: #6b7280; font-weight: 500; }
 .review-items-tbl tr.review-item-low td { background: #fef2f2; }
+
+/* ── AI service: quality, readiness, overlays, code suggestions ── */
+.ai-banner {
+  display: flex; gap: 8px; align-items: flex-start;
+  margin: 10px 0; padding: 10px 12px; border-radius: 8px; font-size: 13px;
+}
+.ai-banner-sub { font-size: 12px; opacity: 0.85; }
+.conf-high-banner { color: var(--green); background: #f0fdf4; border: 1px solid #86efac; }
+.conf-mid-banner  { color: var(--amber); background: #fefce8; border: 1px solid #fcd34d; }
+.conf-low-banner  { color: var(--red);   background: #fef2f2; border: 1px solid #fca5a5; }
+
+.preview-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+.preview-tab {
+  font: inherit; font-size: 12px; padding: 5px 10px; border-radius: 6px; cursor: pointer;
+  border: 1px solid #d1d5db; background: #fff; color: #374151;
+}
+.preview-tab.active { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+
+.classif-cell { display: flex; align-items: center; gap: 4px; }
+.btn-suggest {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; flex: none; border-radius: 6px; cursor: pointer;
+  border: 1px solid #ddd6fe; background: #f5f3ff; color: #7c3aed;
+}
+.btn-suggest:disabled { opacity: 0.6; cursor: default; }
+.suggest-hint { font-size: 11px; color: #6b7280; margin-top: 2px; max-width: 220px; white-space: normal; }
