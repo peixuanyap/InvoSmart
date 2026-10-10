@@ -25,6 +25,8 @@ import {
     getSigningStatus,
     previewSignature,
 } from '../controllers/invoiceController.js';
+import { extractReceiptDraft } from '../controllers/receiptController.js';
+import { ALLOWED_RECEIPT_TYPES } from '../services/aiService.js';
 
 const router = express.Router();
 
@@ -37,6 +39,16 @@ router.get('/dashboard', can('can_view_history'), getDashboard);
 router.get('/search', can('can_view_history'), searchInvoices);
 router.get('/signing-status', can('can_view_history'), getSigningStatus);
 router.post('/validate-field', validateSingleField);
+
+// Read a receipt with the ai-service and return a prefilled draft (nothing is
+// saved). The file is sent as the raw request body; the limit sits just above
+// the ai-service's own 10 MB cap so oversize files get its clearer message.
+router.post(
+  '/extract-receipt',
+  can('can_upload'),
+  express.raw({ type: ALLOWED_RECEIPT_TYPES, limit: '11mb' }),
+  extractReceiptDraft,
+);
 router.get('/', can('can_view_history'), getInvoices);
 router.get('/:id', can('can_view_history'), getInvoiceById);
 router.post('/', can('can_upload'), createInvoice);

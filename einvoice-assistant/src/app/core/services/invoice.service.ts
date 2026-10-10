@@ -369,6 +369,26 @@ export class InvoiceService {
   }
 
 
+  // ── Receipt reading (ai-service via backend) ────────────────────
+
+  /**
+   * Sends a receipt image or PDF to the backend, which runs it through the
+   * ai-service and returns a draft invoice. Nothing is saved.
+   *
+   * The file goes as the raw request body (not multipart) so the backend
+   * needs no upload middleware.
+   */
+  extractReceipt(file: File): Observable<ReceiptExtraction> {
+    return this.http
+      .post<ApiResponse<ReceiptExtraction>>(`${this.api}/extract-receipt`, file, {
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+          'X-File-Name': encodeURIComponent(file.name),
+        },
+      })
+      .pipe(map((res) => res.data));
+  }
+
   // ── Global search ──────────────────────────────────────────────
 
   /**
@@ -434,6 +454,64 @@ export interface FieldCheck {
 }
 
 
+
+/** One line item read from a receipt, in the invoice form's field names. */
+export interface ReceiptDraftItem {
+  itemName: string;
+  classifCode: string | null;
+  uom: string;
+  quantity: number;
+  unitPrice: number;
+  discount: number;
+  taxType: string;
+  taxPercent: number;
+  confidence: number;
+  classificationConfidence: number;
+  classificationAlternatives: string[];
+}
+
+/** A header field the user should confirm, with the ai-service's confidence. */
+export interface ReceiptReviewField {
+  key: string;
+  label: string;
+  value: string;
+  confidence: number;
+  options: string[];
+}
+
+/** What POST /extract-receipt returns. */
+export interface ReceiptExtraction {
+  draft: {
+    referenceNo: string | null;
+    issueDate: string | null;
+    issueTime: string | null;
+    currency: string;
+    paymentMode: string | null;
+    taxOption: 'inclusive' | 'exclusive';
+    discountAmount: number;
+    chargeAmount: number;
+    roundingEnabled: boolean;
+    items: ReceiptDraftItem[];
+  };
+  parties: {
+    supplierName: string | null;
+    supplierTin: string | null;
+    supplierRegNo: string | null;
+    supplierSst: string | null;
+    supplierPhone: string | null;
+    buyerName: string | null;
+  };
+  totals: {
+    subtotal: number | null;
+    totalTaxAmount: number | null;
+    roundingAmount: number;
+    totalPayable: number | null;
+  };
+  review: ReceiptReviewField[];
+  needsReview: string[];
+  checks: { name: string; ok: boolean; detail: string }[];
+  unparsedItems: string[];
+}
 
 /** One search hit. `matched_on` explains why the row is in the results. */
 export interface SearchResult {

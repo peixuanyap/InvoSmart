@@ -47,6 +47,11 @@
         <div class="dropzone" (click)="fileInput.click()" (drop)="onDrop($event)" (dragover)="onDragOver($event)">
           @if (uploadedPreview()) {
             <img [src]="uploadedPreview()" class="preview-img" alt="Uploaded document">
+          } @else if (uploadedFile()) {
+            <div class="dropzone-empty">
+              <div class="dropzone-icon"><span class="material-icons">description</span></div>
+              <div class="dropzone-text">{{ uploadedFile()!.name }}</div>
+            </div>
           } @else {
             <div class="dropzone-empty">
               <div class="dropzone-icon"><span class="material-icons">upload</span></div>
@@ -58,7 +63,9 @@
             </div>
           }
         </div>
-        <input #fileInput type="file" accept=".pdf,.jpg,.jpeg,.png" style="display:none" (change)="onFileSelected($event)">
+        <input #fileInput type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,image/*"
+               [attr.capture]="uploadMethod() === 'camera' ? 'environment' : null"
+               style="display:none" (change)="onFileSelected($event)">
       </div>
       <div class="extract-card">
         <div class="upload-card-title">Extracted fields — preview</div>
@@ -67,6 +74,13 @@
             <span class="material-icons spin" style="font-size:28px;color:#7c3aed">autorenew</span>
             <div class="extract-wait-title">Extracting fields…</div>
             <div class="extract-wait-sub">AI is reading your document</div>
+          </div>
+        } @else if (extractError()) {
+          <div class="extract-waiting">
+            <span class="material-icons" style="font-size:28px;color:#dc2626">error_outline</span>
+            <div class="extract-wait-title">Couldn't read this document</div>
+            <div class="extract-wait-sub">{{ extractError() }}</div>
+            <button type="button" class="btn-choose-file" (click)="chooseMethod('manual')">Enter details manually</button>
           </div>
         } @else {
           <div class="extract-waiting">
@@ -107,14 +121,22 @@
         </div>
         @if (uploadedPreview()) {
           <img [src]="uploadedPreview()" class="preview-img" alt="Uploaded document" style="border-radius:8px">
+        } @else if (uploadedFile()) {
+          <div class="dropzone-text">{{ uploadedFile()!.name }}</div>
         }
       </div>
       <div class="extract-card">
         <div class="upload-card-title">Extracted fields — review &amp; correct</div>
+        @if (needsReviewCount()) {
+          <div class="review-note">
+            <span class="material-icons" style="font-size:16px">info</span>
+            {{ needsReviewCount() }} value{{ needsReviewCount() === 1 ? '' : 's' }} could not be read confidently. Please check them here and in the invoice form.
+          </div>
+        }
         @for (field of extractedFields(); track field.key; let i = $index) {
           <div class="extracted-field">
             <div class="field-header-row">
-              <label class="field-label">{{ field.label }} <span class="req">*</span></label>
+              <label class="field-label">{{ field.label }}</label>
               <span class="confidence-badge" [class]="confidenceClass(field.confidence)">
                 {{ confidenceLabel(field.confidence) }}
               </span>
@@ -131,6 +153,25 @@
                    [value]="field.value"
                    (input)="updateExtracted(i, $any($event.target).value)"
                    placeholder="Correct value if needed">
+          </div>
+        }
+        @if (reviewItems().length) {
+          <div class="review-items">
+            <div class="field-label">Items found ({{ reviewItems().length }}) — editable in the next step</div>
+            <table class="review-items-tbl">
+              <thead><tr><th>Description</th><th>Qty</th><th>Price</th><th>Disc.</th><th>Code</th></tr></thead>
+              <tbody>
+                @for (it of reviewItems(); track $index) {
+                  <tr [class.review-item-low]="it.confidence < 75 || it.classificationConfidence < 60">
+                    <td>{{ it.itemName }}</td>
+                    <td>{{ it.quantity }}</td>
+                    <td>{{ it.unitPrice | number:'1.2-2' }}</td>
+                    <td>{{ it.discount ? (it.discount | number:'1.2-2') : '' }}</td>
+                    <td [title]="classificationConfidenceTitle(it.classificationConfidence)">{{ it.classifCode || '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
           </div>
         }
         <div class="review-actions">
