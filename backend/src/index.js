@@ -11,6 +11,9 @@ import clientRoutes from './routes/clientRoutes.js';
 import invoiceRoutes from './routes/invoiceRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import aiRoutes from './routes/aiRoutes.js';
+import consolidationRoutes from './routes/consolidationRoutes.js';
+import receivedDocumentRoutes from './routes/receivedDocumentRoutes.js';
+import { startBackgroundJobs } from './jobs/index.js';
 import errorHandling from './middlewares/errorHandler.js';
 import initDatabase from './data/initDatabase.js';
 import runMigrations from './data/migrate.js';
@@ -30,6 +33,9 @@ app.use((req, res, next) => {
   next();
 });
 
+// Has its own larger JSON limit, so it is mounted before the global parser.
+app.use('/api/consolidations', consolidationRoutes);
+
 // Middlewares
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -42,8 +48,11 @@ app.use('/api/clients', clientRoutes);
 app.use('/api/invoices', invoiceRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/received-documents', receivedDocumentRoutes);
 
-initDatabase().then(() => runMigrations());;
+initDatabase()
+  .then(() => runMigrations())
+  .then(() => startBackgroundJobs());
 
 // Testing POSTGRESQL connection
 app.get('/', async (req, res) => {

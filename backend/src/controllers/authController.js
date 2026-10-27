@@ -1,3 +1,4 @@
+import pool from '../config/db.js';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 
@@ -197,6 +198,20 @@ export const resendOTP = async (req, res, next) => {
   }
 };
 
+/**
+ * MSIC, business activity and SST are compulsory in the company profile.
+ * SST may be "not registered" (sent to LHDN as NA), but must be answered.
+ * @returns {string|null} error message
+ */
+export const checkCompanyTaxProfile = ({ msicCode, businessDescription, sst, sstRegistered }) => {
+  if (!/^\d{5}$/.test(String(msicCode || '').trim())) return 'Choose your 5-digit MSIC code';
+  if (!String(businessDescription || '').trim()) return 'Describe your business activity';
+  if (sstRegistered !== false && !String(sst || '').trim()) {
+    return 'Enter your SST registration number, or tick "Not SST-registered"';
+  }
+  return null;
+};
+
 // Submit company details and create company
 export const registerCompany = async (req, res, next) => {
   try {
@@ -204,13 +219,18 @@ export const registerCompany = async (req, res, next) => {
       userId, companyName, tin, reg_type, reg_no, 
       sst, phone, email, 
       tourism_tax_registration_no, msic_code, business_description,
-      add_line1, add_line2, add_line3, city, state, postcode, country 
+      add_line1, add_line2, add_line3, city, state, postcode, country,
+      sst_registered,
     } = req.body;
 
     // Input validation
     if (!userId || !companyName || !tin || !reg_type || !reg_no || !phone || !email || !add_line1 || !city || !state || !postcode || !country) {
       return handleResponse(res, 400, 'All company details are required');
     }
+    // Every e-Invoice carries the supplier's MSIC code and business activity,
+    // and the SST number or "NA" — so the profile must answer all three.
+    const companyCheck = checkCompanyTaxProfile({ msicCode: msic_code, businessDescription: business_description, sst, sstRegistered: sst_registered });
+    if (companyCheck) return handleResponse(res, 400, companyCheck);
 
     const user = await getUserByIdService(userId);
     if (!user) {
@@ -238,9 +258,10 @@ export const registerCompany = async (req, res, next) => {
 
     // Create company
     const newCompany = await createCompanyService(
-      companyName, tin, reg_type, reg_no, sst || "", phone, email, 
+      companyName, tin, reg_type, reg_no, sst_registered === false ? null : sst, phone, email,
       newAddress.id, tourism_tax_registration_no || "", msic_code || "", business_description || ""
     );
+    await pool.query(`UPDATE companies SET sst_registered = $1 WHERE id = $2`, [sst_registered !== false, newCompany.id]);
 
     // Link user to company
     await updateUserCompanyService(userId, newCompany.id);

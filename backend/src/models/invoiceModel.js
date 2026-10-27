@@ -100,6 +100,7 @@ export const getInvoiceByIdService = async (id, companyId) => {
                 c.registration_no  AS client_reg_no,
                 c.sst AS client_sst, c.phone AS client_phone,
                 c.email AS client_email,
+                c.msic_code AS client_msic_code,
                 ca.add_line1 AS client_add1, ca.add_line2 AS client_add2,
                 ca.add_line3 AS client_add3, ca.city AS client_city,
                 ca.state AS client_state, ca.postcode AS client_postcode,
@@ -114,9 +115,14 @@ export const getInvoiceByIdService = async (id, companyId) => {
                 coa.state AS comp_state, coa.postcode AS comp_postcode,
                 coa.country AS comp_country,
                 uc.name AS created_by_name,
-                ua.name AS approved_by_name
+                ua.name AS approved_by_name,
+                -- The original's own number is what BillingReference carries on
+                -- a credit/debit/refund note, not our database id.
+                oi.invoice_number AS original_invoice_number,
+                oi.is_consolidated AS original_is_consolidated
          FROM invoices i
          LEFT JOIN clients c ON c.id = i.client_id
+         LEFT JOIN invoices oi ON oi.id = i.original_invoice_id AND oi.company_id = i.company_id
          LEFT JOIN addresses ca ON ca.id = c.address_id
          LEFT JOIN companies co ON co.id = i.company_id
          LEFT JOIN addresses coa ON coa.id = co.address_id
@@ -271,13 +277,14 @@ export const createInvoiceService = async (
                 allowance_total_amount, charge_total_amount,
                 rounding_amount, total_payable_amount,
                 status, created_by, approved_by,
-                original_invoice_id, original_invoice_uuid
+                original_invoice_id, original_invoice_uuid,
+                self_billed_reason, consolidation_batch_id
             ) VALUES (
                 $1,$2,$3,$4,$5,$6,$7,$8,$9,
                 CURRENT_TIME,
                 $10,$10,$11,$12,$13,$14,$15,$16,$17,$18,
                 $19,$20,$21,$22,$23,$24,$25,
-                $26,$27,$28,$29,$30
+                $26,$27,$28,$29,$30,$31,$32
             ) RETURNING *`,
       [
         companyId,
@@ -310,6 +317,8 @@ export const createInvoiceService = async (
         approvedBy || null,
         originalInvoiceId || null,
         originalInvoiceUuid || null,
+        isSelfBilled ? data.selfBilledReason || null : null,
+        data.consolidationBatchId || null,
       ],
     );
     const invoice = invRes.rows[0];
@@ -372,8 +381,14 @@ export const createInvoiceService = async (
 
       // Line-level tax
       const taxBase = Number(lineExt) - Number(it.discount || 0);
+      // A consolidated line carries the tax actually charged on its receipts,
+      // which can differ by rounding from a recomputation over the range.
       const taxAmt =
-        it.taxType === "E" ? 0 : (taxBase * Number(it.taxPercent || 0)) / 100;
+        it.taxType === "E"
+          ? 0
+          : it.taxAmount != null && it.taxAmount !== ""
+            ? Number(it.taxAmount)
+            : (taxBase * Number(it.taxPercent || 0)) / 100;
       await client.query(
         `INSERT INTO invoice_tax_lines (
                     invoice_line_id, tax_type_code,
@@ -783,6 +798,7 @@ export const updateInvoiceService = async (
                 status = $21,
                 approved_by = $22,
                 rejection_reason = NULL,
+                self_billed_reason = COALESCE($25, self_billed_reason),
                 updated_at = NOW()
              WHERE id = $23 AND company_id = $24`,
       [
@@ -810,6 +826,7 @@ export const updateInvoiceService = async (
         approvedBy,
         invoiceId,
         companyId,
+        data.selfBilledReason || null,
       ],
     );
 
@@ -875,8 +892,14 @@ export const updateInvoiceService = async (
       }
 
       const taxBase = Number(lineExt) - Number(it.discount || 0);
+      // A consolidated line carries the tax actually charged on its receipts,
+      // which can differ by rounding from a recomputation over the range.
       const taxAmt =
-        it.taxType === "E" ? 0 : (taxBase * Number(it.taxPercent || 0)) / 100;
+        it.taxType === "E"
+          ? 0
+          : it.taxAmount != null && it.taxAmount !== ""
+            ? Number(it.taxAmount)
+            : (taxBase * Number(it.taxPercent || 0)) / 100;
       await client.query(
         `INSERT INTO invoice_tax_lines (
                     invoice_line_id, tax_type_code,

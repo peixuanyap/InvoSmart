@@ -24,6 +24,8 @@ import {
     searchInvoices,
     getSigningStatus,
     previewSignature,
+    getLhdnWindow,
+    cancelInvoiceInLhdn,
 } from '../controllers/invoiceController.js';
 import { extractReceiptDraft } from '../controllers/receiptController.js';
 import { ALLOWED_RECEIPT_TYPES } from '../services/aiService.js';
@@ -63,6 +65,8 @@ router.patch('/:id/resubmit', can('can_upload'), resubmitInvoice);
 // ── LHDN MyInvois ──────────────────────────────────────────────────────────────
 router.post('/:id/submit-lhdn', can('can_approve_invoices'), submitInvoiceToLhdn);
 router.get ('/:id/lhdn-details', can('can_view_history'), getLhdnDocumentDetails);
+router.get ('/:id/lhdn-window',  can('can_view_history'), getLhdnWindow);
+router.post('/:id/lhdn-cancel',  can('can_approve_invoices'), cancelInvoiceInLhdn);
 router.get ('/:id/preview-ubl',  can('can_view_history'), previewUbl);
 
 // ── UBL document download (format = json | xml) ──────────────────────────

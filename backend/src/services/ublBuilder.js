@@ -115,7 +115,14 @@ const partyFromPrefix = (invoice, p) => ({
   country: invoice[`${p}_country`],
 });
 
-/** The buyer block LHDN mandates on a consolidated e-Invoice. */
+/**
+ * The General Public party: the buyer on a consolidated e-Invoice (Specific
+ * Guideline Table 3.5) and the supplier on a consolidated self-billed one
+ * (Table 3.4, which adds MSIC 00000 and business activity "NA"). Every other
+ * field is "NA". The guideline gives the address only as "NA"; the schema
+ * needs the parts, so the city is "NA", the state is 17 ("Not Applicable")
+ * and the country is MYS.
+ */
 const generalPublicParty = () => ({
   name: GENERAL_PUBLIC_NAME,
   tin: GENERAL_PUBLIC_TIN,
@@ -123,16 +130,38 @@ const generalPublicParty = () => ({
   regNo: 'NA',
   sst: 'NA',
   ttx: 'NA',
+  msicCode: '00000',
+  msicName: 'NA',
   phone: 'NA',
   email: 'NA',
   add1: 'NA',
   add2: '',
   add3: '',
-  city: '',
-  state: '',
+  city: 'NA',
+  state: '17',
   postcode: '',
-  country: '',
+  country: 'MYS',
 });
+
+/** Reserved general TINs (Specific Guideline Appendix 1). */
+const FOREIGN_BUYER_TIN = 'EI00000000020';
+const FOREIGN_SUPPLIER_TIN = 'EI00000000030';
+
+/**
+ * A foreign counterparty without a Malaysian TIN takes a different general
+ * TIN depending on which side of the document it sits: EI00000000020 as a
+ * buyer, EI00000000030 as a supplier (Table 8.3). One client record can be
+ * both — a foreign customer we also buy from — so the side decides, not the
+ * stored value.
+ */
+const sideCorrectTin = (party, category, asSupplier) => {
+  const foreign = ['foreign_company', 'foreign_individual'].includes(category);
+  const tin = str(party.tin).trim().toUpperCase();
+  if (!foreign || (tin && tin !== FOREIGN_BUYER_TIN && tin !== FOREIGN_SUPPLIER_TIN)) {
+    return party;
+  }
+  return { ...party, tin: asSupplier ? FOREIGN_SUPPLIER_TIN : FOREIGN_BUYER_TIN };
+};
 
 /** <cac:PostalAddress> — three address lines are always emitted, even if blank. */
 const buildPostalAddress = (party) => ({
@@ -343,9 +372,12 @@ export const buildUblDocument = (invoice) => {
   const version = str(invoice.version) || '1.0';
 
   const company = partyFromPrefix(invoice, 'comp');
-  const client = isConsolidated
+  // A credit/debit/refund note against a consolidated e-Invoice keeps the
+  // General Public counterparty, so the client's category decides too.
+  const isGeneralPublic = isConsolidated || invoice.client_category === 'general_public';
+  const client = isGeneralPublic
     ? generalPublicParty()
-    : partyFromPrefix(invoice, 'client');
+    : sideCorrectTin(partyFromPrefix(invoice, 'client'), invoice.client_category, isSelfBilled);
 
   // On a self-billed document the BUYER issues it, so the roles are inverted:
   // the counterparty (client) is the supplier and our company is the customer.

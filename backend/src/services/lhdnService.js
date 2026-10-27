@@ -440,3 +440,56 @@ export const cancelDocument = async (uuid, reason) => {
     throw translateLhdnError(e);
   }
 };
+
+// ── Reject Document ───────────────────────────────────────────
+// The BUYER's side of the 72-hour window: a received document can be
+// rejected once, within 72 hours of validation. Its status becomes
+// "Requested for Rejection" and stays Valid until the supplier cancels it.
+// https://sdk.myinvois.hasil.gov.my/einvoicingapi/04-reject-document/
+export const rejectDocument = async (uuid, reason) => {
+  const token = await getAccessToken();
+  try {
+    const res = await axios.put(
+      `${BASE_URL}/api/v1.0/documents/state/${uuid}/state`,
+      {
+        status: "rejected",
+        reason: String(reason || "Rejected by buyer").slice(0, 300),
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        timeout: 20_000,
+      },
+    );
+    return res.data;
+  } catch (e) {
+    throw translateLhdnError(e);
+  }
+};
+
+// ── Get Recent Documents ──────────────────────────────────────
+// Documents from the last 31 days, Sent or Received. LHDN asks that this be
+// used sparingly (12 requests/minute, may throttle), so callers poll it on a
+// slow schedule rather than per page view.
+// https://sdk.myinvois.hasil.gov.my/einvoicingapi/05-get-recent-documents/
+export const getRecentDocuments = async ({ direction = "Received", from, to, pageNo = 1, pageSize = 100, status } = {}) => {
+  const token = await getAccessToken();
+  const params = { InvoiceDirection: direction, pageNo, pageSize };
+  if (from && to) {
+    params.submissionDateFrom = new Date(from).toISOString();
+    params.submissionDateTo = new Date(to).toISOString();
+  }
+  if (status) params.status = status;
+  try {
+    const res = await axios.get(`${BASE_URL}/api/v1.0/documents/recent`, {
+      params,
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      timeout: 30_000,
+    });
+    return res.data; // { result: [...], metadata: { totalPages, totalCount } }
+  } catch (e) {
+    throw translateLhdnError(e);
+  }
+};

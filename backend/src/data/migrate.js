@@ -129,6 +129,111 @@ const migrations = [
     // than only shown once at submission time.
     `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS lhdn_long_id VARCHAR(255)`,
 
+
+    // ── Self-billed and the counterparty's MSIC ───────────────────────────────
+    // Why the company is issuing on the seller's behalf (Specific Guideline
+    // §8.3). Kept for audit: self-billing is only allowed in listed cases.
+    `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS self_billed_reason VARCHAR(40)`,
+
+    // SST is optional for LHDN ("NA" when not registered) but the profile must
+    // say which, so a blank SST field is never ambiguous.
+    `ALTER TABLE companies ADD COLUMN IF NOT EXISTS sst_registered BOOLEAN`,
+
+
+    // ── Cancellation / rejection within 72 hours of validation ───────────────
+    `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS lhdn_cancelled_at TIMESTAMP`,
+    `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS lhdn_cancel_reason TEXT`,
+    `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS lhdn_rejection_requested_at TIMESTAMP`,
+    `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS lhdn_rejection_reason TEXT`,
+
+    // Documents other businesses issued TO this company, cached from MyInvois
+    // so the buyer can review and reject them within 72 hours.
+    `CREATE TABLE IF NOT EXISTS received_documents (
+        id                SERIAL PRIMARY KEY,
+        company_id        INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+        uuid              VARCHAR(100) NOT NULL,
+        long_id           VARCHAR(255),
+        internal_id       VARCHAR(100),
+        type_name         VARCHAR(60),
+        supplier_name     VARCHAR(300),
+        supplier_tin      VARCHAR(100),
+        total             DECIMAL(18,2),
+        issued_at         TIMESTAMP,
+        validated_at      TIMESTAMP,
+        status            VARCHAR(30),
+        reject_requested_at TIMESTAMP,
+        reject_reason     TEXT,
+        synced_at         TIMESTAMP NOT NULL DEFAULT NOW(),
+        CONSTRAINT uq_received_doc UNIQUE (company_id, uuid)
+    )`,
+
+
+    // ── Monthly consolidated e-Invoices ───────────────────────────────────────
+    // A batch is one month of receipts (or payment vouchers) that becomes one
+    // consolidated e-Invoice. Rows are receipts or receipt ranges, never
+    // product lines (Specific Guideline §3.6.3).
+    `CREATE TABLE IF NOT EXISTS consolidation_batch (
+        id            SERIAL PRIMARY KEY,
+        company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+        period_month  DATE NOT NULL,
+        type          VARCHAR(30) NOT NULL CHECK (type IN ('public_sales','individual_payments')),
+        sb_reason     VARCHAR(40) CHECK (sb_reason IN
+                        ('individual_not_in_business','interest_to_public','insurance_payout','overseas_branch')),
+        branch        VARCHAR(100),
+        status        VARCHAR(20) NOT NULL DEFAULT 'open'
+                        CHECK (status IN ('open','submitted','validated','rejected','cancelled')),
+        deadline      DATE NOT NULL,
+        grouping      VARCHAR(20) NOT NULL DEFAULT 'range' CHECK (grouping IN ('range','receipt','branch')),
+        invoice_id    INTEGER REFERENCES invoices(id) ON DELETE SET NULL,
+        lhdn_uuid     VARCHAR(100),
+        submitted_at  TIMESTAMP,
+        validated_at  TIMESTAMP,
+        rejection_reason TEXT,
+        created_by    INTEGER REFERENCES users(id),
+        created_at    TIMESTAMP NOT NULL DEFAULT NOW(),
+        updated_at    TIMESTAMP NOT NULL DEFAULT NOW()
+    )`,
+    // One batch per company, month, type and branch. COALESCE so that two
+    // "whole company" batches (branch NULL) also collide.
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_consolidation_batch
+        ON consolidation_batch (company_id, period_month, type, COALESCE(branch, ''))`,
+
+    `CREATE TABLE IF NOT EXISTS consolidation_attachment (
+        id         SERIAL PRIMARY KEY,
+        batch_id   INTEGER NOT NULL REFERENCES consolidation_batch(id) ON DELETE CASCADE,
+        file_name  VARCHAR(255) NOT NULL,
+        mime_type  VARCHAR(100),
+        file_size  INTEGER NOT NULL DEFAULT 0,
+        file_data  TEXT NOT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS consolidation_entry (
+        id            SERIAL PRIMARY KEY,
+        batch_id      INTEGER NOT NULL REFERENCES consolidation_batch(id) ON DELETE CASCADE,
+        entry_date    DATE NOT NULL,
+        ref_from      VARCHAR(100) NOT NULL,
+        ref_to        VARCHAR(100),
+        description   TEXT,
+        amount_excl   DECIMAL(18,2) NOT NULL DEFAULT 0,
+        tax_type      VARCHAR(5) NOT NULL DEFAULT '06',
+        tax_rate      DECIMAL(8,4) NOT NULL DEFAULT 0,
+        tax_amount    DECIMAL(18,2) NOT NULL DEFAULT 0,
+        branch        VARCHAR(100),
+        source        VARCHAR(10) NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','csv','photo','daily')),
+        attachment_id INTEGER REFERENCES consolidation_attachment(id) ON DELETE SET NULL,
+        status        VARCHAR(20) NOT NULL DEFAULT 'ok' CHECK (status IN ('ok','warning','error','moved_out')),
+        issues        JSONB NOT NULL DEFAULT '[]',
+        moved_to_invoice_id INTEGER REFERENCES invoices(id) ON DELETE SET NULL,
+        created_at    TIMESTAMP NOT NULL DEFAULT NOW(),
+        updated_at    TIMESTAMP NOT NULL DEFAULT NOW()
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_consolidation_entry_batch ON consolidation_entry(batch_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_consolidation_batch_company ON consolidation_batch(company_id, period_month)`,
+
+    `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS consolidation_batch_id
+        INTEGER REFERENCES consolidation_batch(id) ON DELETE SET NULL`,
+
 ];
 
 const runMigrations = async () => {
