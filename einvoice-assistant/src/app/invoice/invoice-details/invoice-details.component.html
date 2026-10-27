@@ -52,6 +52,56 @@
         </div>
       </div>
 
+      <!-- MyInvois 72-hour window: cancel, buyer rejection request, or notes -->
+      @if (lhdnWindow(); as w) {
+        @if (w.rejectionRequestedAt) {
+          <div class="lhdn-panel lhdn-panel-alert">
+            <span class="material-icons">feedback</span>
+            <div>
+              <strong>The buyer asked to reject this e-Invoice</strong> on {{ w.rejectionRequestedAt | date:'d MMM y, h:mm a' }}.
+              Reason: {{ w.rejectionReason || 'not given' }}.
+              @if (w.open) { If they are right, cancel it in MyInvois and issue a corrected one. Otherwise it stays valid. }
+            </div>
+          </div>
+        }
+        @if (inv.status === 'validated') {
+          <div class="lhdn-panel">
+            <span class="material-icons">{{ w.open ? 'timer' : 'lock_clock' }}</span>
+            <div style="flex:1">
+              @if (w.open) {
+                <strong>{{ w.hoursLeft }} hours left to cancel in MyInvois</strong>
+                <div class="lhdn-panel-sub">LHDN allows cancellation within 72 hours of validation (until {{ w.closesAt | date:'d MMM, h:mm a' }}).</div>
+                @if (showCancelLhdn()) {
+                  <textarea class="lhdn-reason" rows="2" maxlength="300" [(ngModel)]="cancelReason"
+                            placeholder="Reason for cancelling (sent to LHDN and the buyer)"></textarea>
+                  <div class="lhdn-actions">
+                    <button type="button" class="btn-lhdn-ghost" (click)="showCancelLhdn.set(false)">Keep it</button>
+                    <button type="button" class="btn-lhdn-danger" [disabled]="!cancelReason.trim() || cancellingLhdn()" (click)="cancelInLhdn()">
+                      {{ cancellingLhdn() ? 'Cancelling…' : 'Cancel in MyInvois' }}
+                    </button>
+                  </div>
+                }
+              } @else {
+                <strong>Correct it with a note</strong>
+                <div class="lhdn-panel-sub">{{ w.reason }}</div>
+              }
+            </div>
+            @if (w.open && !showCancelLhdn() && canApprovePerm()) {
+              <button type="button" class="btn-lhdn-danger" (click)="showCancelLhdn.set(true)">Cancel in MyInvois</button>
+            }
+            @if (!w.open && ['01', '11'].includes(inv.type_code)) {
+              <div class="lhdn-actions">
+                @for (r of adjustRoutes; track r.path) {
+                  <a class="btn-lhdn-ghost" [routerLink]="[r.path]" [queryParams]="{ invoiceId: inv.id }">
+                    <span class="material-icons" style="font-size:15px">{{ r.icon }}</span> {{ r.label }}
+                  </a>
+                }
+              </div>
+            }
+          </div>
+        }
+      }
+
       <!-- Rejection reason -->
       @if (inv.rejection_reason) {
         <div class="rejection-banner">

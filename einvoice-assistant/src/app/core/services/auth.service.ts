@@ -74,6 +74,10 @@ export class AuthService {
     state: string;
     postcode: string;
     country: string;
+    msic_code: string;
+    business_description: string;
+    sst: string;
+    sst_registered: boolean;
   }): Observable<any> {
     return this.http.post(`${this.apiUrl}/register/company`, companyData).pipe(
       tap((res: any) => {

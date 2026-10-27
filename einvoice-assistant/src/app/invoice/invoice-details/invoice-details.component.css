@@ -793,3 +793,27 @@
 .btn-lhdn:hover:not(:disabled) { background: #4F46E5; border-color: #4F46E5; }
 .btn-lhdn:disabled { opacity: .7; cursor: default; }
 .btn-lhdn .material-icons { color: #fff; }
+/* ── MyInvois 72-hour window ── */
+.lhdn-panel {
+  display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap;
+  margin-top: 14px; padding: 12px 14px; border-radius: 10px;
+  background: #f5f3ff; color: #4c1d95; font-size: 0.82rem; line-height: 1.45;
+}
+.lhdn-panel > .material-icons { font-size: 20px; color: #7c3aed; }
+.lhdn-panel-alert { background: #fffbeb; color: #92400e; }
+.lhdn-panel-alert > .material-icons { color: #d97706; }
+.lhdn-panel-sub { font-size: 0.75rem; opacity: 0.85; }
+.lhdn-reason {
+  width: 100%; margin-top: 8px; padding: 8px 10px; border: 1.5px solid #e5e7eb; border-radius: 8px;
+  font-family: inherit; font-size: 0.8rem; box-sizing: border-box; resize: vertical;
+}
+.lhdn-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.btn-lhdn-danger, .btn-lhdn-ghost {
+  display: inline-flex; align-items: center; gap: 4px; padding: 7px 12px; border-radius: 8px;
+  font-size: 0.78rem; font-weight: 600; cursor: pointer; font-family: inherit; text-decoration: none;
+}
+.btn-lhdn-danger { background: #fff; color: #dc2626; border: 1.5px solid #fecaca; }
+.btn-lhdn-danger:hover:not(:disabled) { background: #fef2f2; }
+.btn-lhdn-ghost { background: #fff; color: #7c3aed; border: 1.5px solid #e5e7eb; }
+.btn-lhdn-ghost:hover { border-color: #7c3aed; }
+.btn-lhdn-danger:disabled { opacity: 0.5; cursor: not-allowed; }

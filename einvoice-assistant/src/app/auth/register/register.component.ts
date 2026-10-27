@@ -81,7 +81,38 @@ export class RegisterComponent implements OnInit {
             state: ['', Validators.required],
             postcode: ['', [ Validators.required, Validators.pattern(/^\d{5}$/)]],
             country: ['MYS'],
+            // Every e-Invoice carries the supplier's MSIC code, business
+            // activity and SST number (or NA), so the profile needs all three.
+            msic_code: ['', [Validators.required, Validators.pattern(/^\d{5}$/)]],
+            business_description: ['', Validators.required],
+            sst: [''],
+            sst_registered: [true],
         });
+        this.companyForm.get('sst_registered').valueChanges.subscribe((on: boolean) => this.applySstRule(on));
+        this.applySstRule(true);
+    }
+
+    /** SST number is required unless the business is not SST-registered. */
+    private applySstRule(registered: boolean) {
+        const sst = this.companyForm.get('sst');
+        sst.setValidators(registered ? Validators.required : null);
+        if (!registered) sst.setValue('', { emitEvent: false });
+        sst.updateValueAndValidity({ emitEvent: false });
+    }
+
+    /** MSIC search box: "47111 — Retail sale…" picks the code and fills the activity. */
+    onMsicInput(raw: string) {
+        const code = (raw.match(/^\s*(\d{5})/) || [])[1] || '';
+        this.companyForm.patchValue({ msic_code: code });
+        const desc = code ? this.lhdn.getMsic(code) : '';
+        if (code && desc !== code && !this.companyForm.get('business_description').value) {
+            this.companyForm.patchValue({ business_description: desc });
+        }
+    }
+
+    msicLabel(): string {
+        const code = this.companyForm.get('msic_code').value;
+        return code ? `${code} — ${this.lhdn.getMsic(code)}` : '';
     }
 
     ngOnInit() {
@@ -218,6 +249,10 @@ export class RegisterComponent implements OnInit {
             state: v.state,
             postcode: v.postcode,
             country: v.country,
+            msic_code: v.msic_code,
+            business_description: v.business_description,
+            sst: v.sst_registered ? v.sst : 'NA',
+            sst_registered: !!v.sst_registered,
         }).subscribe({
             next: (res) => {
                 this.loading.set(false);

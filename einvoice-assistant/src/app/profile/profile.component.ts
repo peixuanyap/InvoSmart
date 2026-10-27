@@ -90,7 +90,10 @@ export class ProfileComponent implements OnInit {
         sst: ['', sstValidator],
         tourismTaxRegNo: ['', tourismTaxValidator],
         msicCode: ['', [Validators.required, msicValidator]],
-        businessDescription: [''],
+        businessDescription: ['', Validators.required],
+        // False when the business is not SST-registered: e-Invoices then
+        // carry NA, and no SST number is required.
+        sstRegistered: [true],
         // CertEX — Certified Exporter authorisation number. Optional: only
         // certified exporters under an FTA have one. When present it is emitted
         // as <cac:AdditionalAccountID schemeAgencyName="CertEX"> on the
@@ -173,7 +176,9 @@ export class ProfileComponent implements OnInit {
                     name: c.name, tin: c.tin,
                     registrationType: c.registration_type,
                     registrationNo:   c.registration_no,
-                    sst: c.sst || '', tourismTaxRegNo: c.tourism_tax_registration_no || '',
+                    sst: c.sst || '',
+                    sstRegistered: c.sst_registered ?? !!(c.sst && c.sst !== 'NA'),
+                    tourismTaxRegNo: c.tourism_tax_registration_no || '',
                     msicCode: c.msic_code || '', businessDescription: c.business_description || '',
                     certexNo: c.certex_no || '',
                     phone: c.phone || '', email: c.email || '',

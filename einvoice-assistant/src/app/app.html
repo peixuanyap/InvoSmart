@@ -115,6 +115,20 @@
           </div>
         }
 
+        <!-- Received — e-Invoices suppliers issued to us -->
+        @if (showInvoices()) {
+          <div
+            class="nav-item"
+            [class.active]="isActive('/received')"
+            (click)="navigate('/received')"
+          >
+            <span class="material-icons nav-icon">move_to_inbox</span>
+            @if (!sidebarCollapsed) {
+              <span class="nav-label">Received</span>
+            }
+          </div>
+        }
+
         <!-- Pending Approvals — requires can_approve_invoices -->
         @if (showApprovals()) {
           <div

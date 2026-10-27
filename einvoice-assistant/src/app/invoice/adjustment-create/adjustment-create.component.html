@@ -253,6 +253,21 @@
                   <span class="oif-uuid-missing">Not yet validated by LHDN</span>
                 }
               </div>
+              @if (originalInvoice()?.is_consolidated) {
+                <div class="uuid-warn">
+                  <span class="material-icons">receipt_long</span>
+                  This is a consolidated e-Invoice. The note keeps General Public as the {{ (originalInvoice()?.type_code === '11') ? 'supplier' : 'buyer' }} and references it by its number and UUID.
+                </div>
+              }
+              @if (origWindow()?.open) {
+                <div class="uuid-warn">
+                  <span class="material-icons">undo</span>
+                  <span>
+                    This invoice was validated less than 72 hours ago ({{ origWindow()!.hoursLeft }}h left). If it was wrong from the start,
+                    <a [routerLink]="['/invoices', originalInvoice()!.id]">cancel it in MyInvois instead</a> and issue a corrected one.
+                  </span>
+                </div>
+              }
               @if (origHasNoUuid()) {
                 <div class="uuid-warn">
                   <span class="material-icons">info</span>

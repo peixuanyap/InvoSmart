@@ -33,6 +33,15 @@ export interface InvoiceListItem {
   approved_by_name: string | null;
 }
 
+export interface LhdnWindow {
+  open: boolean;
+  hoursLeft: number;
+  closesAt: string | null;
+  reason: string;
+  rejectionRequestedAt: string | null;
+  rejectionReason: string | null;
+}
+
 export interface InvoiceStats {
   total: string;
   drafts: string;
@@ -389,6 +398,18 @@ export class InvoiceService {
         },
       })
       .pipe(map((res) => res.data));
+  }
+
+  // ── 72-hour MyInvois window (e-Invoice Guideline v4.8 §2.3.6) ───
+
+  /** Whether the document can still be cancelled, and any buyer rejection request. */
+  getLhdnWindow(id: number): Observable<LhdnWindow> {
+    return this.http.get<ApiResponse<LhdnWindow>>(`${this.api}/${id}/lhdn-window`).pipe(map((res) => res.data));
+  }
+
+  /** Cancels a validated document in MyInvois. Refused after 72 hours. */
+  cancelInLhdn(id: number, reason: string): Observable<ApiResponse<unknown>> {
+    return this.http.post<ApiResponse<unknown>>(`${this.api}/${id}/lhdn-cancel`, { reason });
   }
 
   // ── Global search ──────────────────────────────────────────────

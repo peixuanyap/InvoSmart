@@ -12,7 +12,7 @@ import {
 import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
-import { InvoiceService } from '../../core/services/invoice.service';
+import { InvoiceService, LhdnWindow } from '../../core/services/invoice.service';
 import { AuthService } from '../../core/services/auth.service';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -123,6 +123,8 @@ interface OriginalInvoice {
   client_state: string;
   client_postcode: string;
   client_country: string;
+  type_code?: string;
+  is_consolidated?: boolean;
 }
 
 interface InvoiceSearchResult {
@@ -404,7 +406,22 @@ export class AdjustmentCreateComponent implements OnInit {
       // ── Create mode ────────────────────────────────────────────
       this.addItem();
       this.generateDocNumber();
+      // Opened from an invoice or a consolidated batch: preselect the original.
+      const preset = Number(this.route.snapshot.queryParamMap.get('invoiceId'));
+      if (preset) this.selectOriginalInvoice({ id: preset, invoice_number: '' } as InvoiceSearchResult);
     }
+  }
+
+  /**
+   * Within 72 hours of validation the original can simply be cancelled in
+   * MyInvois (e-Invoice Guideline v4.8 §2.3.6), which is cleaner than a note
+   * for a document that was wrong from the start.
+   */
+  origWindow = signal<LhdnWindow | null>(null);
+
+  private loadOrigWindow(id: number) {
+    this.origWindow.set(null);
+    this.invoiceSvc.getLhdnWindow(id).subscribe({ next: (w) => this.origWindow.set(w), error: () => {} });
   }
 
   // ── Document number — sequential from backend ─────────────────────
@@ -500,6 +517,8 @@ export class AdjustmentCreateComponent implements OnInit {
           clientAddress: addr,
         });
         this.origHasNoUuid.set(!inv.lhdn_uuid);
+        if (!this.invSearchQuery()) this.invSearchQuery.set(inv.invoice_number);
+        this.loadOrigWindow(inv.id);
         this.invSearchLoading.set(false);
       },
       error: () => {
@@ -511,6 +530,7 @@ export class AdjustmentCreateComponent implements OnInit {
 
   clearOriginalInvoice() {
     this.originalInvoice.set(null);
+    this.origWindow.set(null);
     this.invSearchQuery.set('');
     this.origHasNoUuid.set(false);
     this.form.patchValue({

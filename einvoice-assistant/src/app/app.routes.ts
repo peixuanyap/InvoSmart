@@ -51,6 +51,8 @@ export const routes: Routes = [
     { path: 'consolidated', canActivate: [authGuard, permission('can_view_history')], loadComponent: () => import('./consolidated/consolidated-list.component').then(m => m.ConsolidatedListComponent) },
     { path: 'consolidated/:id', canActivate: [authGuard, permission('can_view_history')], loadComponent: () => import('./consolidated/consolidated-batch.component').then(m => m.ConsolidatedBatchComponent) },
 
+    { path: 'received', canActivate: [authGuard, permission('can_view_history')], loadComponent: () => import('./received/received-documents.component').then(m => m.ReceivedDocumentsComponent) },
+
     { path: 'profile', canActivate: [authGuard], loadComponent: () => import('./profile/profile.component').then(m => m.ProfileComponent) },
 
     // Admin — login + admin role needed

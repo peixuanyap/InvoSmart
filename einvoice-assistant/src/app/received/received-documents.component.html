@@ -1,0 +1,96 @@
+<div class="page-wrap">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Received e-Invoices</h1>
+      <p class="page-sub">
+        Documents your suppliers submitted with your TIN as the buyer. You can reject one within 72 hours of validation.
+        After that, ask the supplier for a credit, debit or refund note.
+      </p>
+    </div>
+    <button type="button" class="btn-secondary" (click)="load(true)" [disabled]="loading()">
+      <span class="material-icons" [class.spin]="loading()">refresh</span> Refresh from MyInvois
+    </button>
+  </div>
+
+  @if (!configured()) {
+    <div class="note note-warn"><span class="material-icons">cloud_off</span>MyInvois is not configured on this server, so nothing new can be fetched.</div>
+  }
+  @if (message(); as m) {
+    <div class="note" [class]="'note note-' + (m.tone === 'ok' ? 'ok' : m.tone === 'error' ? 'error' : 'info')">
+      <span class="material-icons">{{ m.tone === 'ok' ? 'check_circle' : 'error_outline' }}</span>
+      <span style="flex:1">{{ m.text }}</span>
+      <button type="button" class="icon-btn" (click)="message.set(null)"><span class="material-icons">close</span></button>
+    </div>
+  }
+
+  <div class="card" style="padding:0">
+    @if (loading() && !docs().length) {
+      <div class="empty"><span class="material-icons spin">autorenew</span></div>
+    } @else if (!docs().length) {
+      <div class="empty">No documents received in the last 31 days.</div>
+    } @else {
+      <div class="table-scroll">
+        <table class="tbl">
+          <thead>
+            <tr><th>Supplier</th><th>Document</th><th>Type</th><th class="num">Total (RM)</th><th>Validated</th><th>Status</th><th></th></tr>
+          </thead>
+          <tbody>
+            @for (d of docs(); track d.uuid) {
+              <tr>
+                <td><strong>{{ d.supplier_name || '—' }}</strong><div class="muted">{{ d.supplier_tin }}</div></td>
+                <td>{{ d.internal_id || '—' }}<div class="muted" style="font-size:0.7rem">{{ d.uuid }}</div></td>
+                <td>{{ d.type_name || '—' }}</td>
+                <td class="num">{{ d.total != null ? (d.total | number:'1.2-2') : '—' }}</td>
+                <td>{{ d.validated_at ? (d.validated_at | date:'d MMM y, h:mm a') : '—' }}</td>
+                <td>
+                  @if (d.reject_requested_at) {
+                    <span class="badge badge-rejected">Rejection requested</span>
+                    <div class="muted" style="font-size:0.72rem">{{ d.reject_reason }}</div>
+                  } @else {
+                    <span class="badge" [class]="d.status === 'Valid' ? 'badge badge-validated' : 'badge badge-cancelled'">{{ d.status }}</span>
+                  }
+                </td>
+                <td>
+                  @if (d.can_reject && perms.canApproveInvoices()) {
+                    <button type="button" class="btn-danger" (click)="openReject(d)">
+                      <span class="material-icons">block</span> Reject · {{ hoursLeft(d) }}h left
+                    </button>
+                  } @else if (d.status === 'Valid' && !d.reject_requested_at) {
+                    <span class="muted" style="font-size:0.72rem">72-hour window closed</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+</div>
+
+@if (rejecting(); as d) {
+  <div class="drawer-backdrop" (click)="rejecting.set(null)"></div>
+  <aside class="drawer" role="dialog">
+    <div class="drawer-hdr">
+      <h2 class="drawer-title">Reject {{ d.internal_id || 'document' }}</h2>
+      <button type="button" class="icon-btn" (click)="rejecting.set(null)"><span class="material-icons">close</span></button>
+    </div>
+    <div class="drawer-body">
+      <div class="note note-info">
+        <span class="material-icons">info</span>
+        <span>
+          This asks {{ d.supplier_name || 'the supplier' }} to cancel the e-Invoice. It stays valid until they cancel it;
+          if they do not, they must correct it with a note.
+        </span>
+      </div>
+      <div class="field-group">
+        <label class="field-label">Reason (the supplier sees this)</label>
+        <textarea class="field-input" rows="3" maxlength="300" [(ngModel)]="reason" placeholder="e.g. Wrong quantity billed"></textarea>
+      </div>
+    </div>
+    <div class="drawer-ftr">
+      <button type="button" class="btn-secondary" (click)="rejecting.set(null)">Cancel</button>
+      <button type="button" class="btn-danger" [disabled]="saving()" (click)="confirmReject()">Request rejection</button>
+    </div>
+  </aside>
+}
