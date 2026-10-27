@@ -369,6 +369,28 @@ export class InvoiceService {
   }
 
 
+  // ── Receipt reading (ai-service via backend) ────────────────────
+
+  /**
+   * Sends a receipt image or PDF to the backend, which runs it through the
+   * ai-service and returns a draft invoice. Nothing is saved.
+   *
+   * The file goes as the raw request body (not multipart) so the backend
+   * needs no upload middleware.
+   */
+  extractReceipt(file: File, force = false): Observable<ReceiptExtraction> {
+    return this.http
+      .post<ApiResponse<ReceiptExtraction>>(`${this.api}/extract-receipt`, file, {
+        // force: read the photo even though the quality check turned it away.
+        params: force ? new HttpParams().set('force', 'true') : undefined,
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+          'X-File-Name': encodeURIComponent(file.name),
+        },
+      })
+      .pipe(map((res) => res.data));
+  }
+
   // ── Global search ──────────────────────────────────────────────
 
   /**
@@ -434,6 +456,97 @@ export interface FieldCheck {
 }
 
 
+
+/** One line item read from a receipt, in the invoice form's field names. */
+export interface ReceiptDraftItem {
+  itemName: string;
+  classifCode: string | null;
+  uom: string;
+  quantity: number;
+  unitPrice: number;
+  discount: number;
+  taxType: string;
+  taxPercent: number;
+  confidence: number;
+  classificationConfidence: number;
+  classificationAlternatives: string[];
+  classificationReason: string | null;
+  /** As read from the receipt, before the user edits anything. */
+  extractedDescription: string;
+  extractedCode: string | null;
+}
+
+/** A header field the user should confirm, with the ai-service's confidence. */
+export interface ReceiptReviewField {
+  key: string;
+  label: string;
+  value: string;
+  confidence: number;
+  options: string[];
+  /** printed | derived | anchor | memory | position … (null when not found) */
+  source: string | null;
+  /** The value as read, before the user edits it. */
+  extracted: string | null;
+}
+
+/** Photo quality from the ai-service (blur, exposure, resolution). */
+export interface ReceiptQuality {
+  label: 'good' | 'fair' | 'poor' | 'unreadable' | 'not_applicable';
+  usable: boolean;
+  blur_score?: number;
+  width?: number;
+  height?: number;
+  warnings: string[];
+  advice: string[];
+}
+
+/** How ready the extraction is to submit, as judged by the ai-service. */
+export interface ReceiptReadiness {
+  score: number;
+  verdict: string;
+  headline: string;
+  reasons: string[];
+  fix_first: string[];
+}
+
+/** What POST /extract-receipt returns. */
+export interface ReceiptExtraction {
+  /** False when the quality check rejected the photo before reading it. */
+  accepted: boolean;
+  quality: ReceiptQuality | null;
+  readiness: ReceiptReadiness | null;
+  context: Record<string, unknown>;
+  draft: {
+    referenceNo: string | null;
+    issueDate: string | null;
+    issueTime: string | null;
+    currency: string;
+    paymentMode: string | null;
+    taxOption: 'inclusive' | 'exclusive';
+    discountAmount: number;
+    chargeAmount: number;
+    roundingEnabled: boolean;
+    items: ReceiptDraftItem[];
+  };
+  parties: {
+    supplierName: string | null;
+    supplierTin: string | null;
+    supplierRegNo: string | null;
+    supplierSst: string | null;
+    supplierPhone: string | null;
+    buyerName: string | null;
+  };
+  totals: {
+    subtotal: number | null;
+    totalTaxAmount: number | null;
+    roundingAmount: number;
+    totalPayable: number | null;
+  };
+  review: ReceiptReviewField[];
+  needsReview: string[];
+  checks: { name: string; ok: boolean; detail: string }[];
+  unparsedItems: string[];
+}
 
 /** One search hit. `matched_on` explains why the row is in the results. */
 export interface SearchResult {

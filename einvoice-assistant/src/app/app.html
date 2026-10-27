@@ -170,6 +170,20 @@
             }
           </div>
         }
+
+        <!-- AI Assistant — admin/super_admin role only -->
+        @if (isAdmin()) {
+          <div
+            class="nav-item nav-item-admin"
+            [class.active]="isActive('/ai-assistant')"
+            (click)="navigate('/ai-assistant')"
+          >
+            <span class="material-icons nav-icon">auto_awesome</span>
+            @if (!sidebarCollapsed) {
+              <span class="nav-label">AI Assistant</span>
+            }
+          </div>
+        }
       </nav>
 
       <!-- User info at bottom -->

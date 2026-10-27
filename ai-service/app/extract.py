@@ -52,7 +52,8 @@ ANCHORS = {
                        "ref no", "trans no", "order no", "slip no", "chk no", "check no"],
     "issue_date":     ["date", "tarikh", "invoice date", "tarikh invois", "dated", "issued on"],
     "issue_time":     ["time", "masa"],
-    "buyer_name":     ["bill to", "sold to", "customer", "pelanggan", "buyer", "kepada", "invoice to", "ship to"],
+    "buyer_name":     ["customer name", "buyer name", "nama pelanggan", "bill to", "sold to", "customer", "pelanggan",
+                       "buyer", "kepada", "invoice to", "ship to"],
     "total_tax_amount": ["sst", "gst", "service tax", "sales tax", "cukai", "tax", "total tax"],
 }
 
@@ -66,7 +67,9 @@ TAX_TYPE_HINTS = {
 PAYMENT_MODE_HINTS = {
     "01": ["cash", "tunai"],
     "02": ["cheque", "cek"],
-    "03": ["bank transfer", "online transfer", "pindahan bank", "fpx", "duitnow", "ibg", "transfer"],
+    "03": ["bank transfer", "online transfer", "pindahan bank", "fpx", "duitnow", "ibg", "transfer",
+           "online banking", "internet banking", "jompay", "bank in", "instant transfer", "maybank2u", "m2u",
+           "cimb clicks", "perbankan internet"],
     "04": ["credit card", "visa", "mastercard", "master card", "amex", "kad kredit", "credit"],
     "05": ["debit card", "kad debit", "debit", "mydebit"],
     "06": ["e-wallet", "ewallet", "touch n go", "touch 'n go", "tng", "grabpay", "boost", "shopeepay",
@@ -79,6 +82,7 @@ GENERIC_TITLES = {
     "quotation", "statement", "credit note", "debit note", "simplified invoice", "e-invoice",
     "resit", "invois", "invois cukai", "sebut harga", "penyata", "bill", "sales receipt", "customer copy",
     "duplicate copy", "copy", "welcome", "thank you",
+    "order receipt", "payment receipt", "e-receipt", "tax receipt", "purchase receipt", "delivery order",
 }
 COMPANY_SUFFIXES = ("SDN BHD", "SDN. BHD", "BHD", "BERHAD", "ENTERPRISE", "TRADING", "RESTORAN",
                     "RESTAURANT", "CAFE", "KEDAI", "PLT", "PBC", "LLC", "LTD", "INC", "CORP", "LLP",
@@ -175,8 +179,9 @@ def _tokens_near(result: OcrResult, labels: list[str]) -> list[str]:
 
 
 # ── Field extractors ─────────────────────────────────────────────────────────
-def extract_tin(result: OcrResult) -> FieldResult:
+def extract_tin(result: OcrResult, supplier: str | None = None) -> FieldResult:
     exact = list(dict.fromkeys(m.replace(" ", "").upper() for m in RE_TIN.findall(result.raw_text)))
+    exact = [v for v in exact if not _belongs_to_other_entity(result, v, supplier)]
     # Matches "TIN: C 2345678901" and "TIN:C2345678901" but not a TIN glued
     # to the next token ("…8901SST") or an SST number.
     if exact:
@@ -189,10 +194,38 @@ def extract_tin(result: OcrResult) -> FieldResult:
     return FieldResult("tin", None, 0, "pattern", [])
 
 
-def extract_sst(result: OcrResult) -> FieldResult:
-    exact = list(dict.fromkeys(RE_SST.findall(result.raw_text)))
+_RE_ENTITY = re.compile(r"((?:[A-Z][\w&.'-]*\s+){1,6}(?:Sdn\.?\s*Bhd\.?|Berhad|Bhd\.?))", re.I)
+
+
+def _belongs_to_other_entity(result: OcrResult, value: str, supplier: str | None) -> bool:
+    """
+    A tax number printed in a sentence about ANOTHER company is that
+    company's number. A marketplace receipt carries the platform's own:
+        "This document is issued by Shopee Mobile Malaysia Sdn Bhd ... SST
+         Registration No. W10-1808-32001158 ..."
+    which is Shopee's SST, not the seller's.
+    """
+    if not supplier:
+        return False
+    sup = _norm(supplier)[:12]
+    lines = result.lines
+    for i, ln in enumerate(lines):
+        if value not in ln.text.upper().replace(" ", "") and value not in ln.text.upper():
+            continue
+        window = " ".join(l.text for l in lines[max(0, i - 3):i + 1])
+        names = [_norm(m.group(1)) for m in _RE_ENTITY.finditer(window)]
+        if names and not any(sup and sup in n_ for n_ in names):
+            return True
+    return False
+
+
+def extract_sst(result: OcrResult, supplier: str | None = None) -> FieldResult:
+    exact = [v.upper() for v in dict.fromkeys(RE_SST.findall(result.raw_text))]
+    exact = [v for v in exact if not _belongs_to_other_entity(result, v, supplier)]
     if exact:
         return FieldResult("sst", exact[0].upper(), 92, "pattern", exact)
+    if RE_SST.search(result.raw_text):
+        return FieldResult("sst", None, 0, "pattern", [])      # only another company's number is printed
     for scope, conf in ((_tokens_near(result, ["sst", "sales tax", "service tax"]), 80),
                         (result.raw_text.split(), 62)):
         repaired = list(dict.fromkeys(r for r in (_repair_sst(tok) for tok in scope) if r))
@@ -358,17 +391,74 @@ def clean_name(text: str) -> str:
     return re.sub(r"\s{2,}", " ", out).strip(" ,.-|")
 
 
+# The legal-entity endings that close a registered name. Whatever follows one on
+# the same line — a registration number, a document title ("ORDER RECEIPT") —
+# is not part of the name.
+_RE_LEGAL_END = re.compile(
+    r"\b(?:SDN\.?\s*BHD\.?|BHD\.?|BERHAD|PLT|PBC|LLC|LLP|PTE\.?\s*LTD\.?|LTD\.?|LIMITED|INC\.?|CORP\.?)"
+    r"(?=\s|$|[,(])", re.I)
+# "Customer Name: Alicia", "Order SN: 2501…" — a labelled value, never a letterhead.
+_RE_LABELLED = re.compile(r"^\s*[A-Za-z][A-Za-z .'/]{1,30}\s*:\s*\S")
+_RE_SELLER_LABEL = re.compile(r"^\s*(?:sold\s+by|seller|merchant|vendor|supplier|penjual|pembekal|shop\s+name|"
+                              r"store\s+name|nama\s+kedai)\s*[:.]\s*(.+)$", re.I)
+
+
+def name_part(text: str) -> str:
+    """
+    The registered name inside a letterhead line.
+
+        "THUNDER MATCH TECHNOLOGY SDN BHD 200101005756 ORDER RECEIPT"
+            -> "THUNDER MATCH TECHNOLOGY SDN BHD"
+
+    A digital receipt prints the name, its registration number and the
+    document title on one baseline. Judged whole, that line failed every
+    test a name must pass (it holds a 12-digit number and the word
+    "receipt"), so the actual name was never even a candidate.
+    """
+    body = clean_name(text)
+    ends = [m.end() for m in _RE_LEGAL_END.finditer(body)]
+    if ends:
+        return body[:ends[-1]].strip(" ,.-|:")
+    # No legal suffix: peel a trailing registration number and document title.
+    changed = True
+    while changed:
+        changed = False
+        m = re.search(r"\s+\d[\d-]{5,}[A-Z]?$", body)
+        if m:
+            body, changed = body[:m.start()], True
+        low = body.lower()
+        for title in sorted(GENERIC_TITLES, key=len, reverse=True):
+            if low.endswith(" " + title):
+                body, changed = body[:-len(title)].rstrip(), True
+                break
+    return body.strip(" ,.-|:")
+
+
 def extract_supplier_name(result: OcrResult, item_start: int) -> FieldResult:
     if not result.lines:
         return FieldResult("supplier_name", None, 0, "position", [])
     head = result.lines[:max(item_start, 1)]
+    # "Sold by: XYZ SDN BHD" names the seller outright.
+    for line in head:
+        m = _RE_SELLER_LABEL.match(line.text)
+        if m and re.search(r"[A-Za-z]{3}", m.group(1)):
+            value = name_part(m.group(1))
+            if value:
+                return FieldResult("supplier_name", value, 90, "anchor", [value])
     bill_to_idx = next((i for i, l in enumerate(head)
                         if "bill to" in _norm(l.text) or "kepada" in _norm(l.text)), None)
     cand_lines = head[:bill_to_idx] if bill_to_idx else head[:max(1, min(len(head), 8))]
 
-    clean = clean_name
+    clean = name_part
 
     def usable(l: Line) -> bool:
+        if _RE_LABELLED.match(l.text):
+            return False
+        i = head.index(l)
+        # A town on its own line ("CHERAS") ends the address above it.
+        if i > 0 and _items.ADDRESS_LIKE.search(head[i - 1].text) and len(l.text.split()) <= 3 \
+                and not _RE_LEGAL_END.search(l.text):
+            return False
         body = clean(l.text)
         t = _norm(body)
         if not t or t in GENERIC_TITLES:
@@ -416,8 +506,8 @@ def extract_supplier_name(result: OcrResult, item_start: int) -> FieldResult:
         # text ("watsons") is huge but rarely the legal name.
         h = min(line.height, 2.0 * median_h)
         avg_conf = line.conf
-        has_suffix = any(s in line.text.upper() for s in COMPANY_SUFFIXES)
-        n_alpha = len(re.findall(r"[A-Za-z]", line.text))
+        has_suffix = any(s in clean(line.text).upper() for s in COMPANY_SUFFIXES)
+        n_alpha = len(re.findall(r"[A-Za-z]", clean(line.text)))
         n_words = len(clean(line.text).split())
         pos = 1.0 - 0.06 * min(cand_lines.index(line), 8)       # earlier lines win ties
         return h * (2.2 if has_suffix else 1.0) * (avg_conf / 100) * (1.0 if n_alpha >= 6 else 0.6) \
@@ -431,15 +521,37 @@ def extract_supplier_name(result: OcrResult, item_start: int) -> FieldResult:
         value = value[:m.start()].strip(" ,.-|")
     has_suffix = any(s in value.upper() for s in COMPANY_SUFFIXES)
     conf = min(92.0, best.conf) if has_suffix else min(70.0, best.conf)
-    return FieldResult("supplier_name", value, conf, "position", [l.text for l in ranked[:3]])
+    return FieldResult("supplier_name", value, conf, "position", [clean(l.text) for l in ranked[:3]])
+
+
+_RE_NEXT_LABEL = re.compile(
+    r"\s+(?:receipt|invoice|invois|order|date|tarikh|tel|phone|e-?mail|address|alamat|no\.?|number|id|ic|"
+    r"account|payment|member|ref|resit)\b[\w .#/]{0,15}:", re.I)
+
+
+def _person_value(tail: str) -> str:
+    """
+    "Name: Alicia Tan Receipt Number: 250101AB0C123D" -> "Alicia Tan".
+    Drops a leading "Name:" left by a shorter anchor, and cuts at the next
+    label when a two-column layout glued the opposite column on.
+    """
+    v = re.sub(r"^(?:name|nama)\s*[:.]?\s*", "", tail.strip(" :"), flags=re.I)
+    m = _RE_NEXT_LABEL.search(v)
+    if m:
+        v = v[:m.start()]
+    return v.strip(" :,.-")
 
 
 def extract_buyer_name(result: OcrResult, item_start: int,
                        supplier: FieldResult | None = None) -> FieldResult:
     for line, anchor in _find_anchor_lines(result, ANCHORS["buyer_name"]):
         tail = _value_after_anchor(line, anchor)
-        if tail and re.search(r"[A-Za-z]{2}", tail) and not re.match(r"(?i)(id|no|code|copy)\b", tail):
-            return FieldResult("buyer_name", tail.strip(" :"), 80, "anchor", [tail])
+        if not tail or re.match(r"(?i)(id|no|code|copy|address|addr|alamat|type|tel|phone|e-?mail|service|care|"
+                                r"support|signature|sign)\b", tail):
+            continue
+        value = _person_value(tail)
+        if re.search(r"[A-Za-z]{2}", value):
+            return FieldResult("buyer_name", value, 80, "anchor", [value])
     member = _buyer_from_member_block(result)
     if member.value:
         return member
@@ -553,7 +665,27 @@ def extract_tax_type(result: OcrResult, summary: _items.Summary) -> FieldResult:
     return FieldResult("tax_type_code", "06", 60, "default", ["06"])
 
 
+_RE_PAYMENT_LABEL = re.compile(r"\b(?:payment\s*(?:method|mode|type)|paid\s*(?:by|via|with)|pay\s*by|"
+                               r"cara\s*bayaran|kaedah\s*bayaran|tender\s*type)\s*[:.]?\s*(.+)$", re.I)
+
+
+def _payment_code(text: str) -> str | None:
+    t = _norm(text)
+    for code, hints in PAYMENT_MODE_HINTS.items():
+        if any(re.search(r"(?<![a-z])" + re.escape(h) + r"(?![a-z])", t) for h in hints):
+            return code
+    return None
+
+
 def extract_payment_mode(result: OcrResult) -> FieldResult:
+    # "Payment Method: Online Banking" says it outright.
+    for line in result.lines:
+        m = _RE_PAYMENT_LABEL.search(line.text)
+        if m:
+            code = _payment_code(m.group(1))
+            if code:
+                return FieldResult("payment_mode", code, 88, "anchor", [code])
+            return FieldResult("payment_mode", "08", 55, "anchor", ["08"])       # named, but not a listed mode
     for line in reversed(result.lines):
         t = _norm(line.text)
         if "cash sales" in t or "cash bill" in t or "cash sale" in t:
@@ -660,9 +792,9 @@ def extract_all(result: OcrResult, already_prepared: bool = False) -> dict:
     supplier = extract_supplier_name(result, item_start)
     fields = [
         supplier,
-        extract_tin(result),
+        extract_tin(result, supplier.value),
         extract_registration_no(result, item_start),
-        extract_sst(result),
+        extract_sst(result, supplier.value),
         extract_invoice_number(result, item_start),
         extract_date(result),
         extract_time(result),
@@ -679,7 +811,7 @@ def extract_all(result: OcrResult, already_prepared: bool = False) -> dict:
         # Fields the reconciler never scores (a printed charge or discount) used
         # to fall through to 0 % — read off the page, they deserve the same
         # footing as the other printed amounts.
-        default = 85.0 if src == "printed" else 70.0
+        default = 85.0 if src in ("printed", "summed") else 70.0
         conf = summary.confidence.get(conf_key or key, default) if value is not None else 0.0
         return FieldResult(key, f"{value:.2f}" if value is not None else None, conf, src, [])
 

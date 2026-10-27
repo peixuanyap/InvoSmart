@@ -31,6 +31,8 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
+from .quality import is_digital
+
 TARGET_HEIGHT_TESSERACT = 1800   # Tesseract wants ~300 DPI equivalents
 MAX_HEIGHT_RAPID = 2600          # cap to bound latency
 MIN_WIDTH_RAPID = 800            # narrow thermal receipts: upscale so glyphs are ≥ ~18 px
@@ -299,6 +301,16 @@ def preprocess(image_bytes: bytes, profile: str = "rapid", crop: bool = True,
     if img is None:
         raise ValueError("Could not decode image bytes")
     diag: dict = {"original_shape": img.shape[:2], "profile": profile}
+
+    # A screenshot or rendered page is already flat, straight and noise-free.
+    # The photo clean-up below can only hurt it: the noise probe reads sharp
+    # glyph edges as grain and smooths them, and shadow division re-stretches
+    # contrast that was already perfect. Keep only the resize.
+    if is_digital(img):
+        diag["digital"] = True
+        crop = deskew = shadows = False
+        if denoise == "auto":
+            denoise = "off"
 
     if crop:
         img, how = crop_to_paper(img)

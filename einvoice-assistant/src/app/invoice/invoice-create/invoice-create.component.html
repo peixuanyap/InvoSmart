@@ -47,6 +47,11 @@
         <div class="dropzone" (click)="fileInput.click()" (drop)="onDrop($event)" (dragover)="onDragOver($event)">
           @if (uploadedPreview()) {
             <img [src]="uploadedPreview()" class="preview-img" alt="Uploaded document">
+          } @else if (uploadedFile()) {
+            <div class="dropzone-empty">
+              <div class="dropzone-icon"><span class="material-icons">description</span></div>
+              <div class="dropzone-text">{{ uploadedFile()!.name }}</div>
+            </div>
           } @else {
             <div class="dropzone-empty">
               <div class="dropzone-icon"><span class="material-icons">upload</span></div>
@@ -58,7 +63,21 @@
             </div>
           }
         </div>
-        <input #fileInput type="file" accept=".pdf,.jpg,.jpeg,.png" style="display:none" (change)="onFileSelected($event)">
+        <input #fileInput type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,image/*"
+               [attr.capture]="uploadMethod() === 'camera' ? 'environment' : null"
+               style="display:none" (change)="onFileSelected($event)">
+        @if (quality(); as q) {
+          @if (q.label !== 'not_applicable') {
+            <div class="ai-banner" [class]="qualityClass(q.label) + '-banner'">
+              <span class="material-icons" style="font-size:16px">photo_camera</span>
+              <div>
+                <strong>Photo quality: {{ q.label }}</strong>
+                @for (w of q.warnings; track w) { <div>{{ w }}</div> }
+                @for (a of q.advice; track a) { <div class="ai-banner-sub">{{ a }}</div> }
+              </div>
+            </div>
+          }
+        }
       </div>
       <div class="extract-card">
         <div class="upload-card-title">Extracted fields — preview</div>
@@ -67,6 +86,25 @@
             <span class="material-icons spin" style="font-size:28px;color:#7c3aed">autorenew</span>
             <div class="extract-wait-title">Extracting fields…</div>
             <div class="extract-wait-sub">AI is reading your document</div>
+          </div>
+        } @else if (rejected(); as r) {
+          <div class="extract-waiting">
+            <span class="material-icons" style="font-size:28px;color:#d97706">no_photography</span>
+            <div class="extract-wait-title">{{ r.readiness?.headline || 'Please take another photo' }}</div>
+            @for (reason of r.readiness?.reasons || []; track reason) {
+              <div class="extract-wait-sub">{{ reason }}</div>
+            }
+            <div class="review-actions" style="justify-content:center">
+              <button type="button" class="btn-choose-file" (click)="fileInput.click()">Choose another photo</button>
+              <button type="button" class="btn-back" (click)="readAnyway()">Read it anyway</button>
+            </div>
+          </div>
+        } @else if (extractError()) {
+          <div class="extract-waiting">
+            <span class="material-icons" style="font-size:28px;color:#dc2626">error_outline</span>
+            <div class="extract-wait-title">Couldn't read this document</div>
+            <div class="extract-wait-sub">{{ extractError() }}</div>
+            <button type="button" class="btn-choose-file" (click)="chooseMethod('manual')">Enter details manually</button>
           </div>
         } @else {
           <div class="extract-waiting">
@@ -105,17 +143,55 @@
           <div class="upload-card-title">Document preview</div>
           <button type="button" class="btn-change" (click)="changeFile()">Change</button>
         </div>
-        @if (uploadedPreview()) {
+        @if (canShowOverlay()) {
+          <div class="preview-tabs">
+            <button type="button" class="preview-tab" [class.active]="previewMode() === 'original'" (click)="showPreview('original')">Original</button>
+            <button type="button" class="preview-tab" [class.active]="previewMode() === 'annotated'" (click)="showPreview('annotated')"
+                    title="Every value the AI read, boxed where it found it">Where values came from</button>
+            <button type="button" class="preview-tab" [class.active]="previewMode() === 'compare'" (click)="showPreview('compare')"
+                    title="The photo next to the cleaned-up image the OCR engine read">What the OCR saw</button>
+          </div>
+        }
+        @if (previewMode() !== 'original' && overlayLoading()) {
+          <div class="extract-waiting">
+            <span class="material-icons spin" style="font-size:28px;color:#7c3aed">autorenew</span>
+            <div class="extract-wait-sub">{{ previewMode() === 'annotated' ? 'Marking where each value came from…' : 'Preparing comparison…' }}</div>
+          </div>
+        } @else if (previewMode() !== 'original' && overlayError()) {
+          <div class="review-note">{{ overlayError() }}</div>
+        } @else if (previewMode() === 'annotated' && annotatedUrl()) {
+          <a [href]="annotatedUrl()" target="_blank" rel="noopener" title="Open full size"><img [src]="annotatedUrl()" class="preview-img" alt="Receipt with extracted values marked" style="border-radius:8px"></a>
+        } @else if (previewMode() === 'compare' && compareUrl()) {
+          <a [href]="compareUrl()" target="_blank" rel="noopener" title="Open full size"><img [src]="compareUrl()" class="preview-img" alt="Original and preprocessed receipt" style="border-radius:8px"></a>
+        } @else if (uploadedPreview()) {
           <img [src]="uploadedPreview()" class="preview-img" alt="Uploaded document" style="border-radius:8px">
+        } @else if (uploadedFile()) {
+          <div class="dropzone-text">{{ uploadedFile()!.name }}</div>
         }
       </div>
       <div class="extract-card">
         <div class="upload-card-title">Extracted fields — review &amp; correct</div>
+        @if (extraction()?.readiness; as rd) {
+          <div class="ai-banner" [class]="readinessClass(rd.score) + '-banner'">
+            <span class="material-icons" style="font-size:16px">fact_check</span>
+            <div>
+              <strong>{{ rd.headline }}</strong>&nbsp;<span class="ai-banner-sub">(readiness {{ rd.score }}/100)</span>
+              @for (r of rd.reasons; track r) { <div class="ai-banner-sub">{{ r }}</div> }
+            </div>
+          </div>
+        }
+        @if (needsReviewCount()) {
+          <div class="review-note">
+            <span class="material-icons" style="font-size:16px">info</span>
+            {{ needsReviewCount() }} value{{ needsReviewCount() === 1 ? '' : 's' }} could not be read confidently. Please check them here and in the invoice form.
+          </div>
+        }
         @for (field of extractedFields(); track field.key; let i = $index) {
           <div class="extracted-field">
             <div class="field-header-row">
-              <label class="field-label">{{ field.label }} <span class="req">*</span></label>
-              <span class="confidence-badge" [class]="confidenceClass(field.confidence)">
+              <label class="field-label">{{ field.label }}</label>
+              <span class="confidence-badge" [class]="confidenceClass(field.confidence)"
+                    [title]="field.source ? 'Found by: ' + field.source : ''">
                 {{ confidenceLabel(field.confidence) }}
               </span>
             </div>
@@ -131,6 +207,25 @@
                    [value]="field.value"
                    (input)="updateExtracted(i, $any($event.target).value)"
                    placeholder="Correct value if needed">
+          </div>
+        }
+        @if (reviewItems().length) {
+          <div class="review-items">
+            <div class="field-label">Items found ({{ reviewItems().length }}) — editable in the next step</div>
+            <table class="review-items-tbl">
+              <thead><tr><th>Description</th><th>Qty</th><th>Price</th><th>Disc.</th><th>Code</th></tr></thead>
+              <tbody>
+                @for (it of reviewItems(); track $index) {
+                  <tr [class.review-item-low]="it.confidence < 75 || it.classificationConfidence < 60">
+                    <td>{{ it.itemName }}</td>
+                    <td>{{ it.quantity }}</td>
+                    <td>{{ it.unitPrice | number:'1.2-2' }}</td>
+                    <td>{{ it.discount ? (it.discount | number:'1.2-2') : '' }}</td>
+                    <td [title]="classificationConfidenceTitle(it.classificationConfidence) + (it.classificationReason ? ' — ' + it.classificationReason : '')">{{ it.classifCode || '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
           </div>
         }
         <div class="review-actions">
@@ -612,12 +707,21 @@
                       <td><input formControlName="itemName" type="text" class="tbl-input tbl-wide" placeholder="Item name"></td>
 
                       <td>
-                        <select formControlName="classifCode" class="tbl-input tbl-select tbl-mid"
-                                title="LHDN Classification Code">
-                          @for (c of classifCodes; track c.Code) {
-                            <option [value]="c.Code">{{ c.Code }} — {{ c.Description }}</option>
-                          }
-                        </select>
+                        <div class="classif-cell">
+                          <select formControlName="classifCode" class="tbl-input tbl-select tbl-mid"
+                                  title="LHDN Classification Code">
+                            @for (c of classifCodes; track c.Code) {
+                              <option [value]="c.Code">{{ c.Code }} — {{ c.Description }}</option>
+                            }
+                          </select>
+                          <button type="button" class="btn-suggest" (click)="suggestCode(i)"
+                                  [disabled]="suggesting() === i" title="Suggest a code from the item name (AI)">
+                            <span class="material-icons" [class.spin]="suggesting() === i" style="font-size:16px">
+                              {{ suggesting() === i ? 'autorenew' : 'auto_awesome' }}
+                            </span>
+                          </button>
+                        </div>
+                        @if (suggestions()[i]; as hint) { <div class="suggest-hint">{{ hint }}</div> }
                       </td>
 
                       <td><input formControlName="unitPrice" type="number" min="0" step="0.01" class="tbl-input tbl-num"></td>

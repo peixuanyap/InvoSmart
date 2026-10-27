@@ -5,7 +5,8 @@ import { positiveNumber } from '../../core/validators/lhdn.validators';
 import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
-import { InvoiceService } from '../../core/services/invoice.service';
+import { InvoiceService, ReceiptExtraction, ReceiptQuality, ReceiptReviewField } from '../../core/services/invoice.service';
+import { AiService, AiCorrections } from '../../core/services/ai.service';
 
 // ── Types ──────────────────────────────────────────────────────────
 interface Client {
@@ -15,13 +16,8 @@ interface Client {
   city: string; state: string; postcode: string; country: string;
 }
 
-interface ExtractedField {
-  label: string;
-  key: string;
-  value: string;
-  confidence: number; // 0-100
-  options: string[]; 
-}
+/** A header field read from a receipt (label, value, confidence, alternatives, source). */
+type ExtractedField = ReceiptReviewField;
 
 const PAYMENT_TERMS = [
   { value: 'net', label: 'Net X days' },
@@ -47,6 +43,7 @@ export class InvoiceCreateComponent implements OnInit {
   private readonly api = 'http://localhost:5001/api';
   private route      = inject(ActivatedRoute);
   private invoiceSvc = inject(InvoiceService);
+  private ai         = inject(AiService);
 
   // ── Edit mode ────────────────────────────────────────────────────
   editMode       = signal(false);
@@ -71,6 +68,23 @@ export class InvoiceCreateComponent implements OnInit {
   uploadedPreview = signal<string>('');
   extracting = signal(false);
   extractedFields = signal<ExtractedField[]>([]);
+  extraction = signal<ReceiptExtraction | null>(null);
+  extractError = signal('');
+  /** Photo quality, checked in milliseconds while the full read runs. */
+  quality = signal<ReceiptQuality | null>(null);
+  /** Set when the ai-service's quality gate turned the photo away unread. */
+  rejected = signal<ReceiptExtraction | null>(null);
+
+  // ── Review step: what the AI saw ────────────────────────────────
+  previewMode   = signal<'original' | 'annotated' | 'compare'>('original');
+  annotatedUrl  = signal('');
+  compareUrl    = signal('');
+  overlayLoading = signal(false);
+  overlayError  = signal('');
+
+  // ── Form step: classification suggestions per item row ──────────
+  suggesting  = signal<number | null>(null);
+  suggestions = signal<Record<number, string>>({});
  
   // ── Form step nav ───────────────────────────────────────────────
   activeSection = signal<string>('billing');
@@ -421,6 +435,9 @@ export class InvoiceCreateComponent implements OnInit {
       taxPercent: [6],
       amount: [{ value: 0, disabled: true }],
       lineTotal: [{ value: 0, disabled: true }],
+      // Index of the receipt line this row was read from (null if typed in),
+      // so the corrections sent on save compare the right pair.
+      aiIndex: [null as number | null],
     }));
     this.subscribeItemCalc(this.items.length - 1);
     this.syncFormValues();
@@ -450,8 +467,34 @@ export class InvoiceCreateComponent implements OnInit {
   removeItem(i: number) { 
     if (this.items.length > 1) {
       this.items.removeAt(i); 
+      this.suggestions.set({});
       this.syncFormValues();
     }
+  }
+
+  /** Asks the ai-service for an LHDN classification code for this row's description. */
+  suggestCode(i: number) {
+    const item = this.items.at(i);
+    const description = (item.get('itemName')?.value || '').trim();
+    if (!description) {
+      this.suggestions.update(s => ({ ...s, [i]: 'Enter an item name first.' }));
+      return;
+    }
+    const ext = this.extraction();
+    const supplier = this.extractedFields().find(f => f.key === 'supplier_name')?.value || null;
+    this.suggesting.set(i);
+    this.ai.classify(description, supplier, ext?.context).subscribe({
+      next: (res) => {
+        this.suggesting.set(null);
+        if (res.code) item.patchValue({ classifCode: res.code });
+        const why = res.reason ? ` (${res.reason})` : '';
+        this.suggestions.update(s => ({ ...s, [i]: `Suggested ${res.code}, ${Math.round(res.confidence)}% confident${why}` }));
+      },
+      error: (e: any) => {
+        this.suggesting.set(null);
+        this.suggestions.update(s => ({ ...s, [i]: e.error?.message || 'Could not get a suggestion.' }));
+      },
+    });
   }
  
   lineTotal(i: number): number {
@@ -508,70 +551,215 @@ export class InvoiceCreateComponent implements OnInit {
   }
  
   onFileSelected(event: Event) {
-    const file = (event.target as HTMLInputElement).files?.[0];
-    if (!file) return;
-    this.uploadedFile.set(file);
-    const reader = new FileReader();
-    reader.onload = (e) => this.uploadedPreview.set(e.target?.result as string);
-    reader.readAsDataURL(file);
-    this.runExtraction(file);
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    // Reset so choosing the same file again (e.g. after an error) still fires.
+    input.value = '';
+    if (file) this.acceptFile(file);
   }
  
   onDrop(event: DragEvent) {
     event.preventDefault();
     const file = event.dataTransfer?.files[0];
-    if (!file) return;
+    if (file) this.acceptFile(file);
+  }
+
+  private acceptFile(file: File) {
     this.uploadedFile.set(file);
-    const reader = new FileReader();
-    reader.onload = (e) => this.uploadedPreview.set(e.target?.result as string);
-    reader.readAsDataURL(file);
+    this.uploadedPreview.set('');
+    this.resetAiViews();
+    this.quality.set(null);
+    // Quick photo check first, so a blurred photo is flagged while the full
+    // read (which can take a while) is still running.
+    if (file.type.startsWith('image/')) {
+      this.ai.quality(file).subscribe({ next: (q) => this.quality.set(q), error: () => {} });
+    }
+    // A PDF can't be shown in an <img>; the template shows its name instead.
+    if (file.type.startsWith('image/')) {
+      const reader = new FileReader();
+      reader.onload = (e) => this.uploadedPreview.set(e.target?.result as string);
+      reader.readAsDataURL(file);
+    }
     this.runExtraction(file);
   }
  
   onDragOver(event: DragEvent) { event.preventDefault(); }
  
-  runExtraction(file: File) {
+  /** Reads the receipt via backend → ai-service and moves to the review step. */
+  runExtraction(file: File, force = false) {
     this.extracting.set(true);
-    // Simulate AI extraction — replace with real Anthropic API call
-    setTimeout(() => {
-      this.extractedFields.set([
-        { key:'supplierName',  label:'Supplier name',   value:'Syarikat Maju Sdn Bhd', confidence:97, options:['Syarikat Maju Sdn Bhd','SYARIKAT MAJU SDN BHD','Maju Sdn Bhd'] },
-        { key:'tin',           label:'TIN number',       value:'C2345678901',           confidence:94, options:['C2345678901','C23456789'] },
-        { key:'invoiceNumber', label:'Invoice number',   value:'INV-2024-0085',         confidence:92, options:['INV-2024-0085','INV20240085'] },
-        { key:'invoiceDate',   label:'Invoice date',     value:'2024-08-15',            confidence:88, options:['2024-08-15','15/08/2024','08-15-2024'] },
-        { key:'item',          label:'Item',             value:'Professional Services',  confidence:85, options:['Professional Services','Consulting Services','Professional Consulting'] },
-        { key:'totalAmount',   label:'Total amount (RM)',value:'1,345.09',              confidence:72, options:['1,345.09','1345.09','RM1,345.09'] },
-      ]);
-      this.extracting.set(false);
-      this.pageStep.set('review');
-    }, 2000);
+    this.extractError.set('');
+    this.rejected.set(null);
+    this.invoiceSvc.extractReceipt(file, force).subscribe({
+      next: (res) => {
+        if (!res.accepted) {
+          // The photo was turned away unread; offer a retake or reading it anyway.
+          this.extracting.set(false);
+          this.rejected.set(res);
+          if (res.quality) this.quality.set(res.quality);
+          return;
+        }
+        if (res.quality) this.quality.set(res.quality);
+        this.extraction.set(res);
+        this.extractedFields.set(res.review);
+        this.extracting.set(false);
+        this.pageStep.set('review');
+      },
+      error: (e: any) => {
+        this.extracting.set(false);
+        this.extractError.set(e.error?.message || 'Could not read this document. Try another file or enter details manually.');
+      },
+    });
   }
  
   updateExtracted(idx: number, value: string) {
+    if (value === '__custom__') value = '';
     const fields = [...this.extractedFields()];
     fields[idx] = { ...fields[idx], value };
     this.extractedFields.set(fields);
   }
+
+  /** Reads a photo the quality check rejected, at the user's request. */
+  readAnyway() {
+    const file = this.uploadedFile();
+    if (file) this.runExtraction(file, true);
+  }
+
+  // ── What the AI saw (review step) ─────────────────────────────────
+  /** Overlays only work on images; a PDF has no photo to draw on. */
+  canShowOverlay = computed(() => !!this.uploadedFile()?.type.startsWith('image/'));
+
+  showPreview(mode: 'original' | 'annotated' | 'compare') {
+    this.previewMode.set(mode);
+    this.overlayError.set('');
+    const file = this.uploadedFile();
+    if (mode === 'original' || !file) return;
+    const have = mode === 'annotated' ? this.annotatedUrl() : this.compareUrl();
+    if (have) return;
+    // Fetched on demand: the annotated view re-reads the whole page.
+    this.overlayLoading.set(true);
+    const req$ = mode === 'annotated' ? this.ai.annotate(file) : this.ai.compare(file);
+    req$.subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        (mode === 'annotated' ? this.annotatedUrl : this.compareUrl).set(url);
+        this.overlayLoading.set(false);
+      },
+      error: async (e: any) => {
+        this.overlayLoading.set(false);
+        // Error bodies arrive as a Blob because the request asked for one.
+        let msg = '';
+        try { msg = JSON.parse(await (e.error as Blob).text()).message; } catch { /* not JSON */ }
+        this.overlayError.set(msg || 'Could not draw this view.');
+      },
+    });
+  }
+
+  private resetAiViews() {
+    for (const url of [this.annotatedUrl(), this.compareUrl()]) if (url) URL.revokeObjectURL(url);
+    this.annotatedUrl.set('');
+    this.compareUrl.set('');
+    this.previewMode.set('original');
+    this.overlayError.set('');
+    this.rejected.set(null);
+  }
+
+  readinessClass(score: number): string {
+    if (score >= 85) return 'conf-high';
+    if (score >= 60) return 'conf-mid';
+    return 'conf-low';
+  }
+
+  qualityClass(label: string): string {
+    if (label === 'good') return 'conf-high';
+    if (label === 'fair') return 'conf-mid';
+    return 'conf-low';
+  }
+
+  /** Item lines the ai-service was unsure about, for the review step. */
+  reviewItems = computed(() => this.extraction()?.draft.items ?? []);
+  needsReviewCount = computed(() => this.extraction()?.needsReview.length ?? 0);
  
+  /**
+   * Copies the reviewed extraction into the invoice form. Everything stays
+   * editable there; nothing is saved until the user saves the invoice.
+   */
   applyExtracted() {
+    const ext = this.extraction();
     const fields = this.extractedFields();
     const get = (key: string) => fields.find(f => f.key === key)?.value || '';
+    if (!ext) { this.pageStep.set('form'); return; }
+    const d = ext.draft;
+
+    const supplier = get('supplier_name');
+    const issueDate = get('issue_date');
     this.form.patchValue({
-      invoiceNumber: get('invoiceNumber') || this.form.get('invoiceNumber')?.value,
-      invoiceDate:   get('invoiceDate')   || this.form.get('invoiceDate')?.value,
-      description:   get('item'),
+      // The receipt's number is the supplier's reference; our own invoice
+      // number stays on the company sequence.
+      referenceNo:  get('invoice_number') || this.form.get('referenceNo')?.value,
+      invoiceDate:  /^\d{4}-\d{2}-\d{2}$/.test(issueDate) ? issueDate : this.form.get('invoiceDate')?.value,
+      currency:     get('currency') || d.currency || this.form.get('currency')?.value,
+      description:  this.form.get('description')?.value || (supplier ? `Receipt from ${supplier}` : ''),
+      taxOption:    d.taxOption,
+      showChargeDiscount: !!(d.discountAmount || d.chargeAmount),
+      discountAmount: d.discountAmount ? String(d.discountAmount) : '',
+      chargeAmount:   d.chargeAmount   ? String(d.chargeAmount)   : '',
+      roundingEnabled: d.roundingEnabled,
+      ...(d.paymentMode ? { paymentMode: d.paymentMode } : {}),
     });
+
+    if (d.items.length) {
+      while (this.items.length) this.items.removeAt(0);
+      for (const [idx, it] of d.items.entries()) {
+        this.addItem();
+        this.items.at(this.items.length - 1).patchValue({
+          itemName:    it.itemName,
+          classifCode: it.classifCode || '006',
+          uom:         it.uom,
+          quantity:    it.quantity,
+          unitPrice:   it.unitPrice,
+          discount:    it.discount,
+          taxType:     it.taxType,
+          taxPercent:  it.taxPercent,
+          aiIndex:     idx,
+        });
+      }
+    }
+
+    // Pre-select the counterparty if it is already a saved client.
+    const match = this.findClient(get('buyer_name')) || this.findClient(supplier);
+    if (match) {
+      this.form.patchValue({ clientId: String(match.id) });
+      this.onClientChange({ target: { value: String(match.id) } } as unknown as Event);
+    }
+
+    this.syncFormValues();
     this.pageStep.set('form');
   }
+
+  private findClient(name: string): Client | undefined {
+    const n = name.trim().toLowerCase();
+    if (!n) return undefined;
+    return this.clients().find(c => c.name?.trim().toLowerCase() === n);
+  }
  
-  changeFile() { this.pageStep.set('upload'); this.uploadedFile.set(null); this.uploadedPreview.set(''); }
+  changeFile() {
+    this.pageStep.set('upload');
+    this.uploadedFile.set(null);
+    this.uploadedPreview.set('');
+    this.extraction.set(null);
+    this.extractError.set('');
+    this.quality.set(null);
+    this.resetAiViews();
+  }
  
   confidenceClass(c: number): string {
     if (c >= 90) return 'conf-high';
     if (c >= 75) return 'conf-mid';
     return 'conf-low';
   }
-  confidenceLabel(c: number): string { return `${c}% confident`; }
+  confidenceLabel(c: number): string { return c > 0 ? `${c}% confident` : 'Not found'; }
+  classificationConfidenceTitle(c: number): string { return `Classification ${c}% confident`; }
  
   // ── Nav helpers ───────────────────────────────────────────────────
   scrollTo(section: string) {
@@ -699,7 +887,11 @@ export class InvoiceCreateComponent implements OnInit {
       : this.invoiceSvc.createInvoice(payload);
 
     request$.subscribe({
-      next: () => { this.saving.set(false); this.router.navigate(['/invoices']); },
+      next: (saved: any) => {
+        this.saving.set(false);
+        this.sendCorrections(saved);
+        this.router.navigate(['/invoices']);
+      },
       error: (e: any) => {
         this.saving.set(false);
         const msg = e.error?.message || e.message || `Failed to ${this.editMode() ? 'update' : 'create'} invoice.`;
@@ -715,6 +907,47 @@ export class InvoiceCreateComponent implements OnInit {
     });
   }
  
+  /**
+   * Tells the ai-service what the user kept and what they changed on an
+   * invoice built from a receipt, so it remembers supplier details and item
+   * codes next time. Best effort: a failure here never blocks the save.
+   */
+  private sendCorrections(saved: any) {
+    const ext = this.extraction();
+    if (!ext || this.editMode()) return;
+    const f = this.form.getRawValue();
+    const reviewed = Object.fromEntries(this.extractedFields().map(r => [r.key, r.value]));
+    // Fields the form owns after Continue: what was saved wins over the review step.
+    const finalValue: Record<string, string> = {
+      ...reviewed,
+      invoice_number: f.referenceNo || '',
+      issue_date:     f.invoiceDate || '',
+      currency:       f.currency || '',
+    };
+    const fields: AiCorrections['fields'] = {};
+    for (const r of ext.review) {
+      fields[r.key] = { extracted: r.extracted, corrected: finalValue[r.key] || null };
+    }
+    const items: AiCorrections['items'] = [];
+    for (const row of f.items as any[]) {
+      const src = row.aiIndex == null ? undefined : ext.draft.items[row.aiIndex];
+      if (!src) continue;
+      items.push({
+        description:           src.extractedDescription,
+        corrected_description: row.itemName !== src.extractedDescription ? row.itemName : null,
+        extracted_code:        src.extractedCode,
+        corrected_code:        row.classifCode || null,
+      });
+    }
+    const id = saved?.id ?? saved?.data?.id ?? saved?.invoice?.id;
+    this.ai.sendCorrections({
+      document_id:   id ? `inv_${id}` : undefined,
+      supplier_name: reviewed['supplier_name'] || null,
+      fields,
+      items,
+    }).subscribe({ error: (e) => console.warn('AI corrections not recorded:', e?.error?.message || e?.message) });
+  }
+
   cancel() { this.router.navigate(['/invoices']); }
  
   f(n: string) { return this.form.get(n); }

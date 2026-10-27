@@ -21,6 +21,7 @@ const SHELL_ROUTES = [
   '/clients',
   '/profile',
   '/user-management',
+  '/ai-assistant',
 ];
 
 @Component({
