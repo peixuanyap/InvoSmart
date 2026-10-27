@@ -1,0 +1,11 @@
+[
+    { "Code": "foreign_supplier", "Description": "Goods or services from a foreign supplier" },
+    { "Code": "individual", "Description": "Buying from an individual not conducting a business" },
+    { "Code": "agent_commission", "Description": "Commission to agents, dealers or distributors" },
+    { "Code": "ecommerce", "Description": "E-commerce payouts to sellers or service providers" },
+    { "Code": "profit_distribution", "Description": "Profit distribution (e.g. dividends)" },
+    { "Code": "betting_winnings", "Description": "Betting and gaming winnings" },
+    { "Code": "interest", "Description": "Interest payments" },
+    { "Code": "insurance", "Description": "Insurance claims, compensation or benefits" },
+    { "Code": "capital_return", "Description": "Capital reduction, share redemption, buyback or liquidation proceeds" }
+]

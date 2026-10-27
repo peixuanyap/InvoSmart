@@ -1,0 +1,159 @@
+// core/einvoice/scenario.ts
+// ─────────────────────────────────────────────────────────────────────────────
+// What the user is doing decides which party is which on the e-Invoice.
+//
+//   selling → document type 01. Supplier = our company (from the profile),
+//             buyer = the customer.
+//   buying  → document type 11 (self-billed). Supplier = the real seller, who
+//             cannot issue an e-Invoice; buyer = our company, which submits.
+//
+// Pure functions only, so the mapping from a receipt read by the ai-service is
+// unit-tested (scenario.spec.ts).
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type Scenario = 'selling' | 'buying';
+
+/** Reserved general TINs (LHDN Specific Guideline v4.9, Appendix 1). */
+export const GENERAL_TIN = {
+  GENERAL_PUBLIC: 'EI00000000010',
+  FOREIGN_BUYER: 'EI00000000020',
+  FOREIGN_SUPPLIER: 'EI00000000030',
+} as const;
+
+export const typeCodeFor = (s: Scenario): '01' | '11' => (s === 'buying' ? '11' : '01');
+export const scenarioFor = (typeCode: string | null | undefined): Scenario =>
+  ['11', '12', '13', '14'].includes(String(typeCode ?? '')) ? 'buying' : 'selling';
+
+/** The parties block of an extract-receipt draft (backend aiService.toInvoiceDraft). */
+export interface ExtractedParties {
+  supplierName: string | null;
+  supplierTin: string | null;
+  supplierRegNo: string | null;
+  supplierSst: string | null;
+  supplierPhone: string | null;
+  buyerName: string | null;
+}
+
+export interface CounterpartyClient {
+  id: number;
+  name: string;
+  tin?: string | null;
+  category?: string | null;
+  registration_no?: string | null;
+}
+
+const norm = (s: string | null | undefined) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+const normId = (s: string | null | undefined) => String(s ?? '').replace(/[\s-]/g, '').toUpperCase();
+
+/**
+ * Clients that may sit on the counterparty side. "General Public" is a
+ * placeholder for consolidated e-Invoices only, so it is never offered as a
+ * self-billed supplier (Specific Guideline Table 3.4 applies only to the
+ * consolidated case).
+ */
+export const counterpartyOptions = <T extends CounterpartyClient>(clients: T[], s: Scenario): T[] =>
+  s === 'buying' ? clients.filter((c) => c.category !== 'general_public') : clients;
+
+/**
+ * Picks the saved client a receipt refers to.
+ *   selling — the receipt's BUYER is our customer; its supplier is us, so the
+ *             supplier name is never used to pick the customer.
+ *   buying  — the receipt's SUPPLIER is the seller: match by TIN, then by
+ *             registration number, then by name.
+ */
+export const matchCounterparty = <T extends CounterpartyClient>(
+  clients: T[],
+  s: Scenario,
+  p: ExtractedParties | null | undefined,
+): T | undefined => {
+  if (!p) return undefined;
+  const pool = counterpartyOptions(clients, s);
+  if (s === 'selling') {
+    const n = norm(p.buyerName);
+    return n ? pool.find((c) => norm(c.name) === n) : undefined;
+  }
+  const tin = normId(p.supplierTin);
+  if (tin && !tin.startsWith('EI0000')) {
+    const byTin = pool.find((c) => normId(c.tin) === tin);
+    if (byTin) return byTin;
+  }
+  const reg = normId(p.supplierRegNo);
+  if (reg) {
+    const byReg = pool.find((c) => normId(c.registration_no) === reg);
+    if (byReg) return byReg;
+  }
+  const n = norm(p.supplierName);
+  return n ? pool.find((c) => norm(c.name) === n) : undefined;
+};
+
+/** How a seller without a Malaysian TIN is identified. */
+export type NoTinMode = 'none' | 'foreign' | 'malaysian_individual';
+
+export interface PartyDraft {
+  category: 'company' | 'individual' | 'foreign_company' | 'foreign_individual';
+  name: string;
+  tin: string;
+  registrationType: 'BRN' | 'NRIC' | 'PASSPORT' | 'ARMY' | 'NA';
+  registrationNo: string;
+  sst: string;
+  phone: string;
+  email: string;
+}
+
+/** A new-supplier form prefilled from what the ai-service read off the receipt. */
+export const supplierDraftFromReceipt = (p: ExtractedParties | null | undefined): PartyDraft => {
+  const tin = normId(p?.supplierTin);
+  const reg = normId(p?.supplierRegNo);
+  // A 12-digit number that is not a 2001+ BRN is most likely a MyKad.
+  const looksLikeMyKad = /^\d{12}$/.test(reg) && !/^(19|20)\d{2}0[1-6]/.test(reg);
+  const individual = tin.startsWith('IG') || looksLikeMyKad;
+  return {
+    category: individual ? 'individual' : 'company',
+    name: String(p?.supplierName ?? '').trim(),
+    tin: tin.startsWith('EI0000') ? '' : tin,
+    registrationType: individual ? 'NRIC' : 'BRN',
+    registrationNo: reg,
+    sst: String(p?.supplierSst ?? '').trim() || 'NA',
+    phone: String(p?.supplierPhone ?? '').trim(),
+    email: '',
+  };
+};
+
+/**
+ * Applies the "Seller has no TIN" choice (Specific Guideline Table 8.2 / 8.3):
+ *   foreign              → EI00000000030; registration as given, else NA
+ *   malaysian_individual → EI00000000010 with the MyKad as an NRIC
+ */
+export const applyNoTin = (d: PartyDraft, mode: NoTinMode, myKad = ''): PartyDraft => {
+  if (mode === 'foreign') {
+    return {
+      ...d,
+      category: d.category === 'individual' || d.category === 'foreign_individual' ? 'foreign_individual' : 'foreign_company',
+      tin: GENERAL_TIN.FOREIGN_SUPPLIER,
+      registrationType: d.registrationNo ? (d.category.endsWith('individual') ? 'PASSPORT' : 'BRN') : 'NA',
+      registrationNo: d.registrationNo || 'NA',
+    };
+  }
+  if (mode === 'malaysian_individual') {
+    return {
+      ...d,
+      category: 'individual',
+      tin: GENERAL_TIN.GENERAL_PUBLIC,
+      registrationType: 'NRIC',
+      registrationNo: normId(myKad),
+    };
+  }
+  return d;
+};
+
+/** A MyKad number: 12 digits whose first six are a plausible YYMMDD. */
+export const isMyKad = (v: string): boolean => {
+  const s = normId(v);
+  if (!/^\d{12}$/.test(s) || s === '000000000000') return false;
+  const mm = Number(s.slice(2, 4));
+  const dd = Number(s.slice(4, 6));
+  return mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31;
+};
+
+/** Review-step fields that describe the seller. */
+export const SUPPLIER_FIELD_KEYS = new Set(['supplier_name', 'tin', 'registration_no', 'sst', 'supplier_phone']);
