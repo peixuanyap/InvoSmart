@@ -11,12 +11,21 @@ Four cheap measurements answer that before the pipeline starts:
   blur        variance of the Laplacian.  A sharp edge produces large second
               derivatives; a blurred one spreads the same intensity change
               over many pixels, so the variance collapses.
-  paper/ink   the 92nd and 5th percentiles of grey — the paper level and the
-              print level.  Their GAP is what OCR actually needs, and it is
-              the measurement a document demands: a receipt is mostly white,
-              so its mean grey level is high and its global standard
-              deviation low no matter how good the photo is.  Judging a scan
-              by mean brightness calls every clean white page overexposed.
+  paper/ink   the paper level (92nd percentile of grey) and the print level
+              (the median of the pixels Otsu's threshold calls ink).  Their
+              GAP is what OCR actually needs.  A receipt is mostly white, so
+              its mean grey level is high and its global standard deviation
+              low no matter how good the photo is — judging by brightness
+              calls every clean page overexposed.  And the print level must
+              be measured ON the print: a fixed low percentile (the 5th, as
+              this once used) lands on the background whenever text covers
+              less than 5 % of the image, which is every clean screenshot of
+              a digital receipt — its light-grey panels (level 224) were
+              read as "ink", and a perfectly sharp image was called faint
+              and washed out.
+  kind        "digital" (a screenshot or rendered page) or "photo".  A render
+              has large areas of one EXACT grey value; a camera sensor never
+              does.  Reported so the caller can skip photo-only cleanup.
   resolution  the short side in pixels.  Below ~600 px the recogniser is
               reading glyphs a few pixels tall and will guess.
 
@@ -59,6 +68,7 @@ _MEASURE_HEIGHT = 1000          # normalise scale before measuring sharpness
 class QualityReport:
     label: str                              # good | fair | poor | unreadable
     usable: bool                            # False -> ask for a new photo
+    kind: str                               # digital | photo
     blur_score: float
     paper_level: float
     ink_level: float
@@ -72,6 +82,7 @@ class QualityReport:
         return {
             "label": self.label,
             "usable": self.usable,
+            "kind": self.kind,
             "blur_score": round(self.blur_score, 1),
             "paper_level": round(self.paper_level, 1),
             "ink_level": round(self.ink_level, 1),
@@ -92,6 +103,25 @@ def _grey_for_measurement(img: np.ndarray) -> np.ndarray:
     return grey
 
 
+DIGITAL_FLAT_SHARE = 0.30      # this much of the image at ONE exact grey -> rendered, not photographed
+
+
+def is_digital(img: np.ndarray) -> bool:
+    """A screenshot or a rendered PDF page: a large area of one exact value."""
+    grey = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
+    counts = np.bincount(grey.ravel(), minlength=256)
+    return counts.max() / float(grey.size) >= DIGITAL_FLAT_SHARE
+
+
+def _print_level(grey: np.ndarray) -> float:
+    """Typical grey of the PRINT: the median of the pixels Otsu calls ink."""
+    t, _ = cv2.threshold(grey, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+    ink = grey[grey <= t]
+    if ink.size < 0.001 * grey.size:          # next to no dark pixels at all
+        return float(np.percentile(grey, 1))
+    return float(np.median(ink))
+
+
 def assess(image_bytes: bytes) -> QualityReport:
     """Decode and score an upload.  Raises ValueError on an undecodable file."""
     buf = np.frombuffer(image_bytes, np.uint8)
@@ -106,8 +136,9 @@ def assess_image(img: np.ndarray) -> QualityReport:
     grey = _grey_for_measurement(img)
 
     paper = float(np.percentile(grey, 92))
-    ink = float(np.percentile(grey, 5))
+    ink = _print_level(grey)
     separation = paper - ink
+    kind = "digital" if is_digital(img) else "photo"
 
     # Stretch to full range before measuring sharpness, so exposure and focus
     # are reported independently instead of a dim photo reading as a blurred one.
@@ -143,7 +174,8 @@ def assess_image(img: np.ndarray) -> QualityReport:
 
     if min(h, w) < MIN_SHORT_SIDE:
         warnings.append(f"Low resolution ({w}x{h})")
-        advice.append("Fill the frame with the receipt instead of cropping a wider photo")
+        advice.append("Upload the original PDF or a full-size screenshot" if kind == "digital"
+                      else "Fill the frame with the receipt instead of cropping a wider photo")
 
     if not usable:
         label = "unreadable"
@@ -154,6 +186,6 @@ def assess_image(img: np.ndarray) -> QualityReport:
     else:
         label = "poor"
 
-    return QualityReport(label=label, usable=usable, blur_score=blur, paper_level=paper,
+    return QualityReport(label=label, usable=usable, kind=kind, blur_score=blur, paper_level=paper,
                          ink_level=ink, separation=separation, width=w, height=h,
                          warnings=warnings, advice=advice)

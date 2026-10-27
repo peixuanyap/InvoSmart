@@ -183,8 +183,8 @@ LINE_HINTS = {
     "total_payable": r"total|payable|amount due|jumlah|balance|nett",
     "total_tax_amount": r"sst|gst|tax|cukai",
     "rounding_amount": r"round|adj|pembundaran",
-    "discount_amount": r"disc|saving|less|potongan|diskaun|rebate|promo|voucher",
-    "charge_amount": r"charge|caj|surcharge|service|sustainab|fee",
+    "discount_amount": r"disc|saving|less|potongan|diskaun|rebate|promo|voucher|coin|redeem|cashback",
+    "charge_amount": r"charge|caj|surcharge|service|sustainab|fee|shipping|postage|deliver|courier|freight",
     "issue_date": r"date|tarikh",
     "issue_time": r"time|masa|date|tarikh",
     "invoice_number": r"invoice|inv\b|resit|receipt|bill|no\b",
@@ -600,24 +600,53 @@ def _thick(scale: float) -> int:
     return 1 if scale < 0.7 else 2
 
 
+def _leader(rect, box, cy):
+    """The connector from a label to its box, or None when they touch."""
+    a, b, c, d = rect
+    x1, y1, x2, y2 = box
+    gap_x = max(x1 - c, a - x2, 0)
+    gap_y = max(y1 - d, b - y2, 0)
+    off_row = abs((b + d) // 2 - cy) > (y2 - y1) // 2
+    if not (gap_x > 8 or gap_y > 4 or off_row):
+        return None
+    side = gap_x > 8
+    sx = c if c <= x1 else (a if a >= x2 else (a + c) // 2)
+    sy = (b + d) // 2 if side else (d if d <= y1 else b)
+    tx = x1 if c <= x1 else (x2 if a >= x2 else (x1 + x2) // 2)
+    ty = (y1 + y2) // 2 if side else (y1 if d <= y1 else y2)
+    return (int(sx), int(sy)), (int(tx), int(ty))
+
+
+def _crosses(seg, rect) -> bool:
+    if seg is None:
+        return False
+    a, b, c, d = rect
+    ok, _, _ = cv2.clipLine((int(a), int(b), int(c - a), int(d - b)), seg[0], seg[1])
+    return bool(ok)
+
+
 def _place_label(img, text, box, colour, scale, occupied: list, first=None,
-                 text_colour=(255, 255, 255)) -> None:
+                 text_colour=(255, 255, 255), drawn: dict | None = None) -> None:
     """
-    Put a field label in the first spot that covers nothing: left of the box,
-    then above, below, right. On a narrow receipt the amounts are stacked in
-    one column, so "above" lands squarely on the previous total — a label must
-    never hide the value a reviewer is meant to be checking.
+    Put a label in the nearest spot that covers nothing.
+
+    Ranked by, in order: how much it covers (words, boxes, other labels); how
+    many other labels its leader line would cut through, or how many existing
+    leader lines it would sit on; the caller's preferred spots; and distance
+    — vertical distance triple, because a label one row down sits beside the
+    NEXT row's value and reads as that value's label. A label away from its
+    box gets a leader line, so it can never be read against the wrong box.
+
+    `drawn` collects the labels and leader lines placed so far, so later
+    labels steer around them.
     """
+    drawn = drawn if drawn is not None else {"labels": [], "leaders": []}
     (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, _thick(scale))
     pad = max(3, int(round(4 * scale)))
     w, h = tw + 2 * pad, th + 2 * pad + 1
     H, W = img.shape[:2]
     x1, y1, x2, y2 = box
     cy = (y1 + y2) // 2
-    # Candidate spots on the box's own row and the rows just above and below,
-    # across the page. The NEAREST spot that covers nothing wins; exhausting
-    # one row before trying the next slid labels half a page away from boxes
-    # that had free space directly below them.
     rows = (cy - h // 2, y1 - 4 - h, y2 + 4, y1 - 8 - 2 * h, y2 + 8 + h)
     preferred = [(fx - (w if fx < 0 else 0), fy) for fx, fy in (first or [])] + \
         [(x1 - 6 - w, cy - h // 2)]
@@ -629,33 +658,28 @@ def _place_label(img, text, box, colour, scale, occupied: list, first=None,
         rect = (cx, ty, cx + w, ty + h)
         band = [o for o in occupied if not (o[3] <= ty or o[1] >= ty + h)]
         cost = _covered(rect, band)
-        # Vertical distance weighs triple: a label one row down sits beside the
-        # NEXT row's value and reads as that value's label.
+        if best_key is not None and cost > best_key[0]:
+            continue
+        seg = _leader(rect, box, cy)
+        crossings = sum(_crosses(seg, r) for r in drawn["labels"]) + \
+            sum(_crosses(l, rect) for l in drawn["leaders"])
         dist = max(x1 - rect[2], rect[0] - x2, 0) + 3 * max(y1 - rect[3], rect[1] - y2, 0, abs(
             (rect[1] + rect[3]) // 2 - cy) - h)
-        key = (cost, 0 if i < len(preferred) else 1, dist)
+        key = (cost, crossings, 0 if i < len(preferred) else 1, dist)
         if best_key is None or key < best_key:
             best, best_key = rect, key
-        if cost == 0 and i < len(preferred):
+        if cost == 0 and crossings == 0 and i < len(preferred):
             break                                  # a preferred spot is free: take it
-    chosen = best
-    a, b, c, d = chosen
-    # A label that had to move away from its box gets a leader line to it, so
-    # two labels side by side can never be read against the wrong box.
-    gap_x = max(x1 - c, a - x2, 0)
-    gap_y = max(y1 - d, b - y2, 0)
-    off_row = abs((b + d) // 2 - cy) > (y2 - y1) // 2
-    if gap_x > 8 or gap_y > 4 or off_row:
-        sx = c if c <= x1 else (a if a >= x2 else (a + c) // 2)
-        side = gap_x > 8
-        sy = (b + d) // 2 if side else (d if d <= y1 else b)
-        tx = x1 if c <= x1 else (x2 if a >= x2 else (x1 + x2) // 2)
-        ty_ = (y1 + y2) // 2 if side else (y1 if d <= y1 else y2)
-        cv2.line(img, (sx, sy), (tx, ty_), colour, _thick(scale), cv2.LINE_AA)
+    a, b, c, d = best
+    seg = _leader(best, box, cy)
+    if seg is not None:
+        cv2.line(img, seg[0], seg[1], colour, _thick(scale), cv2.LINE_AA)
+        drawn["leaders"].append(seg)
     cv2.rectangle(img, (a, b), (c, d), colour, -1)
     cv2.putText(img, text, (a + pad, d - pad - 1), cv2.FONT_HERSHEY_SIMPLEX, scale,
                 text_colour, _thick(scale), cv2.LINE_AA)
-    occupied.append(chosen)
+    occupied.append(best)
+    drawn["labels"].append(best)
 
 
 def _tag(img, text, x, y, colour, scale):
@@ -792,6 +816,29 @@ def plan(result, payload: dict) -> dict:
                 if key not in CODE_FIELD_COLOURS:
                     taken.add(box)
 
+    # A discount or charge summed from several printed lines (two vouchers and
+    # some coins make 204.19, printed nowhere) is boxed on EVERY line it came
+    # from, so the reviewer can check the sum instead of being told "not found".
+    extra: dict[str, list] = {}
+    entry_keys = {k for k, _, _ in entries}
+    for key, parts_key in (("discount_amount", "discount_parts"), ("charge_amount", "charge_parts")):
+        parts = summary.get(parts_key) or []
+        if key in placed or key not in entry_keys or len(parts) < 2:
+            continue
+        boxes = []
+        for amt in parts:
+            b = _locate_hinted(result, f"{amt:.2f}", LINE_HINTS[key], taken | item_used, skip=item_line_ids)
+            if b is None:
+                b = _locate_hinted(result, f"{amt:.2f}", r".", taken | item_used, skip=item_line_ids,
+                                   reverse=True)
+            if b is None:
+                boxes = []
+                break
+            boxes.append(b)
+            taken.add(b)
+        if boxes:
+            placed[key], extra[key] = boxes[0], boxes[1:]
+
     value_owner = {v: k for k, v, f in entries if k in placed}
     same, not_read, missing = [], [], []
     for k, v, f in entries:
@@ -804,7 +851,7 @@ def plan(result, payload: dict) -> dict:
         else:
             missing.append(k)
     return {"items": items_out, "unparsed": list(regions.get("unparsed_lines") or []),
-            "fields": placed, "entries": entries,
+            "fields": placed, "extra": extra, "entries": entries,
             "same": same, "not_read": not_read, "missing": missing}
 
 
@@ -825,6 +872,8 @@ def draw(image: np.ndarray, result, payload: dict, low_confidence: float = 75.0)
     # item part.
     occupied = [(w.x - 1, w.y - 1, w.right + 1, w.bottom + 1) for w in result.words]
     occupied += [(b[0] - 3, b[1] - 3, b[2] + 3, b[3] + 3) for b in pl["fields"].values()]
+    occupied += [(b[0] - 3, b[1] - 3, b[2] + 3, b[3] + 3) for bs in pl["extra"].values() for b in bs]
+    labels_drawn = {"labels": [], "leaders": []}       # shared, so labels steer around each other
     for it in pl["items"]:
         for name, boxes in it["parts"].items():
             if name != "outer":
@@ -860,7 +909,7 @@ def draw(image: np.ndarray, result, payload: dict, low_confidence: float = 75.0)
     # date of the row above it.
     for tag, (x1, y1, x2, y2), shade in tags:
         _place_label(canvas, tag, (x1, y1, x2, y2), shade, small, occupied,
-                     first=[(x2 + 6, y1 + 2), (-(x1 - 6), y1 + 2)])
+                     first=[(x2 + 6, y1 + 2), (-(x1 - 6), y1 + 2)], drawn=labels_drawn)
 
     for i in pl["unparsed"]:
         if 0 <= i < len(result.lines) and result.lines[i].words:
@@ -883,10 +932,15 @@ def draw(image: np.ndarray, result, payload: dict, low_confidence: float = 75.0)
             _dashed_rect(canvas, (x1 - pad, y1 - pad), (x2 + pad, y2 + pad), colour)
         else:
             cv2.rectangle(canvas, (x1 - pad, y1 - pad), (x2 + pad, y2 + pad), colour, 2)
+        parts = pl["extra"].get(key, [])
+        for bx in parts:                     # the other printed lines of a summed value
+            cv2.rectangle(canvas, (bx[0] - pad, bx[1] - pad), (bx[2] + pad, bx[3] + pad), colour, 2)
         shown = f"{value} {PAYMENT_LABELS.get(value, '')}".strip() if key == "payment_mode" else ""
+        if parts:
+            shown = f"= {value} from {len(parts) + 1} lines"
         label = f"{key}{' ' + shown if shown else ''} {conf:.0f}%"
         _place_label(canvas, label, (x1 - pad, y1 - pad, x2 + pad, y2 + pad), colour,
-                     max(0.38, small + 0.04), occupied)
+                     max(0.38, small + 0.04), occupied, drawn=labels_drawn)
         drawn.append(key)
 
     return _with_legend(canvas, pl["entries"], drawn, pl["not_read"], pl["missing"],

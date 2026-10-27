@@ -45,7 +45,7 @@ OPTIONAL = ("tin", "registration_no", "sst", "supplier_phone", "buyer_name",
 # DERIVED or DEFAULTED (currency MYR, tax type 02, rounding 0.00) scores low
 # by nature, not because the reading was shaky, so asking the user to check it
 # on every single receipt trains them to ignore the prompt.
-READ_SOURCES = {"printed", "anchor", "pattern", "pattern+repair", "position", "memory"}
+READ_SOURCES = {"printed", "summed", "anchor", "pattern", "pattern+repair", "position", "memory"}
 
 W_FAILED_CHECK = 25
 W_MISSING_MANDATORY = 20

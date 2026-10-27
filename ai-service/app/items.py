@@ -41,7 +41,7 @@ RE_MONEY_TOKEN = re.compile(
     re.I)
 # "189,00" — a decimal point misread as a comma
 RE_MONEY_COMMA = re.compile(r"^\(?-?(?:RM)?(\d{1,3}(?:\.\d{3})*),(\d{2})\)?$", re.I)
-RE_PERCENT = re.compile(r"^(\d{1,2}(?:\.\d{1,2})?)%$")
+RE_PERCENT = re.compile(r"^\(?(\d{1,2}(?:\.\d{1,2})?)%\)?$")          # "6%" or "(6%)"
 RE_BARCODE = re.compile(r"^\d{8,14}$")
 RE_INT = re.compile(r"^\d{1,3}$")
 RE_QTY_DEC = re.compile(r"^\d{1,3}\.\d{1,3}$")           # 1.000 / 2.5 (weights)
@@ -66,11 +66,13 @@ KW = {
                  "total amount excl", "net sales"],
     "discount": ["discount", "disc", "diskaun", "less", "rebate", "saving", "savings", "promo", "promotion",
                  "coupon", "voucher", "markdown", "offer", "potongan", "member disc", "you save", "you saved",
-                 "jimat", "penjimatan"],
+                 "jimat", "penjimatan", "coins", "coin", "redeemed", "redeem", "cashback", "cash back"],
     "charge": ["service charge", "svc charge", "svc chg", "service chg", "s/c", "s.c.", "caj perkhidmatan",
                "delivery charge", "delivery fee", "packaging", "surcharge", "handling", "caj penghantaran",
                "processing fee", "admin fee", "sustainability charge", "sustainability charges",
-               "green fee", "heritage fee", "resort fee", "facility charge", "caj kemudahan"],
+               "green fee", "heritage fee", "resort fee", "facility charge", "caj kemudahan",
+               # e-commerce: "Shipping Fee 4.90", "Postage", "Delivery 5.00"
+               "shipping fee", "shipping", "postage", "delivery", "courier", "freight", "caj pos"],
     "tax": ["sst", "gst", "service tax", "sales tax", "tourism tax", "cukai", "tax", "vat", "svc tax",
             "s.tax", "sv tax", "levy"],
     "rounding": ["rounding", "round adj", "round", "pembundaran", "adj", "adjustment", "rnd"],
@@ -99,7 +101,7 @@ TAX_TYPE_BY_KEYWORD = [
     ("05", ["sales tax on low value", "lvg"]),
 ]
 
-# "j[l1i]n": OCR reads the "l" of "Jln" as I or 1 ("4 JIn A Off JIn Jambu").
+# "j[l1i]n": OCR reads the "l" of "Jln" as I or 1 ("12 JIn Contoh Off JIn Mawar").
 _ADDRESS_KW = re.compile(r"\bjalan\b|\bj[l1i]n\b|\blorong\b|\btaman\b|\bpersiaran\b|\blebuh\b|\bkampung\b|\bkg\b|"
                          r"\bwisma\b|\bmenara\b|\bblok\b|\bblock\b|\bbandar\b|\bseksyen\b|\bkuala lumpur\b|"
                          r"\bselangor\b|\bjohor\b|\bpenang\b|\bpulau pinang\b|\bsabah\b|\bsarawak\b|\bmelaka\b|"
@@ -350,6 +352,10 @@ class TaxLine:
     rate: float | None
     amount: float
     label: str
+    # True when the tax is charged on a bill-level FEE, not on the goods:
+    # "Shipping Fee SST 0.29", "Service tax on shipping fee (6%) 0.29".
+    # Such tax is never spread over the item lines.
+    on_charge: bool = False
 
 
 @dataclass
@@ -359,6 +365,12 @@ class Summary:
     discount_rate: float | None = None
     charge_amount: float = 0.0
     charge_rate: float | None = None
+    charge_label: str | None = None          # "Shipping Fee", "Service Charge 10%"
+    # The printed amounts behind a summed discount or charge — "Shopee Voucher
+    # -105.74", "Shop Voucher -97.90", "Coins -0.55" — so the overlay can box
+    # each line that makes up 204.19, a number printed nowhere itself.
+    discount_parts: list[float] = field(default_factory=list)
+    charge_parts: list[float] = field(default_factory=list)
     tax_lines: list[TaxLine] = field(default_factory=list)
     total_tax_amount: float | None = None
     rounding_amount: float = 0.0
@@ -901,8 +913,12 @@ def extract_items(result: OcrResult) -> tuple[list[LineItem], list[str], int, in
         if not any(t.kind == "money" for t in tk):
             continue
         first_text = next((i for i, t in enumerate(tk) if t.kind == "text"), None)
+        # A row's leading index ("1  979.00  1  979.00") is the No. column at
+        # the left margin, not a number column; counting it put the numbers'
+        # left edge at the margin and no wrapped name could ever fit before it.
+        skip = 1 if first_text is None and len(tk) > 1 and tk[0].kind in ("int", "index") else 0
         nums = [t.x for i, t in enumerate(tk) if t.kind in ("money", "int", "qtydec")
-                and (first_text is None or i > first_text)]
+                and i >= skip and (first_text is None or i > first_text)]
         if nums:
             num_lefts.append(min(nums))
     desc_limit = (sorted(num_lefts)[len(num_lefts) // 2] - 0.02 * page_w) if num_lefts else None
@@ -1054,7 +1070,14 @@ def extract_items(result: OcrResult) -> tuple[list[LineItem], list[str], int, in
                     desc = " ".join(buffer)
                     if buffer_barcode and not nums.get("barcode"):
                         nums["barcode"] = buffer_barcode
-                    flush(nums, desc)
+                    # A PDF lays a two-line name out around its numbers, the
+                    # row vertically centred in the cell:
+                    #     Apple AirPods Pro 2nd Generation with
+                    #     1                 979.00   1   979.00
+                    #     MagSafe Charging Case (USB-C)
+                    # so the line BELOW may continue the name too.
+                    if flush(nums, desc):
+                        last_row_was_item = True
                     buffer, buffer_barcode = [], None
                 elif nums.get("barcode") and nums["amount"] > 0:
                     # Some POS terminals print the scan line FIRST and the product
@@ -1140,6 +1163,28 @@ def _item_state(it: "LineItem | None") -> tuple | None:
 
 
 # ── Summary extraction ───────────────────────────────────────────────────────
+# The label of the amount the customer actually paid or owes. Once one of
+# these is read, a later, weaker "total" line cannot replace it: e-commerce
+# receipts print "Total Paid RM 780.00" and then a tax breakdown ending in
+# "Total inclusive of service tax 5.19", which is a total of the SHIPPING FEE.
+STRONG_PAYABLE = ("total paid", "amount paid", "grand total", "nett total", "net total", "total payable",
+                  "amount due", "amount payable", "total due", "balance due", "jumlah besar",
+                  "jumlah perlu dibayar", "net payable", "nett payable", "jumlah bayaran", "total to pay")
+
+# A heading that opens a block RESTATING figures already given above it:
+#   "For service tax on shipping fee purposes:"   "SST Summary"   "Tax Breakdown"
+# Lines inside such a block may add detail (a rate) but never new money.
+_RE_BREAKDOWN_HEAD = re.compile(
+    r"^for\b.*\bpurposes?\b|\b(tax|sst|gst|cukai|vat)\s+(summary|breakdown|analysis|details)\b|"
+    r"\bsummary of (tax|sst|gst)\b|\bringkasan cukai\b")
+
+
+def _charge_name(text: str) -> str:
+    """The fee's own words, without its amount: "Shipping Fee 4.90" -> "Shipping Fee"."""
+    words = [w for w in text.split() if not money_value(w) and not RE_PERCENT.match(w)]
+    return " ".join(words).strip(" :.-") or text.strip()
+
+
 def extract_summary(result: OcrResult, summary_start: int) -> Summary:
     s = Summary()
     lines = result.lines[summary_start:]
@@ -1166,13 +1211,35 @@ def extract_summary(result: OcrResult, summary_start: int) -> Summary:
                 return (-m.value if m.negative else m.value), pct
         return None, pct
 
-    seen_total_y = None
+    def add_tax(n: str, label: str, pct: float | None, amount: float, on_charge: bool, restating: bool) -> None:
+        # The same tax printed twice — once in the bill, once in a breakdown —
+        # is ONE tax. A restatement only fills in what the first mention
+        # lacked (the rate, a precise tax type, the fact that it is on a fee).
+        twin = next((tl for tl in s.tax_lines if abs(tl.amount - amount) < 0.005 and amount > 0), None)
+        if twin is not None and (restating or twin.on_charge or on_charge):
+            if twin.rate is None and pct is not None:
+                twin.rate = pct
+            code = _tax_type_from_label(n)
+            if twin.type_code == "SST" and code != "SST":
+                twin.type_code = code
+            twin.on_charge = twin.on_charge or on_charge
+            return
+        if restating:
+            return                       # a breakdown never adds money the bill did not charge
+        s.tax_lines.append(TaxLine(_tax_type_from_label(n), pct, amount, label, on_charge))
+
+    payable_strong = False
+    in_breakdown = False
     for i, ln in enumerate(lines):
         t = ln.text
         n = _norm(t)
         if not n:
             continue
         val, pct = value_for(i)
+
+        if val is None and _RE_BREAKDOWN_HEAD.search(n):
+            in_breakdown = True
+            continue
 
         if _has_kw(n, "count"):
             # "Item Count 1   Change Amt 0.00" (AEON) prints the count and the
@@ -1185,12 +1252,28 @@ def extract_summary(result: OcrResult, summary_start: int) -> Summary:
                 s.item_count = int(ints[-1].value)
             if val is None:
                 continue
+
+        has_tax = _has_kw(n, "tax") and not (_has_kw(n, "total") and "tax" not in n.split()[0] and val is None)
+        names_tax = has_tax and (not _has_kw(n, "total") or _names_a_tax(n))
+        # A tax line that names a fee is the tax ON that fee: "Shipping Fee SST
+        # 0.29" is 0.29 of tax, not a second 0.29 shipping charge.
+        tax_on_fee = names_tax and _has_kw(n, "charge")
+
+        if in_breakdown:
+            # Inside "For service tax on shipping fee purposes:" every figure
+            # restates one above it: "Total exclusive of service tax 4.90" is
+            # the shipping fee, "Total inclusive of service tax 5.19" the fee
+            # plus its tax. Only a tax line can add detail (its 6 % rate).
+            if names_tax and val is not None:
+                add_tax(n, t.strip(), pct, abs(val), tax_on_fee, restating=True)
+            continue
+
         n_text_words = len([k for k in tokenize(ln) if k.kind not in ("money",)])
         if _has_kw(n, "change") and n_text_words <= 5:
             if val is not None:
                 s.change_amount = abs(val)
             continue
-        if _has_kw(n, "payment") and not _has_kw(n, "total") and n_text_words <= 8:
+        if _has_kw(n, "payment") and not _has_kw(n, "total") and n_text_words <= 8 and not _has_kw(n, "discount"):
             if val is not None and (s.paid_amount is None or val >= s.paid_amount):
                 s.paid_amount = abs(val)
             continue
@@ -1199,33 +1282,44 @@ def extract_summary(result: OcrResult, summary_start: int) -> Summary:
                 s.rounding_amount = val
                 s.sources["rounding_amount"] = "printed"
             continue
+        if tax_on_fee:
+            if val is not None:
+                add_tax(n, t.strip(), pct, abs(val), True, restating=False)
+                s.sources["total_tax_amount"] = "printed"
+            continue
         if _has_kw(n, "charge"):
             if val is not None:
                 s.charge_amount = round(s.charge_amount + abs(val), 2)
+                s.charge_parts.append(abs(val))
                 s.charge_rate = pct
+                name = _charge_name(t)
+                s.charge_label = name if not s.charge_label else f"{s.charge_label}; {name}"
                 s.sources["charge_amount"] = "printed"
             continue
         if _has_kw(n, "discount") and not _has_kw(n, "subtotal"):
             if val is not None:
                 s.discount_amount = round(s.discount_amount + abs(val), 2)
+                s.discount_parts.append(abs(val))
                 s.discount_rate = pct if pct is not None else s.discount_rate
                 s.sources["discount_amount"] = "printed"
             continue
-        if _has_kw(n, "tax") and not (_has_kw(n, "total") and "tax" not in n.split()[0] and val is None):
-            # "Total incl. SST" names a total that happens to contain tax;
-            # "Total Service Tax 8% MYR  316.00" names the tax itself.  The
-            # discriminator is a qualifier ("inclusive", "after", "before"),
-            # not where the word "total" sits — reading the 8 % line as a
-            # total was what reported this invoice's 316.00 tax as 0.00.
+        if has_tax:
             if _has_kw(n, "total") and not _names_a_tax(n):
                 pass
             else:
                 if val is not None:
-                    s.tax_lines.append(TaxLine(_tax_type_from_label(n), pct, abs(val), t.strip()))
+                    add_tax(n, t.strip(), pct, abs(val), False, restating=False)
                     s.sources["total_tax_amount"] = "printed"
                 elif pct is not None:
                     s.tax_lines.append(TaxLine(_tax_type_from_label(n), pct, 0.0, t.strip()))
                 continue
+        # Any other NEGATIVE amount in the bill block takes money off the bill:
+        # a voucher, coins, a promo code — whatever the platform calls it.
+        if val is not None and val < 0 and not _has_kw(n, "total") and not _has_kw(n, "subtotal"):
+            s.discount_amount = round(s.discount_amount + abs(val), 2)
+            s.discount_parts.append(abs(val))
+            s.sources["discount_amount"] = "printed"
+            continue
         if _has_kw(n, "subtotal"):
             if val is not None:
                 # prefer the FIRST subtotal-ish line (gross total etc.)
@@ -1238,18 +1332,25 @@ def extract_summary(result: OcrResult, summary_start: int) -> Summary:
             continue
         if _has_kw(n, "total"):
             if val is not None:
-                # the LAST total-family line with money wins, unless a
-                # payment line already follows (then keep the earlier one)
-                if s.paid_amount is None:
+                strong = any(k in n for k in STRONG_PAYABLE)
+                # the LAST total-family line with money wins, unless a payment
+                # line already follows, or a STRONG payable label ("Total
+                # Paid", "Grand Total") was read and this one is weaker.
+                if s.paid_amount is None and (strong or not payable_strong):
                     s.total_payable = abs(val)
                     s.sources["total_payable"] = "printed"
-                    seen_total_y = ln.y
+                    payable_strong = payable_strong or strong
                     if _has_kw(n, "inclusive"):
                         s.tax_inclusive = True
             continue
 
     if s.tax_lines:
         s.total_tax_amount = round(sum(tl.amount for tl in s.tax_lines), 2)
+    # A sum of several printed lines is computed, not printed.
+    if len(s.discount_parts) > 1:
+        s.sources["discount_amount"] = "summed"
+    if len(s.charge_parts) > 1:
+        s.sources["charge_amount"] = "summed"
     return s
 
 
@@ -1325,7 +1426,11 @@ def reconcile(items: list[LineItem], s: Summary, tax_evidence: bool) -> list[Che
     # 3. Tax-inclusive receipts: printed lines already include tax ──────
     charge_inside = False
     tax_total = s.total_tax_amount
-    rate = next((tl.rate for tl in s.tax_lines if tl.rate), None)
+    # Tax charged on a bill-level fee ("Shipping Fee SST") belongs to that fee:
+    # it is part of the bill's tax total but never spread over the goods.
+    charge_tax = round(sum(tl.amount for tl in s.tax_lines if tl.on_charge), 2)
+    goods_lines = [tl for tl in s.tax_lines if not tl.on_charge]
+    rate = next((tl.rate for tl in goods_lines if tl.rate), None)
 
     # Some documents never print the word "inclusive" but say it in their
     # arithmetic: a hotel folio whose charges sum exactly to the printed total
@@ -1333,7 +1438,7 @@ def reconcile(items: list[LineItem], s: Summary, tax_evidence: bool) -> list[Che
     # those charges.  Split it back out in proportion to the printed amounts —
     # exact arithmetic on printed numbers, with no rate assumed, because the
     # bill mixes 6 % and 8 % lines and a flat sustainability charge.
-    if (not s.tax_inclusive and items and tax_total and tax_total > 0
+    if (not s.tax_inclusive and items and tax_total and tax_total > 0 and not charge_tax
             and _close(s.total_payable, line_sum) and line_sum > tax_total):
         remaining = tax_total
         for k, it in enumerate(items):
@@ -1372,8 +1477,10 @@ def reconcile(items: list[LineItem], s: Summary, tax_evidence: bool) -> list[Che
     if s.subtotal is not None:
         add_charge = 0.0 if charge_inside else s.charge_amount
         s.total_excluding_tax = round(s.subtotal - s.discount_amount + add_charge, 2)
-        s.sources["total_excluding_tax"] = "derived" if any(
-            s.sources.get(k) == "derived" for k in ("subtotal",)) else "printed"
+        # It is a printed number only when nothing was taken off or added:
+        # then it IS the printed subtotal. Otherwise it was worked out.
+        s.sources["total_excluding_tax"] = "printed" if (
+            s.sources.get("subtotal") == "printed" and not s.discount_amount and not add_charge) else "derived"
 
     # 5. Tax ────────────────────────────────────────────────────────────
     if tax_total is None and s.total_payable is not None and s.total_excluding_tax is not None:
@@ -1395,8 +1502,10 @@ def reconcile(items: list[LineItem], s: Summary, tax_evidence: bool) -> list[Che
             s.confidence["subtotal"] = min(s.confidence.get("subtotal", 70.0), 40.0)
 
     # 6. Allocate bill-level tax to lines (LHDN needs tax per line) ─────
-    if items and tax_total and tax_total > 0 and not any(it.tax_amount > 0 for it in items):
-        code = s.tax_lines[0].type_code if s.tax_lines else "02"
+    goods_tax = round((tax_total or 0.0) - charge_tax, 2)
+    if items and goods_tax > 0 and not any(it.tax_amount > 0 for it in items):
+        tax_total_goods = goods_tax
+        code = goods_lines[0].type_code if goods_lines else "02"
         if code == "SST":
             # Malaysian SST: service tax is 6 % / 8 %, sales tax 5 % / 10 %.
             if rate in (6.0, 8.0):
@@ -1410,13 +1519,13 @@ def reconcile(items: list[LineItem], s: Summary, tax_evidence: bool) -> list[Che
                                                   for f in it.flags)]
         base = sum(it.total_excluding_tax for it in taxable) or 1.0
         if rate is None and base > 0:
-            rate = round(100.0 * tax_total / base, 2)
-        remaining = tax_total
+            rate = _snap_rate(100.0 * tax_total_goods / base)
+        remaining = tax_total_goods
         for k, it in enumerate(taxable):
             if k == len(taxable) - 1:
                 share = round(remaining, 2)
             else:
-                share = round(tax_total * it.total_excluding_tax / base, 2)
+                share = round(tax_total_goods * it.total_excluding_tax / base, 2)
                 remaining = round(remaining - share, 2)
             it.tax_amount = share
             it.tax_rate = rate
@@ -1441,7 +1550,7 @@ def reconcile(items: list[LineItem], s: Summary, tax_evidence: bool) -> list[Che
         if tax_total is None:
             s.total_tax_amount = lt
             s.sources["total_tax_amount"] = "derived"
-        elif not _close(lt, tax_total, 0.02):
+        elif not _close(lt + charge_tax, tax_total, 0.02):
             checks.append(Check("line_tax_equals_bill_tax", False, f"sum(line tax)={lt:.2f} vs bill tax={tax_total:.2f}"))
     if s.total_tax_amount is None:
         s.total_tax_amount = 0.0 if items and s.total_payable is not None and _close(
@@ -1480,6 +1589,21 @@ def reconcile(items: list[LineItem], s: Summary, tax_evidence: bool) -> list[Che
     for k in ("subtotal", "total_excluding_tax", "total_tax_amount", "total_payable", "rounding_amount"):
         s.confidence.setdefault(k, 90.0 if s.sources.get(k) == "printed" else 70.0)
     return checks
+
+
+# Malaysian rates: sales tax 5 % / 10 %, service tax 6 % / 8 %, old GST 6 %.
+_LEGAL_RATES = (5.0, 6.0, 8.0, 10.0)
+
+
+def _snap_rate(r: float) -> float:
+    """
+    A rate worked out as tax / base carries the cents' rounding: 0.29 / 4.90
+    is 5.92 %. Snap to the legal rate it is within half a point of. A result
+    nowhere near any legal rate is kept as computed — it means the base is
+    wrong, and showing 0.06 % beats inventing 6 %.
+    """
+    near = min(_LEGAL_RATES, key=lambda x: abs(x - r))
+    return near if abs(near - r) <= 0.5 else round(r, 2)
 
 
 def _looks_like_service(desc: str) -> bool:
