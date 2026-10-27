@@ -101,6 +101,20 @@
           </div>
         }
 
+        <!-- Consolidated — monthly e-Invoice for receipts to the public -->
+        @if (showInvoices()) {
+          <div
+            class="nav-item"
+            [class.active]="isActive('/consolidated')"
+            (click)="navigate('/consolidated')"
+          >
+            <span class="material-icons nav-icon">point_of_sale</span>
+            @if (!sidebarCollapsed) {
+              <span class="nav-label">Consolidated</span>
+            }
+          </div>
+        }
+
         <!-- Pending Approvals — requires can_approve_invoices -->
         @if (showApprovals()) {
           <div
