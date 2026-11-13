@@ -26,7 +26,7 @@ export const routes: Routes = [
     { path: 'invoices',  canActivate: [authGuard, permission('can_view_history')], loadComponent: () => import('./invoice/invoice.component').then(m => m.InvoicesComponent) },
     { path: 'invoices/new', canActivate: [authGuard, permission('can_upload')], loadComponent: () => import('./invoice/invoice-create/invoice-create.component').then(m => m.InvoiceCreateComponent) },
     { path: 'invoices/:id/edit', canActivate: [authGuard, permission('can_upload')], loadComponent: () => import('./invoice/invoice-create/invoice-create.component').then(m => m.InvoiceCreateComponent) },
-    { path: 'invoices/:id', canActivate: [authGuard, permission('can_view_history')], loadComponent: () => import('./invoice/invoice-details/invoice-details.component').then(m => m.InvoiceDetailsComponent) },
+    { path: 'invoices/:id', canActivate: [authGuard, permissionAny(['can_view_history', 'can_upload'])], loadComponent: () => import('./invoice/invoice-details/invoice-details.component').then(m => m.InvoiceDetailsComponent) },
     
     { path: 'credit-notes', canActivate: [authGuard, permission('can_view_history')], loadComponent: () => import('./invoice/credit-notes.component').then(m => m.CreditNotesComponent) },
     { path: 'debit-notes', canActivate: [authGuard, permission('can_view_history')], loadComponent: () => import('./invoice/debit-notes.component').then(m => m.DebitNotesComponent) },
@@ -40,9 +40,9 @@ export const routes: Routes = [
     { path: 'debit-notes/:id/edit', component: AdjustmentCreateComponent, data: { adjType: 'debit_note', editMode: true }, canActivate: [authGuard, permission('can_upload')] },
     { path: 'refunds/:id/edit', component: AdjustmentCreateComponent, data: { adjType: 'refund', editMode: true }, canActivate: [authGuard, permission('can_upload')] },
 
-    { path: 'credit-notes/:id', component: AdjustmentDetailsComponent, data: { adjType: 'credit_note' }, canActivate: [authGuard, permission('can_view_history')] },
-    { path: 'debit-notes/:id', component: AdjustmentDetailsComponent, data: { adjType: 'debit_note' }, canActivate: [authGuard, permission('can_view_history')] },
-    { path: 'refunds/:id', component: AdjustmentDetailsComponent, data: { adjType: 'refund' }, canActivate: [authGuard, permission('can_view_history')] },
+    { path: 'credit-notes/:id', component: AdjustmentDetailsComponent, data: { adjType: 'credit_note' }, canActivate: [authGuard, permissionAny(['can_view_history', 'can_upload'])] },
+    { path: 'debit-notes/:id', component: AdjustmentDetailsComponent, data: { adjType: 'debit_note' }, canActivate: [authGuard, permissionAny(['can_view_history', 'can_upload'])] },
+    { path: 'refunds/:id', component: AdjustmentDetailsComponent, data: { adjType: 'refund' }, canActivate: [authGuard, permissionAny(['can_view_history', 'can_upload'])] },
 
     { path: 'clients', canActivate: [authGuard, permission('can_view_history')], loadComponent: () => import('./clients/clients.component').then(m => m.ClientsComponent) },
     { path: 'clients/add',canActivate: [authGuard, permission('can_upload')], loadComponent: () => import('./clients/add-client.component').then(m => m.AddClientComponent) },

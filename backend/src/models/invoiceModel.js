@@ -31,8 +31,12 @@ export const getInvoicesByCompanyService = async (
     where += ` AND i.status = $${params.length}`;
   }
   if (typeCode) {
-    params.push(typeCode);
-    where += ` AND i.type_code = $${params.length}`;
+    // "01,11" lists a document kind together with its self-billed twin, so a
+    // self-billed invoice shows under Invoices, a self-billed credit note
+    // under Credit Notes, and so on.
+    const codes = String(typeCode).split(",").map((c) => c.trim()).filter(Boolean);
+    params.push(codes);
+    where += ` AND i.type_code = ANY($${params.length}::text[])`;
   }
   if (unapprovedOnly) {
     where += ` AND i.approved_by IS NULL`;
@@ -1183,7 +1187,8 @@ export const resubmitInvoiceService = async (invoiceId, companyId) => {
   return res.rows[0] ?? null;
 };
 
-export const getInvoiceStatsService = async (companyId) => {
+// createdBy limits the figures to one user's documents (My Documents).
+export const getInvoiceStatsService = async (companyId, createdBy = null) => {
   const res = await pool.query(
     `SELECT
             COUNT(*)                                                             AS total,
@@ -1197,8 +1202,9 @@ export const getInvoiceStatsService = async (companyId) => {
             COALESCE(SUM(total_payable_amount) FILTER (
                 WHERE status IN ('submitted','validated')), 0)                    AS total_revenue
          FROM invoices
-         WHERE company_id = $1`,
-    [companyId],
+         WHERE company_id = $1
+           AND ($2::int IS NULL OR created_by = $2)`,
+    [companyId, createdBy],
   );
   return res.rows[0];
 };

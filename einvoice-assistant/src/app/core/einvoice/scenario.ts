@@ -45,6 +45,41 @@ export interface CounterpartyClient {
 const norm = (s: string | null | undefined) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 const normId = (s: string | null | undefined) => String(s ?? '').replace(/[\s-]/g, '').toUpperCase();
 
+/** Legal-form words that receipts write in many ways ("Sdn. Bhd.", "SDN BHD", "(M)"). */
+const LEGAL_WORDS = new Set(['sdn', 'bhd', 'berhad', 'plt', 'm', 'enterprise', 'ent', 'llp', 'ltd', 'limited', 'inc', 'co', 'pte']);
+
+/** A company name reduced to the words that identify it. */
+export const companyKey = (s: string | null | undefined): string =>
+  norm(s)
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .split(' ')
+    .filter((w) => w && !LEGAL_WORDS.has(w))
+    .join(' ');
+
+/**
+ * Finds a saved client by name: exact name first, then the same name without
+ * punctuation or legal suffixes, then the one client whose name contains the
+ * receipt's name (or the other way round). Two or more contains-matches are
+ * ambiguous, so none is picked.
+ */
+export const matchByName = <T extends CounterpartyClient>(pool: T[], name: string | null | undefined): T | undefined => {
+  const n = norm(name);
+  if (!n) return undefined;
+  const exact = pool.find((c) => norm(c.name) === n);
+  if (exact) return exact;
+  const key = companyKey(name);
+  if (!key) return undefined;
+  const byKey = pool.filter((c) => companyKey(c.name) === key);
+  if (byKey.length === 1) return byKey[0];
+  if (key.length < 4) return undefined;
+  const near = pool.filter((c) => {
+    const k = companyKey(c.name);
+    return k.length >= 4 && (k.includes(key) || key.includes(k));
+  });
+  return near.length === 1 ? near[0] : undefined;
+};
+
 /**
  * Clients that may sit on the counterparty side. "General Public" is a
  * placeholder for consolidated e-Invoices only, so it is never offered as a
@@ -68,10 +103,7 @@ export const matchCounterparty = <T extends CounterpartyClient>(
 ): T | undefined => {
   if (!p) return undefined;
   const pool = counterpartyOptions(clients, s);
-  if (s === 'selling') {
-    const n = norm(p.buyerName);
-    return n ? pool.find((c) => norm(c.name) === n) : undefined;
-  }
+  if (s === 'selling') return matchByName(pool, p.buyerName);
   const tin = normId(p.supplierTin);
   if (tin && !tin.startsWith('EI0000')) {
     const byTin = pool.find((c) => normId(c.tin) === tin);
@@ -82,11 +114,10 @@ export const matchCounterparty = <T extends CounterpartyClient>(
     const byReg = pool.find((c) => normId(c.registration_no) === reg);
     if (byReg) return byReg;
   }
-  const n = norm(p.supplierName);
-  return n ? pool.find((c) => norm(c.name) === n) : undefined;
+  return matchByName(pool, p.supplierName);
 };
 
-/** How a seller without a Malaysian TIN is identified. */
+/** How a counterparty without a Malaysian TIN is identified. */
 export type NoTinMode = 'none' | 'foreign' | 'malaysian_individual';
 
 export interface PartyDraft {
@@ -119,17 +150,30 @@ export const supplierDraftFromReceipt = (p: ExtractedParties | null | undefined)
   };
 };
 
+/** A new-customer form prefilled with the buyer's name from the receipt. */
+export const buyerDraftFromReceipt = (p: ExtractedParties | null | undefined): PartyDraft => ({
+  category: 'company',
+  name: String(p?.buyerName ?? '').trim(),
+  tin: '',
+  registrationType: 'BRN',
+  registrationNo: '',
+  sst: 'NA',
+  phone: '',
+  email: '',
+});
+
 /**
- * Applies the "Seller has no TIN" choice (Specific Guideline Table 8.2 / 8.3):
- *   foreign              → EI00000000030; registration as given, else NA
+ * Applies the "has no TIN" choice (Specific Guideline Table 8.2 / 8.3):
+ *   foreign              → EI00000000030 for a seller, EI00000000020 for a
+ *                          buyer; registration as given, else NA
  *   malaysian_individual → EI00000000010 with the MyKad as an NRIC
  */
-export const applyNoTin = (d: PartyDraft, mode: NoTinMode, myKad = ''): PartyDraft => {
+export const applyNoTin = (d: PartyDraft, mode: NoTinMode, myKad = '', side: 'seller' | 'buyer' = 'seller'): PartyDraft => {
   if (mode === 'foreign') {
     return {
       ...d,
       category: d.category === 'individual' || d.category === 'foreign_individual' ? 'foreign_individual' : 'foreign_company',
-      tin: GENERAL_TIN.FOREIGN_SUPPLIER,
+      tin: side === 'buyer' ? GENERAL_TIN.FOREIGN_BUYER : GENERAL_TIN.FOREIGN_SUPPLIER,
       registrationType: d.registrationNo ? (d.category.endsWith('individual') ? 'PASSPORT' : 'BRN') : 'NA',
       registrationNo: d.registrationNo || 'NA',
     };

@@ -109,3 +109,11 @@ export const editVoidsApproval = (status: string | null | undefined): boolean =>
 /** Approved documents that have not yet been sent to LHDN. */
 export const canSubmitToLhdn = (status: string | null | undefined): boolean =>
   String(status ?? '') === 'approved';
+/**
+ * A list filter for one document kind plus its self-billed twin
+ * ("01" → "01,11"), so self-billed documents appear with their kind.
+ */
+export const withSelfBilled = (typeCode: string): string => {
+  const twin: Record<string, string> = { '01': '11', '02': '12', '03': '13', '04': '14' };
+  return twin[typeCode] ? `${typeCode},${twin[typeCode]}` : typeCode;
+};

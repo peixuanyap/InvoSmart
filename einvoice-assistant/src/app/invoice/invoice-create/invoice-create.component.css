@@ -784,13 +784,6 @@ select option[value="__add__"] {
 .suggest-hint { font-size: 11px; color: #6b7280; margin-top: 2px; max-width: 220px; white-space: normal; }
 
 /* ── Company profile block (our side of the invoice) ── */
-.company-block {
-  border: 1px solid #ede9fe; background: #faf5ff; border-radius: 10px;
-  padding: 12px 14px; margin-bottom: 16px;
-}
-.company-block-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-.company-block-name { font-weight: 600; color: #1f2937; font-size: 0.9rem; }
-.company-block-meta { font-size: 0.78rem; color: #6b7280; margin-top: 2px; }
 
 /* ── Inline new-supplier form (self-billed) ── */
 .new-supplier { border: 1px solid #ede9fe; }

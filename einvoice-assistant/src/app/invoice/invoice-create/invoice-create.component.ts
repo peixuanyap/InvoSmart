@@ -9,7 +9,7 @@ import { InvoiceService, ReceiptExtraction, ReceiptQuality, ReceiptReviewField }
 import { AiService, AiCorrections } from '../../core/services/ai.service';
 import {
   Scenario, NoTinMode, ExtractedParties, typeCodeFor, scenarioFor, counterpartyOptions,
-  matchCounterparty, supplierDraftFromReceipt, applyNoTin, isMyKad, SUPPLIER_FIELD_KEYS,
+  matchCounterparty, supplierDraftFromReceipt, buyerDraftFromReceipt, applyNoTin, isMyKad, SUPPLIER_FIELD_KEYS,
 } from '../../core/einvoice/scenario';
 import SELF_BILLED_REASONS from '../../core/lhdn/self-billed-reasons.json';
 
@@ -361,13 +361,6 @@ export class InvoiceCreateComponent implements OnInit {
     });
   }
 
-  companyAddress = computed(() => {
-    const c = this.company();
-    if (!c) return '';
-    return [c.add_line1, c.add_line2, c.add_line3, c.city, this.lhdn.getState(c.state || ''), c.postcode]
-      .filter(Boolean).join(', ');
-  });
-
   /** Profile fields still empty; LHDN rejects a document without them. */
   companyMissing = computed(() => {
     const c = this.company();
@@ -427,18 +420,22 @@ export class InvoiceCreateComponent implements OnInit {
     });
   }
  
+  /** Adds the customer (or, when buying, the seller) here without leaving the invoice. */
   goAddClient() {
-    // When buying, the seller is usually new: add them here without leaving the invoice.
-    if (this.isSelfBilled()) { this.openNewSupplier(); return; }
-    this.router.navigate(['/clients/add']);
+    this.unmatchedName.set('');
+    this.openNewParty();
   }
 
-  // ── New supplier (self-billed) ───────────────────────────────────
-  newSupplierOpen = signal(false);
-  savingSupplier = signal(false);
-  supplierError = signal('');
+  // ── New counterparty (customer, or seller when self-billed) ──────
+  /** "customer" when selling, "seller" when buying. */
+  partyWord = computed(() => (this.isSelfBilled() ? 'seller' : 'customer'));
+  /** The receipt's counterparty name that matched no saved client. */
+  unmatchedName = signal('');
+  newPartyOpen = signal(false);
+  savingParty = signal(false);
+  partyError = signal('');
 
-  supplierForm = this.fb.group({
+  partyForm = this.fb.group({
     noTin:            ['none' as NoTinMode],
     myKad:            [''],
     category:         ['company'],
@@ -457,64 +454,68 @@ export class InvoiceCreateComponent implements OnInit {
   });
 
   /** Opens the inline form, prefilled from the receipt when there is one. */
-  openNewSupplier() {
-    const d = supplierDraftFromReceipt(this.receiptParties());
-    this.supplierForm.reset({
+  openNewParty() {
+    const p = this.receiptParties();
+    const d = this.isSelfBilled() ? supplierDraftFromReceipt(p) : buyerDraftFromReceipt(p);
+    this.partyForm.reset({
       noTin: 'none', myKad: '', category: d.category, name: d.name, tin: d.tin,
       registrationType: d.registrationType, registrationNo: d.registrationNo, sst: d.sst,
       phone: d.phone, email: d.email, addLine1: '', city: '', state: '', postcode: '', country: 'MYS',
     });
-    this.supplierError.set('');
-    this.newSupplierOpen.set(true);
+    this.partyError.set('');
+    this.newPartyOpen.set(true);
   }
 
-  /** Foreign sellers get the "not applicable" state and must pick their country. */
+  /** Foreign parties get the "not applicable" state and must pick their country. */
   onNoTinChange() {
-    const mode = this.supplierForm.value.noTin as NoTinMode;
+    const mode = this.partyForm.value.noTin as NoTinMode;
     if (mode === 'foreign') {
-      this.supplierForm.patchValue({ state: '17', country: this.supplierForm.value.country === 'MYS' ? '' : this.supplierForm.value.country });
-    } else if (this.supplierForm.value.state === '17') {
-      this.supplierForm.patchValue({ state: '', country: 'MYS' });
+      this.partyForm.patchValue({ state: '17', country: this.partyForm.value.country === 'MYS' ? '' : this.partyForm.value.country });
+    } else if (this.partyForm.value.state === '17') {
+      this.partyForm.patchValue({ state: '', country: 'MYS' });
     }
   }
 
-  saveNewSupplier() {
-    this.supplierForm.markAllAsTouched();
-    const v = this.supplierForm.getRawValue();
+  saveNewParty() {
+    this.partyForm.markAllAsTouched();
+    const v = this.partyForm.getRawValue();
     const mode = (v.noTin || 'none') as NoTinMode;
-    if (this.supplierForm.invalid) { this.supplierError.set('Fill in the name, phone and address.'); return; }
+    if (this.partyForm.invalid) { this.partyError.set('Fill in the name, phone and address.'); return; }
+    const who = this.partyWord();
     if (mode === 'none' && !String(v.tin || '').trim()) {
-      this.supplierError.set('Enter the seller\'s TIN, or choose "Seller has no TIN".'); return;
+      this.partyError.set(`Enter the ${who}'s TIN, or choose a "no TIN" option.`); return;
     }
     if (mode === 'malaysian_individual' && !isMyKad(v.myKad || '')) {
-      this.supplierError.set('Enter the seller\'s 12-digit MyKad number.'); return;
+      this.partyError.set(`Enter the ${who}'s 12-digit MyKad number.`); return;
     }
     if (mode === 'foreign' && (!v.country || v.country === 'MYS')) {
-      this.supplierError.set('Choose the seller\'s country.'); return;
+      this.partyError.set(`Choose the ${who}'s country.`); return;
     }
     const draft = applyNoTin({
       category: v.category as any, name: v.name || '', tin: String(v.tin || '').trim().toUpperCase(),
       registrationType: v.registrationType as any, registrationNo: String(v.registrationNo || '').trim(),
       sst: v.sst || 'NA', phone: v.phone || '', email: v.email || '',
-    }, mode, v.myKad || '');
-    if (!draft.registrationNo) { this.supplierError.set('Enter the seller\'s registration or ID number.'); return; }
+    }, mode, v.myKad || '', this.isSelfBilled() ? 'seller' : 'buyer');
+    if (!draft.registrationNo) { this.partyError.set(`Enter the ${who}'s registration or ID number.`); return; }
 
-    this.savingSupplier.set(true);
-    this.supplierError.set('');
+    this.savingParty.set(true);
+    this.partyError.set('');
     this.http.post<any>(`${this.api}/clients`, {
       ...draft,
       addLine1: v.addLine1, city: v.city, state: v.state, postcode: v.postcode,
       country: mode === 'foreign' ? v.country : 'MYS',
-      notes: 'Added as a self-billed supplier',
+      notes: this.isSelfBilled() ? 'Added as a self-billed supplier' : 'Added as a customer from an invoice',
     }).subscribe({
       next: (res) => {
-        this.savingSupplier.set(false);
-        this.newSupplierOpen.set(false);
+        this.savingParty.set(false);
+        this.newPartyOpen.set(false);
+        this.unmatchedName.set('');
+        // Reload the list and link the new client to this invoice.
         this.loadClients(res.data?.id);
       },
       error: (e: any) => {
-        this.savingSupplier.set(false);
-        this.supplierError.set(e.error?.message || 'Could not save the supplier.');
+        this.savingParty.set(false);
+        this.partyError.set(e.error?.message || `Could not save the ${this.partyWord()}.`);
       },
     });
   }
@@ -880,11 +881,20 @@ export class InvoiceCreateComponent implements OnInit {
     }
 
     // Pre-select the counterparty if it is already a saved client: the
-    // receipt's buyer when selling, its seller when buying. When buying from a
-    // seller we have not saved yet, open the new-supplier form prefilled.
-    const match = matchCounterparty(this.clients(), this.scenario(), this.receiptParties());
-    if (match) this.selectClient(match.id);
-    else if (this.isSelfBilled() && supplier) this.openNewSupplier();
+    // receipt's buyer when selling, its seller when buying. When nobody
+    // matches, open the new-client form prefilled so the user can save the
+    // profile and have it linked to this invoice.
+    const parties = this.receiptParties();
+    const match = matchCounterparty(this.clients(), this.scenario(), parties);
+    const counterpartyName = String((this.isSelfBilled() ? parties?.supplierName : parties?.buyerName) ?? '').trim();
+    if (match) {
+      this.newPartyOpen.set(false);
+      this.unmatchedName.set('');
+      this.selectClient(match.id);
+    } else if (counterpartyName) {
+      this.unmatchedName.set(counterpartyName);
+      this.openNewParty();
+    }
 
     this.syncFormValues();
     this.pageStep.set('form');

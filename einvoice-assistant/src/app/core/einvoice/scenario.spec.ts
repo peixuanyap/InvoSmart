@@ -3,6 +3,8 @@ import {
   counterpartyOptions,
   isMyKad,
   matchCounterparty,
+  matchByName,
+  buyerDraftFromReceipt,
   scenarioFor,
   supplierDraftFromReceipt,
   typeCodeFor,
@@ -66,6 +68,38 @@ describe('matchCounterparty', () => {
   });
 });
 
+describe('matchByName', () => {
+  const pool = [
+    { id: 10, name: 'Sample Customer Sdn. Bhd.' },
+    { id: 11, name: 'Alpha Trading (M) Sdn Bhd' },
+    { id: 12, name: 'Alpha Trading Supplies' },
+    { id: 13, name: 'Beta & Sons Enterprise' },
+  ];
+
+  it('ignores case, punctuation and legal suffixes', () => {
+    expect(matchByName(pool, 'SAMPLE CUSTOMER SDN BHD')?.id).toBe(10);
+    expect(matchByName(pool, 'Beta and Sons')?.id).toBe(13);
+  });
+
+  it('falls back to a single contains-match only', () => {
+    expect(matchByName(pool, 'Sample Customer')?.id).toBe(10);
+    expect(matchByName(pool, 'Alpha')).toBeUndefined();
+    expect(matchByName(pool, 'Unknown Buyer')).toBeUndefined();
+    expect(matchByName(pool, '')).toBeUndefined();
+  });
+
+  it('selling matches the buyer loosely too', () => {
+    expect(matchCounterparty(clients, 'selling', parties({ buyerName: 'sample customer sdn. bhd.' }))?.id).toBe(1);
+  });
+});
+
+describe('buyerDraftFromReceipt', () => {
+  it('prefills only the buyer name', () => {
+    expect(buyerDraftFromReceipt(parties()).name).toBe('Sample Customer Sdn Bhd');
+    expect(buyerDraftFromReceipt(parties()).tin).toBe('');
+  });
+});
+
 describe('supplierDraftFromReceipt', () => {
   it('prefills a company seller from the receipt', () => {
     const d = supplierDraftFromReceipt(parties());
@@ -82,6 +116,10 @@ describe('supplierDraftFromReceipt', () => {
 
 describe('applyNoTin', () => {
   const base = supplierDraftFromReceipt(parties({ supplierTin: null, supplierRegNo: null }));
+
+  it('foreign buyer → EI00000000020', () => {
+    expect(applyNoTin(base, 'foreign', '', 'buyer').tin).toBe('EI00000000020');
+  });
 
   it('foreign seller → EI00000000030 and NA registration', () => {
     const d = applyNoTin(base, 'foreign');

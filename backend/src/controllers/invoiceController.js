@@ -203,7 +203,7 @@ export const getInvoices = async (req, res, next) => {
         unapprovedOnly: unapprovedOnly === "true",
         createdByMe: createdByMe === "true" ? req.user.id : null,
       }),
-      getInvoiceStatsService(companyId),
+      getInvoiceStatsService(companyId, createdByMe === "true" ? req.user.id : null),
     ]);
 
     handleResponse(res, 200, "Invoices retrieved", { ...result, stats });
@@ -220,6 +220,9 @@ export const getInvoiceById = async (req, res, next) => {
       req.user.company_id,
     );
     if (!invoice) return handleResponse(res, 404, "Invoice not found");
+    if (!req.permissions?.can_view_history && invoice.created_by !== req.user.id) {
+      return handleResponse(res, 403, "You can only open documents you created");
+    }
     handleResponse(res, 200, "Invoice retrieved", invoice);
   } catch (err) {
     next(err);

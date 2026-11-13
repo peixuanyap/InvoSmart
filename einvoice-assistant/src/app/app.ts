@@ -8,7 +8,7 @@ import { AuthService } from './core/services/auth.service';
 import { PermissionsService } from './core/services/permissions.service';
 import { InvoiceService, SearchResult } from './core/services/invoice.service';
 import { NotificationService, AppNotification } from './core/services/notification.service';
-import { documentRoute, typeLabel as docTypeLabel } from './core/services/document-route';
+import { documentRoute, typeLabel as docTypeLabel, withSelfBilled } from './core/services/document-route';
 
 const SHELL_ROUTES = [
   '/dashboard',
@@ -22,6 +22,8 @@ const SHELL_ROUTES = [
   '/profile',
   '/user-management',
   '/ai-assistant',
+  '/consolidated',
+  '/received',
 ];
 
 @Component({
@@ -161,11 +163,14 @@ export class App implements OnInit, OnDestroy {
         error: () => {},
       });
 
-    fetch({ typeCode: '01' }, this.invoiceCount);
-    fetch({ typeCode: '02' }, this.creditNoteCount);
-    fetch({ typeCode: '03' }, this.debitNoteCount);
-    fetch({ typeCode: '04' }, this.refundCount);
-    fetch({ status: 'pending' }, this.pendingCount);
+    // Company-wide counts need history access; everyone gets My Documents.
+    if (this.showInvoices()) {
+      fetch({ typeCode: withSelfBilled('01') }, this.invoiceCount);
+      fetch({ typeCode: withSelfBilled('02') }, this.creditNoteCount);
+      fetch({ typeCode: withSelfBilled('03') }, this.debitNoteCount);
+      fetch({ typeCode: withSelfBilled('04') }, this.refundCount);
+      fetch({ status: 'pending' }, this.pendingCount);
+    }
     fetch({ createdByMe: true }, this.myInvoiceCount);
   }
 

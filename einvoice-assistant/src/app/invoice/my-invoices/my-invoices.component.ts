@@ -1,4 +1,5 @@
 import { Component, OnInit, signal, computed, inject, HostListener } from '@angular/core';
+import { withSelfBilled } from '../../core/services/document-route';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
@@ -143,7 +144,7 @@ export class MyInvoicesComponent implements OnInit {
     this.loading.set(true);
     const params: any = { page: this.currentPage(), limit: this.pageSize, createdByMe: true };
     const t = this.typeFilter();
-    if (t !== 'all') params.typeCode = t;
+    if (t !== 'all') params.typeCode = withSelfBilled(t);
     if (this.searchQuery.trim()) params.search = this.searchQuery.trim();
     if (this.statusFilter && this.statusFilter !== 'All statuses')
       params.status = this.statusFilter;
@@ -188,7 +189,7 @@ export class MyInvoicesComponent implements OnInit {
   loadCounts() {
     const fetch = (typeCode: string | null, key: string) => {
       const p: any = { limit: 1, createdByMe: true };
-      if (typeCode) p.typeCode = typeCode;
+      if (typeCode) p.typeCode = withSelfBilled(typeCode);
       this.invoiceSvc.getInvoices(p).subscribe({
         next: (r) => this.counts.update((c) => ({ ...c, [key]: r.total })),
         error: () => {},

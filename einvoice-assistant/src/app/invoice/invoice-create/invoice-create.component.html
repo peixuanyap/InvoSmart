@@ -410,29 +410,13 @@
               }
             </div>
 
-            <!-- Our company, from the profile -->
-            <div class="company-block">
-              <div class="company-block-hdr">
-                <span class="field-label" style="margin:0">{{ isSelfBilled() ? 'Buyer (your company)' : 'Supplier (your company)' }}</span>
-                <a class="inline-link" [routerLink]="['/profile']">Edit profile</a>
+            @if (companyMissing().length) {
+              <div class="scenario-note scenario-note-warn">
+                <span class="material-icons">warning_amber</span>
+                <span>Your company profile is missing: {{ companyMissing().join(', ') }}. MyInvois will reject the document until you
+                  <a class="inline-link" [routerLink]="['/profile']">complete it</a>.</span>
               </div>
-              @if (company(); as c) {
-                <div class="company-block-name">{{ c.name }}</div>
-                <div class="company-block-meta">
-                  TIN {{ c.tin || '—' }} · {{ c.registration_type || 'BRN' }} {{ c.registration_no || '—' }}
-                  · SST {{ c.sst || 'NA' }} · MSIC {{ c.msic_code || '—' }}
-                </div>
-                <div class="company-block-meta">{{ companyAddress() }}</div>
-                @if (companyMissing().length) {
-                  <div class="scenario-note scenario-note-warn" style="margin-top:8px">
-                    <span class="material-icons">warning_amber</span>
-                    <span>Your company profile is missing: {{ companyMissing().join(', ') }}. MyInvois will reject the document until you complete it.</span>
-                  </div>
-                }
-              } @else {
-                <div class="company-block-meta">Loading company profile…</div>
-              }
-            </div>
+            }
 
             <div class="field-group">
               <label class="field-label">{{ partyLabel() }} <span class="req">*</span></label>
@@ -441,25 +425,31 @@
                 @for (c of clientOptions(); track c.id) {
                   <option [value]="c.id">{{ c.name }}</option>
                 }
-                <option value="__add__">{{ isSelfBilled() ? '+ Add new supplier' : '+ Add new client' }}</option>
+                <option value="__add__">{{ isSelfBilled() ? '+ Add new supplier' : '+ Add new customer' }}</option>
               </select>
               @if (isSelfBilled()) {
                 <span class="field-hint">General Public is not allowed here: a self-billed invoice names the real seller.</span>
               }
             </div>
 
-            @if (newSupplierOpen()) {
-              <div class="sub-section new-supplier" [formGroup]="supplierForm">
+            @if (newPartyOpen()) {
+              <div class="sub-section new-supplier" [formGroup]="partyForm">
                 <div class="new-supplier-hdr">
-                  <strong>New supplier</strong>
+                  <strong>{{ isSelfBilled() ? 'New supplier' : 'New customer' }}</strong>
                   @if (extraction()) { <span class="field-hint">Prefilled from the receipt. Check every value.</span> }
                 </div>
+                @if (unmatchedName()) {
+                  <div class="scenario-note">
+                    <span class="material-icons">person_search</span>
+                    <span>No saved client matches “{{ unmatchedName() }}”. Create the {{ partyWord() }} profile below: it is saved to Clients and linked to this invoice.</span>
+                  </div>
+                }
 
                 <div class="field-group">
-                  <label class="field-label">Seller has no TIN?</label>
+                  <label class="field-label">{{ isSelfBilled() ? 'Seller' : 'Buyer' }} has no TIN?</label>
                   <div class="radio-row">
                     <label class="toggle-check"><input type="radio" formControlName="noTin" value="none" (change)="onNoTinChange()"> <span class="toggle-check-label">They have a TIN</span></label>
-                    <label class="toggle-check"><input type="radio" formControlName="noTin" value="foreign" (change)="onNoTinChange()"> <span class="toggle-check-label">Foreign seller (EI00000000030)</span></label>
+                    <label class="toggle-check"><input type="radio" formControlName="noTin" value="foreign" (change)="onNoTinChange()"> <span class="toggle-check-label">{{ isSelfBilled() ? 'Foreign seller (EI00000000030)' : 'Foreign buyer (EI00000000020)' }}</span></label>
                     <label class="toggle-check"><input type="radio" formControlName="noTin" value="malaysian_individual" (change)="onNoTinChange()"> <span class="toggle-check-label">Malaysian individual, MyKad only (EI00000000010)</span></label>
                   </div>
                 </div>
@@ -469,7 +459,7 @@
                     <label class="field-label">Name <span class="req">*</span></label>
                     <input formControlName="name" type="text" class="field-input">
                   </div>
-                  @if (supplierForm.value.noTin === 'none') {
+                  @if (partyForm.value.noTin === 'none') {
                     <div class="field-group">
                       <label class="field-label">Category</label>
                       <select formControlName="category" class="field-input field-select">
@@ -480,7 +470,7 @@
                   }
                 </div>
 
-                @switch (supplierForm.value.noTin) {
+                @switch (partyForm.value.noTin) {
                   @case ('malaysian_individual') {
                     <div class="field-group">
                       <label class="field-label">MyKad number <span class="req">*</span></label>
@@ -561,11 +551,11 @@
                     <input formControlName="postcode" type="text" class="field-input">
                   </div>
                 </div>
-                @if (supplierError()) { <div class="field-error">{{ supplierError() }}</div> }
+                @if (partyError()) { <div class="field-error">{{ partyError() }}</div> }
                 <div class="review-actions">
-                  <button type="button" class="btn-back" (click)="newSupplierOpen.set(false)">Cancel</button>
-                  <button type="button" class="btn-continue" [disabled]="savingSupplier()" (click)="saveNewSupplier()">
-                    {{ savingSupplier() ? 'Saving…' : 'Save supplier' }}
+                  <button type="button" class="btn-back" (click)="newPartyOpen.set(false); unmatchedName.set('')">Cancel</button>
+                  <button type="button" class="btn-continue" [disabled]="savingParty()" (click)="saveNewParty()">
+                    {{ savingParty() ? 'Saving…' : (isSelfBilled() ? 'Save supplier' : 'Save customer') }}
                   </button>
                 </div>
               </div>
