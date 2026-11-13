@@ -20,6 +20,7 @@ export const getInvoicesByCompanyService = async (
     limit = 20,
     unapprovedOnly = false,
     createdByMe = null,
+    includeSelfBilled = false,
   } = {},
 ) => {
   const offset = (page - 1) * limit;
@@ -31,10 +32,12 @@ export const getInvoicesByCompanyService = async (
     where += ` AND i.status = $${params.length}`;
   }
   if (typeCode) {
-    // "01,11" lists a document kind together with its self-billed twin, so a
-    // self-billed invoice shows under Invoices, a self-billed credit note
-    // under Credit Notes, and so on.
+    // typeCode may be a comma list. includeSelfBilled adds each kind's
+    // self-billed twin, so a self-billed invoice shows under Invoices, a
+    // self-billed credit note under Credit Notes, and so on.
+    const SELF_BILLED = { "01": "11", "02": "12", "03": "13", "04": "14" };
     const codes = String(typeCode).split(",").map((c) => c.trim()).filter(Boolean);
+    if (includeSelfBilled) codes.push(...codes.map((c) => SELF_BILLED[c]).filter(Boolean));
     params.push(codes);
     where += ` AND i.type_code = ANY($${params.length}::text[])`;
   }

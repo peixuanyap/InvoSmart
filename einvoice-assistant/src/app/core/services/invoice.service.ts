@@ -182,6 +182,8 @@ export interface InvoiceListParams {
   limit?: number;
   unapprovedOnly?: boolean;
   createdByMe?: boolean;
+  /** Also list the self-billed twin of typeCode (01 → 01 and 11). */
+  includeSelfBilled?: boolean;
 }
 
 @Injectable({
@@ -221,6 +223,7 @@ export class InvoiceService {
     if (params.limit) httpParams = httpParams.set('limit', params.limit.toString());
     if (params.unapprovedOnly) httpParams = httpParams.set('unapprovedOnly', 'true');
     if (params.createdByMe) httpParams = httpParams.set('createdByMe', 'true');
+    if (params.includeSelfBilled) httpParams = httpParams.set('includeSelfBilled', 'true');
 
     return this.http
       .get<ApiResponse<InvoiceListResponse>>(this.api, { params: httpParams })

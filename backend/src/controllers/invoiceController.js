@@ -192,6 +192,7 @@ export const getInvoices = async (req, res, next) => {
       limit,
       unapprovedOnly,
       createdByMe,
+      includeSelfBilled,
     } = req.query;
     const [result, stats] = await Promise.all([
       getInvoicesByCompanyService(companyId, {
@@ -202,6 +203,7 @@ export const getInvoices = async (req, res, next) => {
         limit: parseInt(limit) || 20,
         unapprovedOnly: unapprovedOnly === "true",
         createdByMe: createdByMe === "true" ? req.user.id : null,
+        includeSelfBilled: includeSelfBilled === "true",
       }),
       getInvoiceStatsService(companyId, createdByMe === "true" ? req.user.id : null),
     ]);

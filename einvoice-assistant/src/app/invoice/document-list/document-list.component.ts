@@ -1,5 +1,4 @@
 import { Component, Input, OnInit, signal, computed, inject, HostListener } from '@angular/core';
-import { withSelfBilled } from '../../core/services/document-route';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule, Router } from '@angular/router';
@@ -208,7 +207,8 @@ export class DocumentListComponent implements OnInit {
   loadDocuments() {
     this.loading.set(true);
     const params: any = {
-      typeCode: withSelfBilled(this.cfg().typeCode),
+      typeCode: this.cfg().typeCode,
+      includeSelfBilled: true,
       page: this.currentPage(),
       limit: this.pageSize,
     };
