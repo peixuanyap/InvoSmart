@@ -98,9 +98,13 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* ── Tables ── */
 .table-scroll { overflow-x: auto; }
-.tbl { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
-.tbl th { text-align: left; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--gray-500); font-weight: 600; padding: 8px 8px; border-bottom: 1px solid var(--gray-200); background: var(--gray-50); white-space: nowrap; }
-.tbl td { padding: 6px 8px; border-bottom: 1px solid var(--gray-100); vertical-align: top; color: var(--gray-700); }
+.tbl { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+/* Same spacing as the Invoices table (document-list .doc-table). */
+.tbl th { text-align: left; font-size: 0.75rem; color: var(--gray-500); font-weight: 600; padding: 12px 16px; border-bottom: 1px solid var(--gray-200); background: var(--gray-50); white-space: nowrap; }
+.tbl td { padding: 14px 16px; border-bottom: 1px solid var(--gray-100); vertical-align: middle; color: var(--gray-700); }
+.tbl tr:last-child td { border-bottom: none; }
+.tbl th.num { text-align: right; }
+.tbl td .muted { margin-top: 2px; }
 .tbl tr.clickable { cursor: pointer; }
 .tbl tr.clickable:hover td { background: var(--gray-50); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
