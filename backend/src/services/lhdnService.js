@@ -465,8 +465,29 @@ export const rejectDocument = async (uuid, reason) => {
     );
     return res.data;
   } catch (e) {
-    throw translateLhdnError(e);
+    throw rejectError(e);
   }
+};
+
+// The Reject Document errors a buyer can act on, in plain words.
+const REJECT_ERRORS = {
+  OperationPeriodOver: "The 72-hour rejection window has closed. Ask the supplier for a credit, debit or refund note instead.",
+  IncorrectState: "This document is no longer Valid on MyInvois, so it cannot be rejected.",
+  ActiveReferencingDocuments: "Another document (such as a credit note) refers to this one. Reject that document first.",
+};
+const rejectError = (e) => {
+  const err = translateLhdnError(e);
+  const body = e.response?.data;
+  const code = body?.error?.code || body?.code || body?.error?.error;
+  const text = JSON.stringify(body || "");
+  const known = Object.keys(REJECT_ERRORS).find((k) => k === code || text.includes(k));
+  if (known) {
+    err.message = REJECT_ERRORS[known];
+    err.statusCode = 400;
+  } else if (e.response?.status === 403) {
+    err.message = "MyInvois says this company is not the recipient of the document.";
+  }
+  return err;
 };
 
 // ── Get Recent Documents ──────────────────────────────────────
@@ -492,4 +513,20 @@ export const getRecentDocuments = async ({ direction = "Received", from, to, pag
   } catch (e) {
     throw translateLhdnError(e);
   }
+};
+
+/**
+ * Every page of Get Recent Documents for one query. LHDN recommends at most
+ * 12 requests a minute, so pages are spaced 5 s apart and capped.
+ */
+export const getAllRecentDocuments = async (query, { maxPages = 5, gapMs = 5000 } = {}) => {
+  const all = [];
+  for (let pageNo = 1; pageNo <= maxPages; pageNo++) {
+    if (pageNo > 1) await new Promise((r) => setTimeout(r, gapMs));
+    const data = await getRecentDocuments({ ...query, pageNo });
+    all.push(...(data?.result || []));
+    const totalPages = Number(data?.metadata?.totalPages) || 1;
+    if (pageNo >= totalPages) break;
+  }
+  return all;
 };

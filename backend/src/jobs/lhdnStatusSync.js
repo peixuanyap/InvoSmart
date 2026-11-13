@@ -12,7 +12,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import pool from '../config/db.js';
-import { getDocumentDetails, getRecentDocuments } from '../services/lhdnService.js';
+import { getDocumentDetails, getAllRecentDocuments } from '../services/lhdnService.js';
 import { notify, NOTIFY, usersWithPermission } from '../services/notificationService.js';
 
 const HOURS = 36e5;
@@ -67,13 +67,13 @@ export const syncPendingVerdicts = async () => {
 /** 2. Rejection requests from buyers on documents we sent. */
 export const syncRejectionRequests = async () => {
   const now = Date.now();
-  const data = await getRecentDocuments({
+  const docs = await getAllRecentDocuments({
     direction: 'Sent',
     from: new Date(now - 96 * HOURS),
     to: new Date(now),
     status: 'Valid',
   });
-  for (const doc of data?.result || []) {
+  for (const doc of docs) {
     if (!doc.rejectRequestDateTime) continue;
     const { rows } = await pool.query(
       `UPDATE invoices SET lhdn_rejection_requested_at = $2::timestamp,
@@ -99,12 +99,11 @@ export const syncRejectionRequests = async () => {
 /** 3. Documents received by our companies (matched on buyer TIN). */
 export const syncReceivedDocuments = async () => {
   const now = Date.now();
-  const data = await getRecentDocuments({
+  const docs = await getAllRecentDocuments({
     direction: 'Received',
     from: new Date(now - 7 * 24 * HOURS),
     to: new Date(now),
   });
-  const docs = data?.result || [];
   if (!docs.length) return 0;
   const { rows: companies } = await pool.query(`SELECT id, UPPER(tin) AS tin FROM companies`);
   const byTin = new Map(companies.map((c) => [c.tin, c.id]));
