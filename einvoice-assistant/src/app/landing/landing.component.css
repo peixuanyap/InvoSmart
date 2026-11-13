@@ -4,14 +4,10 @@
   --purple:   #6B5CE7;
   --purple-d: #5346c7;
   --purple-l: #ede9fe;
-  --blue:     #2563eb;
   --blue-l:   #dbeafe;
-  --teal:     #0d9488;
   --teal-l:   #ccfbf1;
   --amber:    #d97706;
   --amber-l:  #fef3c7;
-  --pink:     #db2777;
-  --pink-l:   #fce7f3;
   --green:    #16a34a;
   --green-l:  #dcfce7;
   --gray-50:  #f9fafb;
@@ -22,15 +18,7 @@
   --gray-500: #6b7280;
   --gray-600: #4b5563;
   --gray-700: #374151;
-  --gray-800: #1f2937;
   --gray-900: #111827;
-  --white:    #ffffff;
-  --indigo:   #4f46e5;
-  --indigo-l: #e0e7ff;
-  --cyan:     #0891b2;
-  --cyan-l:   #cffafe;
-  --orange:   #ea580c;
-  --orange-l: #ffedd5;
   --font:     'Plus Jakarta Sans', -apple-system, sans-serif;
 
   display: block;
@@ -209,7 +197,7 @@
 }
 .steps-row {
   max-width: 1000px; margin: 0 auto;
-  display: flex; align-items: flex-start; justify-content: center;
+  display: flex; align-items: flex-start;
   gap: 0;
 }
 .step-card {
@@ -217,10 +205,10 @@
   max-width: 200px;
 }
 .step-num {
-  width: 44px; height: 44px; border-radius: 50%;
+  width: 44px; height: 44px;
   background: var(--purple); color: var(--white);
   font-size: 18px; font-weight: 800;
-  display: flex; align-items: center; justify-content: center;
+  display: flex;
   margin: 0 auto 14px;
 }
 .step-name {

@@ -5,7 +5,6 @@
   --purple-d:#6d28d9;
   --purple-l:#f5f3ff;
   --blue-l:  #eff6ff;
-  --blue:    #2563eb;
   --gray-50: #f9fafb;
   --gray-100:#f3f4f6;
   --gray-200:#e5e7eb;
@@ -16,7 +15,6 @@
   --gray-900:#111827;
   --red:     #dc2626;
   --red-l:   #fef2f2;
-  --white:   #ffffff;
 }
 
 .page-wrap { padding: 28px 32px; }
@@ -51,12 +49,11 @@
   padding: 20px 22px;
 }
 .card-title {
-  font-size: 0.875rem; font-weight: 700;
-  color: var(--gray-900); margin: 0 0 4px;
+  font-size: 0.875rem; margin: 0 0 4px;
 }
 .card-hint { font-size: 0.78rem; color: var(--gray-500); margin: 0 0 16px; line-height: 1.5; }
 
-.req { color: var(--red); margin-left: 2px; }
+.req { color: var(--red); }
 
 /* ── Category grid — 2 columns with full width ── */
 .category-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -86,10 +83,7 @@
 .cat-desc  { font-size: 0.75rem; color: var(--gray-500); margin-top: 2px; line-height: 1.4; }
 
 /* ── Info box ── */
-.info-box {
-  display: flex; align-items: center;
-  padding: 10px 12px; border-radius: 8px;
-  font-size: 0.8rem; margin-bottom: 12px;
+.info-box { align-items: center; margin-bottom: 12px;
 }
 .info-blue { background: var(--blue-l); color: var(--blue); border: 1px solid #bfdbfe; }
 
@@ -98,7 +92,7 @@
 .field-group:last-child { margin-bottom: 0; }
 
 .field-label {
-  font-size: 0.78rem; font-weight: 600;
+  font-size: 0.78rem;
   color: var(--gray-700); letter-spacing: 0.02em;
 }
 
@@ -106,7 +100,7 @@
   width: 100%; height: 40px; padding: 0 12px;
   border: 1.5px solid var(--gray-200); border-radius: 9px;
   font-size: 0.875rem; font-family: inherit;
-  color: var(--gray-900); background: #fafafa; outline: none;
+  color: var(--gray-900); background: #fafafa;
   transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
 }
 .field-input:focus { border-color: var(--purple); box-shadow: 0 0 0 3px rgba(124,58,237,0.1); background: var(--white); }
@@ -114,13 +108,12 @@
 .field-input-err { border-color: var(--red) !important; background: var(--red-l) !important; }
 
 .field-select {
-  appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M0 0l6 8 6-8z' fill='%236b7280'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 12px center;
   padding-right: 32px; cursor: pointer;
 }
 
-.field-textarea { height: auto; padding: 10px 12px; resize: vertical; min-height: 72px; }
+.field-textarea { height: auto; padding: 10px 12px; min-height: 72px; }
 
 .field-hint     { font-size: 0.72rem; color: var(--gray-400); }
 .field-hint-err { font-size: 0.72rem; color: var(--red); font-weight: 500; }
@@ -132,23 +125,15 @@
 .action-row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 4px; }
 
 .btn-save {
-  height: 44px; padding: 0 28px;
-  background: linear-gradient(135deg, var(--purple), var(--purple-d));
-  color: white; border: none; border-radius: 10px;
-  font-size: 0.9rem; font-weight: 600; font-family: inherit;
-  cursor: pointer; display: flex; align-items: center; gap: 6px;
-  transition: opacity 0.15s;
+  height: 44px;
+  font-size: 0.9rem;
   box-shadow: 0 4px 12px rgba(109,40,217,0.3);
 }
-.btn-save:hover:not(:disabled) { opacity: 0.9; }
-.btn-save:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .btn-cancel {
   height: 44px; padding: 0 22px;
-  background: var(--white); color: var(--gray-700);
-  border: 1.5px solid var(--gray-200); border-radius: 10px;
-  font-size: 0.9rem; font-weight: 600; font-family: inherit;
-  cursor: pointer; transition: background 0.15s;
+  background: var(--white); border-radius: 10px;
+  font-size: 0.9rem; transition: background 0.15s;
 }
 .btn-cancel:hover { background: var(--gray-50); }
 
@@ -161,93 +146,38 @@
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ══ MSIC SEARCHABLE DROPDOWN ═══════════════════════════════ */
-.msic-dropdown { position: relative; }
  
 /* The trigger looks like a regular field-input but is a button */
 .msic-trigger {
-  display: flex; align-items: center; justify-content: space-between;
-  cursor: pointer; text-align: left; gap: 8px;
   /* height matches field-input */
   min-height: 40px; padding: 9px 12px;
 }
- 
-.msic-placeholder { color: var(--gray-400); font-size: 0.875rem; }
-.msic-chevron     { font-size: 18px !important; color: var(--gray-400); flex-shrink: 0; }
+.msic-chevron     { font-size: 18px !important; }
  
 /* The dropdown panel */
-.msic-panel {
-  position: absolute;
-  top: calc(100% + 4px); left: 0; right: 0;
-  background: var(--white);
-  border: 1.5px solid var(--purple);
-  border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.13);
-  z-index: 200;
-  overflow: hidden;
-}
  
 /* Search input inside panel */
 .msic-search-wrap {
-  display: flex; align-items: center; gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--gray-200);
-  background: var(--gray-50);
   position: sticky; top: 0;
 }
-.msic-search-icon  { font-size: 16px !important; color: var(--gray-400); flex-shrink: 0; }
-.msic-search-input {
-  flex: 1; border: none; outline: none;
-  background: transparent;
-  font-size: 0.82rem; font-family: inherit; color: var(--gray-900);
-}
+.msic-search-icon  { font-size: 16px !important; }
  
 /* Options list */
 .msic-options {
   max-height: 224px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 /* Scrollbar styling */
-.msic-options::-webkit-scrollbar       { width: 5px; }
-.msic-options::-webkit-scrollbar-thumb { background: var(--gray-300); border-radius: 3px; }
  
 /* Each option row */
 .msic-option {
-  display: flex; align-items: baseline; gap: 8px;
   padding: 9px 14px;
-  cursor: pointer; font-size: 0.82rem;
-  border-bottom: 1px solid var(--gray-100);
-  transition: background 0.1s;
 }
-.msic-option:last-child { border-bottom: none; }
-.msic-option:hover      { background: var(--purple-light); }
  
 /* Currently selected option */
-.msic-selected {
-  background: var(--purple-light);
-  color: var(--purple);
-  font-weight: 600;
-}
  
 /* Parts of each option */
-.msic-code {
-  font-weight: 700; color: var(--purple);
-  flex-shrink: 0; font-size: 0.78rem;
-  min-width: 48px;
-}
-.msic-desc { flex: 1; color: var(--gray-700); }
-.msic-cat  { font-size: 0.68rem; color: var(--gray-400); flex-shrink: 0; }
- 
-.msic-empty {
-  padding: 20px; text-align: center;
-  color: var(--gray-400); font-size: 0.82rem;
-}
  
 /* Invisible full-screen backdrop — clicking outside closes dropdown */
-.msic-backdrop {
-  position: fixed; inset: 0; z-index: 199;
-  background: transparent;
-}
 
 /* ── Responsive ── */
 @media (max-width: 600px) {

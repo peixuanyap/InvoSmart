@@ -2,8 +2,6 @@
 
 :host {
   --purple: #7c3aed;
-  --indigo: #4f46e5;
-  --blue: #2563eb;
   --amber: #d97706;
   --green: #16a34a;
   --red: #dc2626;
@@ -14,7 +12,6 @@
   --gray-500: #6b7280;
   --gray-700: #374151;
   --gray-900: #111827;
-  --white: #ffffff;
 }
 
 .page-wrap {
@@ -60,7 +57,6 @@
 
 /* ── Stat cards ── */
 .stats-grid {
-  display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 16px;
   margin-bottom: 24px;
@@ -77,9 +73,6 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   margin-bottom: 12px;
 }
 .stat-icon .material-icons {
@@ -116,9 +109,6 @@
 
 /* ── Table card ── */
 .table-card {
-  background: var(--white);
-  border: 1px solid var(--gray-200);
-  border-radius: 12px;
   overflow-x: auto;
 }
 
@@ -162,13 +152,11 @@
   padding: 40px;
   text-align: center;
   color: var(--gray-500);
-  font-size: 0.875rem;
 }
 
 /* ── Data table ── */
 .table-scroll {
   width: 100%;
-  overflow-x: auto;
 }
 
 .data-table {
@@ -328,14 +316,9 @@
 
 /* ══ MODAL ══════════════════════════════════════════════════════ */
 .modal-backdrop {
-  position: fixed;
-  inset: 0;
   background: rgba(0, 0, 0, 0.45);
-  display: flex;
   align-items: flex-start;
-  justify-content: center;
   padding: 40px 16px;
-  z-index: 1000;
   overflow-y: auto;
 }
 
@@ -360,39 +343,15 @@
 }
 
 .modal-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
   padding: 24px 24px 0;
 }
 
 .modal-title {
   font-size: 1.25rem;
-  font-weight: 700;
-  color: var(--gray-900);
   margin: 0 0 4px;
 }
 .modal-sub {
   font-size: 0.82rem;
-  color: var(--gray-500);
-}
-
-.modal-close {
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: var(--gray-400);
-  padding: 2px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  transition: background 0.15s;
-  flex-shrink: 0;
-  margin-left: 12px;
-}
-.modal-close:hover {
-  background: var(--gray-100);
-  color: var(--gray-700);
 }
 .modal-close .material-icons {
   font-size: 20px;
@@ -404,7 +363,6 @@
 
 .form-section {
   font-size: 0.875rem;
-  font-weight: 700;
   color: var(--gray-900);
   padding: 14px 16px;
   background: var(--gray-50);
@@ -422,12 +380,10 @@
 }
 .field-label {
   font-size: 0.78rem;
-  font-weight: 600;
   color: var(--gray-700);
 }
 .req {
   color: var(--red);
-  margin-left: 2px;
 }
 
 .field-input {
@@ -439,7 +395,6 @@
   font-family: inherit;
   color: var(--gray-900);
   background: var(--white);
-  outline: none;
   transition:
     border-color 0.2s,
     box-shadow 0.2s;
@@ -453,14 +408,12 @@
   background: #fef2f2;
 }
 .field-select {
-  appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M0 0l6 8 6-8z' fill='%236b7280'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
   padding-right: 32px;
 }
 .field-textarea {
-  resize: vertical;
   min-height: 72px;
 }
 .field-hint {
@@ -536,48 +489,13 @@
 }
 
 /* ── Modal footer ── */
-.modal-footer {
-  display: flex;
-  gap: 10px;
-  margin-top: 20px;
-}
-
-.btn-send {
-  flex: 1;
-  height: 46px;
-  background: linear-gradient(135deg, #7c3aed, #6d28d9);
-  color: white;
-  border: none;
-  border-radius: 10px;
-  font-size: 0.9rem;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  transition: opacity 0.15s;
-}
-.btn-send:hover:not(:disabled) {
-  opacity: 0.9;
-}
-.btn-send:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
 
 .btn-cancel {
   padding: 0 24px;
   height: 46px;
   background: white;
-  color: var(--gray-700);
-  border: 1.5px solid var(--gray-200);
   border-radius: 10px;
   font-size: 0.9rem;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
   transition: background 0.15s;
 }
 .btn-cancel:hover {
@@ -651,7 +569,6 @@
 
 /* Higher z-index than invite/edit modals (1000) so it layers above */
 .confirm-backdrop {
-  z-index: 1100;
   align-items: center; /* vertically centre — unlike invite modal which is top-aligned */
   padding: 24px 16px;
 }
@@ -697,24 +614,9 @@
   color: var(--gray-900);
   margin: 0 0 8px;
 }
-.confirm-message {
-  font-size: 0.875rem;
-  color: var(--gray-700);
-  margin: 0 0 6px;
-  line-height: 1.5;
-}
-.confirm-detail {
-  font-size: 0.78rem;
-  color: var(--gray-500);
-  margin: 0 0 24px;
-  line-height: 1.5;
-}
 
 /* Action buttons */
 .confirm-actions {
-  display: flex;
-  gap: 10px;
-  justify-content: center;
   margin-top: 24px;
 }
 
@@ -772,23 +674,15 @@
 
 /* ══ FILTER BAR ══════════════════════════════════════════════════ */
 .filter-card {
-  background: var(--white);
-  border: 1px solid var(--gray-200);
-  border-radius: 12px;
   padding: 14px 16px;
   margin-bottom: 16px;
 }
 
 .filter-row {
-  display: flex;
-  align-items: flex-end;
   gap: 10px;
-  flex-wrap: wrap;
 }
 
 .filter-group {
-  display: flex;
-  flex-direction: column;
   gap: 5px;
   min-width: 0;
 }
@@ -799,9 +693,6 @@
 }
 
 .filter-label {
-  font-size: 0.65rem;
-  font-weight: 700;
-  color: var(--gray-400);
   letter-spacing: 0.06em;
 }
 
@@ -824,14 +715,9 @@
   padding: 0 10px;
   border: 1.5px solid var(--gray-200);
   border-radius: 8px;
-  font-size: 0.82rem;
-  font-family: inherit;
-  color: var(--gray-900);
   background: var(--white);
-  outline: none;
   transition: border-color 0.2s;
   box-sizing: border-box;
-  width: 100%;
 }
 .filter-input:focus {
   border-color: var(--purple);
@@ -843,7 +729,6 @@
 }
 
 .filter-select {
-  appearance: none;
   cursor: pointer;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7'%3E%3Cpath d='M0 0l5 7 5-7z' fill='%236b7280'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
@@ -854,40 +739,25 @@
 
 /* Apply / Clear buttons */
 .filter-btns {
-  display: flex;
-  gap: 6px;
-  align-items: flex-end;
   padding-bottom: 0;
 }
 
 .btn-clear-filter {
-  height: 36px;
   padding: 0 14px;
-  background: var(--white);
-  color: var(--gray-500);
   border: 1.5px solid var(--gray-200);
   border-radius: 8px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
   transition: background 0.15s;
   white-space: nowrap;
 }
 .btn-clear-filter:hover {
-  background: var(--gray-50);
   color: var(--gray-700);
 }
 
 /* ── Active filter chips ── */
 .chips-row {
-  display: flex;
-  align-items: center;
   gap: 7px;
-  flex-wrap: wrap;
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px solid var(--gray-100);
 }
 
 .chips-label {
@@ -913,11 +783,9 @@
 .chip-remove {
   background: none;
   border: none;
-  cursor: pointer;
   color: var(--purple);
   font-size: 10px;
   padding: 0;
-  line-height: 1;
   opacity: 0.6;
   transition: opacity 0.15s;
 }
@@ -926,13 +794,8 @@
 }
 
 .btn-clear-all {
-  background: none;
-  border: none;
-  cursor: pointer;
   color: var(--gray-400);
   font-size: 0.72rem;
-  font-weight: 600;
-  font-family: inherit;
   padding: 0;
   transition: color 0.15s;
 }
@@ -950,7 +813,6 @@
 
 .table-footer {
   padding: 12px 20px;
-  border-top: 1px solid var(--gray-100);
   font-size: 0.78rem;
   color: var(--gray-400);
 }
@@ -966,10 +828,6 @@
 /* ── Empty state ── */
 .empty-state {
   padding: 56px 20px;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
   gap: 6px;
 }
 .empty-icon {
