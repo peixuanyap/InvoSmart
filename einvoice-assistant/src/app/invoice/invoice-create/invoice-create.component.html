@@ -779,7 +779,7 @@
                 <!--
                   From lhdn.currencyCodes — saves Code "MYR", displays "MYR — Malaysian Ringgit"
                 -->
-                <select formControlName="currency" class="field-input field-select">
+                <select formControlName="currency" class="field-input field-select" (change)="refreshRate()">
                   @for (c of currencyCodes; track c.Code) {
                     <option [value]="c.Code">{{ c.Code }} — {{ c.Description }}</option>
                   }
@@ -787,9 +787,21 @@
               </div>
               <div class="field-group">
                 <label class="field-label">Exchange Rate</label>
-                <input formControlName="exchangeRate" type="number" min="0" step="0.0001"
-                       class="field-input" placeholder="1.0000">
-                <span class="field-hint">Set to 1 when currency is MYR</span>
+                <div class="rate-row">
+                  <input formControlName="exchangeRate" type="number" min="0" step="0.000001"
+                         class="field-input" placeholder="1.0000">
+                  @if (form.value.currency !== 'MYR') {
+                    <button type="button" class="rate-btn" (click)="refreshRate()" [disabled]="rateLoading()"
+                            title="Get today's Bank Negara rate">
+                      <span class="material-icons" [class.spin]="rateLoading()">sync</span>
+                    </button>
+                  }
+                </div>
+                @if (rateNote()) {
+                  <span class="field-hint" [class.rate-err]="rateError()">{{ rateNote() }}</span>
+                } @else {
+                  <span class="field-hint">RM per 1 unit of the currency; 1 for MYR</span>
+                }
               </div>
             </div>
             <div class="field-group">

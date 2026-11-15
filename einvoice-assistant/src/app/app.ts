@@ -36,6 +36,18 @@ const SHELL_ROUTES = [
 export class App implements OnInit, OnDestroy {
   // Plain boolean — HTML uses [class.sidebar-collapsed]="sidebarCollapsed" (no call needed)
   sidebarCollapsed = false;
+  /** Phones and small tablets: the sidebar slides in over the page. */
+  mobileNavOpen = signal(false);
+
+  /** The menu button: slide-in sidebar on small screens, collapse on desktop. */
+  toggleNav() {
+    if (window.matchMedia('(max-width: 900px)').matches) {
+      this.sidebarCollapsed = false;
+      this.mobileNavOpen.update((v) => !v);
+    } else {
+      this.sidebarCollapsed = !this.sidebarCollapsed;
+    }
+  }
 
   logoutConfirm = signal(false);
   processingLogout = signal(false);
@@ -219,6 +231,7 @@ export class App implements OnInit, OnDestroy {
 
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe((e: any) => {
       this.currentRoute.set(e.urlAfterRedirects);
+      this.mobileNavOpen.set(false);
       if (this.currentUser()) this.refreshBadges();
     });
   }

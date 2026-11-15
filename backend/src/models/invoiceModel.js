@@ -1222,15 +1222,30 @@ export const getInvoiceStatsService = async (companyId, createdBy = null) => {
 // the verdict LHDN returned (Valid / Invalid / Submitted / Cancelled). The
 // dashboard reports the LHDN view where one exists and falls back to the
 // workflow state otherwise.
-export const getDashboardDataService = async (companyId, { months = 12 } = {}) => {
+//
+// Period filter (optional): `range` limits every widget except "needs
+// attention" to documents whose issue date falls in [from, to), and the chart
+// is bucketed by `trunc` (month for a year, day for a month or week). Without a
+// range the dashboard covers all documents and charts the last `months` months
+// by creation date, as before.
+export const getDashboardDataService = async (companyId, { months = 12, range = null } = {}) => {
+  const series = range
+    ? { from: range.from, last: range.last, step: range.trunc === 'month' ? '1 month' : '1 day', trunc: range.trunc, fmt: range.labelFmt, byIssue: true }
+    : { from: null, last: null, step: '1 month', trunc: 'month', fmt: 'Mon', byIssue: false };
   const { rows } = await pool.query(
     `
-    WITH base AS (
+    WITH base_all AS (
       SELECT i.*,
              c.name AS client_name
         FROM invoices i
         LEFT JOIN clients c ON c.id = i.client_id
        WHERE i.company_id = $1
+    ),
+    -- The documents in the chosen period (all of them when no period is set)
+    base AS (
+      SELECT * FROM base_all
+       WHERE ($3::date IS NULL OR issue_date >= $3::date)
+         AND ($4::date IS NULL OR issue_date <  $4::date)
     ),
     -- Headline counters
     totals AS (
@@ -1255,23 +1270,24 @@ export const getDashboardDataService = async (companyId, { months = 12 } = {}) =
           WHERE status IN ('submitted','validated')), 0)                   AS total_tax
       FROM base
     ),
-    -- Submissions per month, zero-filled so the chart never has gaps
+    -- Submissions per bucket (month or day), zero-filled so the chart never
+    -- has gaps. Without a period: the last $2 months.
     month_series AS (
       SELECT generate_series(
-               date_trunc('month', CURRENT_DATE) - ($2::int - 1) * INTERVAL '1 month',
-               date_trunc('month', CURRENT_DATE),
-               INTERVAL '1 month'
+               COALESCE($5::timestamp, date_trunc('month', CURRENT_DATE) - ($2::int - 1) * INTERVAL '1 month'),
+               COALESCE($6::timestamp, date_trunc('month', CURRENT_DATE)),
+               $7::interval
              ) AS m
     ),
     monthly AS (
       SELECT
-        to_char(ms.m, 'Mon')                                              AS label,
-        to_char(ms.m, 'YYYY-MM')                                          AS ym,
+        to_char(ms.m, $9)                                                 AS label,
+        to_char(ms.m, 'YYYY-MM-DD')                                       AS ym,
         COUNT(b.id) FILTER (WHERE b.status IN ('submitted','validated'))   AS submitted,
         COUNT(b.id) FILTER (WHERE b.lhdn_status = 'Valid')                 AS valid
       FROM month_series ms
       LEFT JOIN base b
-        ON date_trunc('month', b.created_at) = ms.m
+        ON date_trunc($8, CASE WHEN $10::boolean THEN b.issue_date::timestamp ELSE b.created_at END) = ms.m
       GROUP BY ms.m
       ORDER BY ms.m
     ),
@@ -1317,7 +1333,7 @@ export const getDashboardDataService = async (companyId, { months = 12 } = {}) =
                       CASE WHEN status = 'submitted'
                            THEN 'Awaiting LHDN validation' END) AS reason,
              updated_at
-        FROM base
+        FROM base_all
        WHERE lhdn_status = 'Invalid'
           OR status IN ('rejected','submitted')
        ORDER BY updated_at DESC
@@ -1342,7 +1358,8 @@ export const getDashboardDataService = async (companyId, { months = 12 } = {}) =
       (SELECT json_agg(a)               FROM attention a)                  AS attention,
       (SELECT json_agg(r)               FROM recent r)                     AS recent
     `,
-    [companyId, months],
+    [companyId, months, range?.from ?? null, range?.to ?? null,
+     series.from, series.last, series.step, series.trunc, series.fmt, series.byIssue],
   );
 
   const r = rows[0] || {};

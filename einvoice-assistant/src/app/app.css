@@ -637,3 +637,36 @@
 }
 .notif-x:hover { color: #6B7280; background: rgba(0,0,0,.05); }
 .notif-x .material-icons { font-size: 15px !important; }
+/* ══ PHONES AND SMALL TABLETS ═════════════════════════════════════
+   The sidebar becomes a slide-in drawer opened by the menu button, and the
+   page gets the full width. */
+.mobile-nav-backdrop { display: none; }
+
+@media (max-width: 900px) {
+  .sidebar,
+  .sidebar-collapsed .sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 200;
+    width: 260px;
+    transform: translateX(-100%);
+    transition: transform 0.25s ease;
+    box-shadow: 0 0 40px rgba(15, 23, 42, 0.18);
+  }
+  .mobile-nav-open .sidebar { transform: translateX(0); }
+  .mobile-nav-open .mobile-nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 190;
+    background: rgba(15, 23, 42, 0.4);
+  }
+  .topbar { padding: 0 12px; gap: 8px; }
+  .topbar-right { gap: 8px; min-width: 0; flex: 1; justify-content: flex-end; }
+  .topbar-search { width: auto; flex: 1; min-width: 0; max-width: 320px; }
+  .topbar-search-input { min-width: 0; }
+  .notif-panel { position: fixed; top: 60px; left: 12px; right: 12px; width: auto; max-width: none; }
+  .page-content { padding: 16px 12px; }
+}

@@ -674,3 +674,16 @@ select option[value="__add__"] {
 .radio-row { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .field-invalid { border-color: #dc2626 !important; }
 .extracted-ignored { opacity: 0.55; }
+
+/* Exchange rate with a "fetch today's rate" button */
+.rate-row { display: flex; gap: 6px; }
+.rate-row .field-input { flex: 1; min-width: 0; }
+.rate-btn {
+  flex-shrink: 0; width: 38px; border: 1.5px solid var(--gray-200, #e5e7eb); border-radius: 8px;
+  background: #fff; color: var(--gray-500, #6b7280); cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.rate-btn:hover:not(:disabled) { color: #7c3aed; border-color: #c4b5fd; }
+.rate-btn .material-icons { font-size: 18px; }
+.rate-btn .spin { animation: rate-spin 0.8s linear infinite; }
+@keyframes rate-spin { to { transform: rotate(360deg); } }
+.rate-err { color: #dc2626; }

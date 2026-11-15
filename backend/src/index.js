@@ -13,6 +13,7 @@ import notificationRoutes from './routes/notificationRoutes.js';
 import aiRoutes from './routes/aiRoutes.js';
 import consolidationRoutes from './routes/consolidationRoutes.js';
 import receivedDocumentRoutes from './routes/receivedDocumentRoutes.js';
+import exchangeRateRoutes from './routes/exchangeRateRoutes.js';
 import { startBackgroundJobs } from './jobs/index.js';
 import errorHandling from './middlewares/errorHandler.js';
 import initDatabase from './data/initDatabase.js';
@@ -49,6 +50,7 @@ app.use('/api/invoices', invoiceRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/received-documents', receivedDocumentRoutes);
+app.use('/api/exchange-rates', exchangeRateRoutes);
 
 initDatabase()
   .then(() => runMigrations())

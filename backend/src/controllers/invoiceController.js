@@ -1,3 +1,4 @@
+import { dashboardRange } from "../services/dashboardRange.js";
 import {
   getInvoiceByIdService,
   getInvoicesByCompanyService,
@@ -745,7 +746,11 @@ export const getDashboard = async (req, res, next) => {
   try {
     const companyId = req.user.company_id;
     const months = Math.min(Math.max(parseInt(req.query.months) || 12, 1), 24);
-    const data = await getDashboardDataService(companyId, { months });
+    // ?period=year|month|week&date=YYYY-MM-DD picks the calendar year, month or
+    // Monday-to-Sunday week containing `date` (default: today in Malaysia).
+    const range = dashboardRange(req.query.period, req.query.date);
+    if (req.query.period && !range) return handleResponse(res, 400, "period must be year, month or week, and date YYYY-MM-DD");
+    const data = await getDashboardDataService(companyId, { months, range });
 
     const t = data.totals || {};
     const n = (v) => Number(v || 0);
@@ -775,6 +780,9 @@ export const getDashboard = async (req, res, next) => {
     const topCount = Math.max(...data.topClients.map((c) => n(c.count)), 1);
 
     return handleResponse(res, 200, "Dashboard data retrieved", {
+      period: range
+        ? { type: range.type, from: range.from, to: range.lastDay, label: range.label }
+        : { type: "all", from: null, to: null, label: "All time" },
       totals: {
         total: n(t.total),
         submitted,

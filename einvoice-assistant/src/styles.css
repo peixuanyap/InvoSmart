@@ -1210,7 +1210,7 @@ button { font-family: inherit; }
 
 .body-grid {
   display: grid;
-  grid-template-columns: 1fr 300px;
+  grid-template-columns: minmax(0, 1fr) 300px;
   gap: 16px;
   align-items: start;
 }
@@ -1908,4 +1908,11 @@ button { font-family: inherit; }
   .type-tabs {
     overflow-x: auto;
   }
+}
+
+
+/* ══ Small screens ══════════════════════════════════════════════════════════
+   Document detail pages stack their side panel under the main one. */
+@media (max-width: 900px) {
+  .body-grid { grid-template-columns: minmax(0, 1fr); }
 }

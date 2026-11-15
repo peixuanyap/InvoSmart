@@ -358,8 +358,10 @@
 
 /* ── Responsive ── */
 @media (max-width: 760px) {
+  /* minmax(0, 1fr): a wide table scrolls inside its panel instead of
+     stretching the page past the screen. */
   .body-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .hero-meta {
     grid-template-columns: 1fr 1fr;

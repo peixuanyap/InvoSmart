@@ -44,6 +44,24 @@
     }
   </div>
 
+  <!-- ── Period filter ─────────────────────────────────────────── -->
+  <div class="period-bar">
+    <div class="period-seg" role="tablist">
+      @for (p of periodTypes; track p.key) {
+        <button type="button" [class.active]="periodType() === p.key" (click)="setPeriodType(p.key)">{{ p.label }}</button>
+      }
+    </div>
+    <div class="period-nav">
+      <button type="button" class="period-step" (click)="stepPeriod(-1)" [disabled]="loading()" aria-label="Previous period">
+        <span class="material-icons">chevron_left</span>
+      </button>
+      <span class="period-label">{{ periodLabel() || '…' }}</span>
+      <button type="button" class="period-step" (click)="stepPeriod(1)" [disabled]="loading() || atLatest()" aria-label="Next period">
+        <span class="material-icons">chevron_right</span>
+      </button>
+    </div>
+  </div>
+
   <!-- ── 4 Stat cards ──────────────────────────────────────────── -->
   <!-- ── Load states ───────────────────────────────────────────── -->
   @if (loading()) {
@@ -61,8 +79,8 @@
     <div class="dash-state dash-empty">
       <span class="material-icons">receipt_long</span>
       <div class="ds-msg">
-        <div class="de-title">No invoices yet</div>
-        <div class="de-sub">Create your first invoice to start tracking LHDN submissions here.</div>
+        <div class="de-title">No documents in {{ periodLabel() }}</div>
+        <div class="de-sub">Nothing was issued in this period. Pick another period above, or create an invoice.</div>
       </div>
       @if (canUpload()) {
         <button class="btn-retry" (click)="nav('/invoices/new')">Create invoice</button>
@@ -115,21 +133,21 @@
       <span class="material-icons kpi-ico" style="color:#6366F1">receipt_long</span>
       <div class="kpi-label">Total Invoice Value Submitted</div>
       <div class="kpi-val">{{ totalValue() }}</div>
-      <div class="kpi-hint">Face value of all invoices sent to LHDN</div>
+      <div class="kpi-hint">Face value sent to LHDN · {{ periodLabel() }}</div>
     </div>
 
     <div class="kpi-tile">
       <span class="material-icons kpi-ico" style="color:#CA8A04">account_balance</span>
       <div class="kpi-label">Total Tax Amount</div>
       <div class="kpi-val">{{ totalTax() }}</div>
-      <div class="kpi-hint">SST / Service tax across all invoices</div>
+      <div class="kpi-hint">SST / service tax · {{ periodLabel() }}</div>
     </div>
 
     <div class="kpi-tile">
       <span class="material-icons kpi-ico" style="color:#DC2626">block</span>
-      <div class="kpi-label">Cancelled This Month</div>
+      <div class="kpi-label">Cancelled</div>
       <div class="kpi-val">{{ cancelled() }}</div>
-      <div class="kpi-hint">Within 72h cancellation window</div>
+      <div class="kpi-hint">Cancelled within 72h · {{ periodLabel() }}</div>
     </div>
 
   </div>
@@ -141,8 +159,8 @@
     <div class="chart-card span2">
       <div class="chart-hdr">
         <div>
-          <div class="chart-title">Monthly Submissions</div>
-          <div class="chart-sub">Submitted vs Validated · 2026</div>
+          <div class="chart-title">{{ bucketWord() }} Submissions</div>
+          <div class="chart-sub">Submitted vs Validated · {{ periodLabel() }}</div>
         </div>
         <div class="legend-row">
           <span class="leg-dot" style="background:#6366F1"></span><span class="leg-txt">Submitted</span>

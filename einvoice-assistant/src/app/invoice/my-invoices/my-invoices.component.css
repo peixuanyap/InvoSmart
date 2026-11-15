@@ -440,6 +440,12 @@
   }
   .filter-row {
     flex-direction: column;
+    align-items: stretch;
+  }
+  .filter-group,
+  .filter-date,
+  .filter-select {
+    width: 100%;
   }
   .filter-search,
   .filter-status,

@@ -7,7 +7,8 @@
 
 <!-- ══ APP SHELL — sidebar + topbar + content ══════════════════ -->
 @if (showShell()) {
-  <div class="app-shell" [class.sidebar-collapsed]="sidebarCollapsed">
+  <div class="app-shell" [class.sidebar-collapsed]="sidebarCollapsed" [class.mobile-nav-open]="mobileNavOpen()">
+    <div class="mobile-nav-backdrop" (click)="mobileNavOpen.set(false)"></div>
     <!-- ── Sidebar ─────────────────────────────────────────────── -->
     <aside class="sidebar">
       <!-- Logo -->
@@ -234,7 +235,7 @@
       <!-- Topbar -->
       <header class="topbar">
         <div class="topbar-left">
-          <button class="topbar-toggle" (click)="sidebarCollapsed = !sidebarCollapsed">
+          <button class="topbar-toggle" (click)="toggleNav()" aria-label="Menu">
             <span class="material-icons">menu</span>
           </button>
         </div>

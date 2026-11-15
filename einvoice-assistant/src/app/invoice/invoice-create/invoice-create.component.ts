@@ -520,6 +520,46 @@ export class InvoiceCreateComponent implements OnInit {
     });
   }
  
+  // ── Exchange rate (Bank Negara, via the backend) ─────────────────
+  rateLoading = signal(false);
+  /** Where the current rate came from, or why it could not be fetched. */
+  rateNote = signal('');
+  rateError = signal(false);
+
+  /**
+   * Fills the exchange rate with Bank Negara's latest RM rate for the chosen
+   * currency. Called when the user picks a currency (not when an existing
+   * invoice loads, so a saved rate is never overwritten). The user can still
+   * type a different rate.
+   */
+  refreshRate() {
+    const code = String(this.form.get('currency')?.value || 'MYR').toUpperCase();
+    this.rateError.set(false);
+    if (code === 'MYR') {
+      this.form.patchValue({ exchangeRate: 1 });
+      this.rateNote.set('');
+      return;
+    }
+    this.rateLoading.set(true);
+    this.http.get<any>(`${this.api}/exchange-rates/${code}`).subscribe({
+      next: (res) => {
+        const r = res.data;
+        this.rateLoading.set(false);
+        if (this.form.get('currency')?.value !== code) return; // changed meanwhile
+        this.form.patchValue({ exchangeRate: r.rate });
+        this.rateNote.set(`1 ${code} = RM ${r.rate} · ${r.source}${r.date ? ', ' + r.date : ''}`);
+      },
+      error: (e: any) => {
+        this.rateLoading.set(false);
+        if (this.form.get('currency')?.value !== code) return;
+        // Never leave the previous currency's rate in place.
+        this.form.patchValue({ exchangeRate: null });
+        this.rateError.set(true);
+        this.rateNote.set(e.error?.message || 'Could not fetch the rate. Enter it manually.');
+      },
+    });
+  }
+
   numberLoading = signal(false);
   numberConflict = signal(false); // true when 409, prompt user to refresh
 
@@ -539,6 +579,7 @@ export class InvoiceCreateComponent implements OnInit {
             paymentMode:     s.defaultPaymentMode || '03',
             paymentDays:     s.defaultPaymentTerms || 30,
           });
+          if ((s.defaultCurrency || 'MYR') !== 'MYR') this.refreshRate();
           // Apply default tax type and rate to the first item
           if (this.items.length > 0) {
             this.items.at(0).patchValue({
@@ -861,6 +902,7 @@ export class InvoiceCreateComponent implements OnInit {
       roundingEnabled: d.roundingEnabled,
       ...(d.paymentMode ? { paymentMode: d.paymentMode } : {}),
     });
+    if (this.form.get('currency')?.value !== 'MYR') this.refreshRate();
 
     if (d.items.length) {
       while (this.items.length) this.items.removeAt(0);
@@ -987,7 +1029,9 @@ export class InvoiceCreateComponent implements OnInit {
       typeCode:            f.typeCode || '01',
       selfBilledReason:    f.typeCode === '11' ? (f.selfBilledReason || undefined) : undefined,
       currency:            f.currency,
-      exchangeRate:        f.exchangeRate,
+      // Empty for a foreign currency: saved as 0 so the draft keeps, and the
+      // pre-submission check asks for a rate before anything reaches LHDN.
+      exchangeRate:        Number(f.exchangeRate) || (f.currency === 'MYR' ? 1 : 0),
       description:         f.description     || undefined,
       taxOption:           f.taxOption,
       totalExcludingTax:   this.taxExclusiveAmount(),

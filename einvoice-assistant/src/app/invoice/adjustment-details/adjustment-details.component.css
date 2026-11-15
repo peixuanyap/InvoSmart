@@ -342,8 +342,9 @@
 
 /* Responsive */
 @media (max-width: 720px) {
+  /* minmax(0, 1fr): wide content scrolls inside its panel. */
   .body-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .hero-meta {
     grid-template-columns: 1fr 1fr;

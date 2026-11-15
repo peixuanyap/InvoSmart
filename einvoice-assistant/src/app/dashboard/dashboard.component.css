@@ -15,6 +15,22 @@
 .dash-title  { font-size:1.6rem; font-weight:700; color:var(--gray-900); margin:0 0 4px; }
 .dash-sub    { font-size:0.875rem; color:var(--gray-500); margin:0; }
 
+/* ── Period filter ── */
+.period-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin:-8px 0 18px; }
+.period-seg { display:inline-flex; background:var(--white); border:1px solid var(--gray-200); border-radius:10px; padding:3px; }
+.period-seg button { border:0; background:transparent; padding:7px 16px; border-radius:8px; font:inherit; font-size:0.82rem; font-weight:600; color:var(--gray-500); cursor:pointer; }
+.period-seg button.active { background:var(--purple-50, #f5f3ff); color:var(--purple-600, #7c3aed); }
+.period-nav { display:inline-flex; align-items:center; gap:6px; background:var(--white); border:1px solid var(--gray-200); border-radius:10px; padding:3px; }
+.period-label { min-width:150px; text-align:center; font-size:0.85rem; font-weight:600; color:var(--gray-700); }
+.period-step { width:32px; height:32px; display:flex; align-items:center; justify-content:center; border:0; border-radius:8px; background:transparent; color:var(--gray-500); cursor:pointer; }
+.period-step:hover:not(:disabled) { background:var(--gray-100); color:var(--gray-900); }
+.period-step:disabled { opacity:0.35; cursor:default; }
+@media (max-width:600px) {
+  .period-bar { flex-direction:column; align-items:stretch; }
+  .period-seg button { flex:1; }
+  .period-nav { justify-content:space-between; }
+}
+
 .btn-create {
   display:flex; align-items:center; gap:6px;
   background:linear-gradient(135deg,#7c3aed,#6d28d9); color:white;
@@ -277,9 +293,11 @@
 }
 @media (max-width:900px) {
   .stats-grid       { grid-template-columns:repeat(2,1fr); }
-  .charts-row-main  { grid-template-columns:1fr; }
-  .charts-row-3     { grid-template-columns:1fr; }
-  .charts-row-2     { grid-template-columns:1fr; }
+  .charts-row-main  { grid-template-columns:minmax(0,1fr); }
+  .charts-row-3     { grid-template-columns:minmax(0,1fr); }
+  .charts-row-2     { grid-template-columns:minmax(0,1fr); }
+  /* Recent documents: scroll sideways inside the card */
+  .rec-table        { display:block; overflow-x:auto; white-space:nowrap; }
   .kpi-strip        { grid-template-columns:1fr; }
   .page-wrap        { padding:16px; }
 }

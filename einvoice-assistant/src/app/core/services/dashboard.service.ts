@@ -84,7 +84,18 @@ export interface RecentItem {
   date: string;
 }
 
+export type DashboardPeriodType = 'year' | 'month' | 'week';
+
+/** The period the figures cover, as the backend resolved it. */
+export interface DashboardPeriod {
+  type: DashboardPeriodType | 'all';
+  from: string | null; // YYYY-MM-DD
+  to: string | null;   // last day, inclusive
+  label: string;
+}
+
 export interface DashboardData {
+  period: DashboardPeriod;
   totals: DashboardTotals;
   monthly: MonthlySeries;
   statusBreakdown: StatusSlice[];
@@ -104,11 +115,16 @@ export class DashboardService {
    * Every figure the dashboard renders, in one request.
    * @param months how many months of history the trend chart covers (1–24)
    */
-  getDashboard(months = 12): Observable<DashboardData> {
+  /**
+   * period + date: the calendar year, month or Monday-to-Sunday week that
+   * contains `date` (YYYY-MM-DD). Without them: all documents, last 12 months.
+   */
+  getDashboard(period?: DashboardPeriodType, date?: string): Observable<DashboardData> {
+    let params = new HttpParams().set('months', 12);
+    if (period) params = params.set('period', period);
+    if (date) params = params.set('date', date);
     return this.http
-      .get<ApiResponse<DashboardData>>(`${this.api}/dashboard`, {
-        params: new HttpParams().set('months', months),
-      })
+      .get<ApiResponse<DashboardData>>(`${this.api}/dashboard`, { params })
       .pipe(map((res) => res.data));
   }
 }
