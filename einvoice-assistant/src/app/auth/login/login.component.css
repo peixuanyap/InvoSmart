@@ -5,7 +5,6 @@
   --purple-600: #6d28d9;
   --purple-500: #7c3aed;
   --purple-400: #8b5cf6;
-  --purple-100: #ede9fe;
   --purple-50:  #f5f3ff;
   --gray-900:   #111827;
   --gray-700:   #374151;
@@ -14,7 +13,6 @@
   --gray-100:   #f3f4f6;
   --red-500:    #ef4444;
   --red-50:     #fef2f2;
-  --white:      #ffffff;
 
   display: block;
   height: 100dvh;
@@ -26,7 +24,6 @@
   min-height: 100dvh;
   display: flex;
   align-items: center;
-  justify-content: center;
   padding: 24px 16px;
   background:
     radial-gradient(ellipse 80% 60% at 10% 10%, rgba(139, 92, 246, 0.12) 0%, transparent 60%),
@@ -38,8 +35,6 @@
 .auth-card {
   width: 100%;
   max-width: 420px;
-  background: var(--white);
-  border-radius: 20px;
   padding: 40px 36px 32px;
   box-shadow:
     0 0 0 1px rgba(109, 40, 217, 0.06),
@@ -56,19 +51,13 @@
 
 /* ── Logo / Header ── */
 .auth-logo-wrap {
-  text-align: center;
   margin-bottom: 32px;
   animation: fadeUp 0.4s 0.05s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .auth-logo-icon {
-  width: 56px;
   height: 56px;
-  background: linear-gradient(135deg, var(--purple-500), var(--purple-400));
-  border-radius: 14px;
   display: flex;
-  align-items: center;
-  justify-content: center;
   margin: 0 auto 14px;
   box-shadow: 0 8px 20px rgba(124, 58, 237, 0.30);
 }
@@ -80,16 +69,12 @@
 
 .auth-app-name {
   font-size: 1.6rem;
-  font-weight: 700;
   color: var(--purple-600);
-  margin: 0 0 4px;
   letter-spacing: -0.5px;
 }
 
 .auth-app-description {
   font-size: 0.8rem;
-  color: var(--gray-500);
-  margin: 0;
   letter-spacing: 0.01em;
 }
 
@@ -132,16 +117,9 @@
 
 /* ── Error banner ── */
 .error-message {
-  background: var(--red-50);
-  border: 1px solid #fecaca;
-  color: var(--red-500);
-  border-radius: 10px;
   padding: 11px 14px;
-  font-size: 0.8rem;
-  font-weight: 500;
   margin-bottom: 18px;
   display: flex;
-  align-items: center;
   gap: 8px;
   animation: fadeUp 0.25s ease both;
 }
@@ -160,7 +138,6 @@ form {
 
 .field-label {
   font-size: 0.78rem;
-  font-weight: 600;
   color: var(--gray-700);
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -169,18 +146,12 @@ form {
 /* Input wrapper with icon */
 .input-wrapper {
   display: flex;
-  align-items: center;
-  border: 1.5px solid var(--gray-300);
-  border-radius: 10px;
-  background: #fafafa;
   transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
   overflow: hidden;
 }
 
 .input-wrapper:focus-within {
-  border-color: var(--purple-500);
   box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.1);
-  background: var(--white);
 }
 
 .input-wrapper.input-error {
@@ -189,9 +160,6 @@ form {
 }
 
 .input-icon {
-  font-size: 18px;
-  color: var(--gray-500);
-  padding: 0 10px 0 14px;
   flex-shrink: 0;
   transition: color 0.2s;
 }
@@ -204,7 +172,6 @@ form {
   flex: 1;
   height: 44px;
   border: none;
-  outline: none;
   background: transparent;
   font-size: 0.875rem;
   color: var(--gray-900);
@@ -325,11 +292,7 @@ form {
 
 /* ── Footer note ── */
 .auth-note {
-  font-size: 0.72rem;
-  color: var(--gray-500);
-  text-align: center;
   margin: 16px 0 0;
-  line-height: 1.5;
   animation: fadeUp 0.4s 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 

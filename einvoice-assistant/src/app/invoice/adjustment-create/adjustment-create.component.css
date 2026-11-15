@@ -9,7 +9,6 @@
   --gray-500: #6b7280;
   --gray-700: #374151;
   --gray-900: #111827;
-  --white: #ffffff;
   --green: #16a34a;
   --red: #dc2626;
   --amber: #d97706;
@@ -47,18 +46,9 @@
 /* ── Page header ────────────────────────────────────────────────── */
 .form-page-header {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-  flex-wrap: wrap;
 }
 .form-header-actions {
   display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-  flex-shrink: 0;
 }
 
 /* ── Error banner ───────────────────────────────────────────────── */
@@ -100,45 +90,13 @@
 /* ── Invoice layout — sticky nav + scrollable content ── */
 .invoice-layout {
   display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
-  gap: 20px;
-  align-items: flex-start;
   width: 100%;
   box-sizing: border-box;
-}
-
-.invoice-nav {
-  position: sticky;
-  top: 0px;
-  background: var(--white);
-  border: 1px solid var(--gray-200);
-  border-radius: 14px;
-  padding: 10px 8px;
-  overflow: hidden;
 }
 
 .inv-nav-item {
   width: 100%;
   display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 10px 12px;
-  border-radius: 9px;
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: var(--gray-500);
-  text-align: left;
-  transition:
-    background 0.15s,
-    color 0.15s;
-  white-space: nowrap;
-}
-.inv-nav-item:hover {
-  background: var(--gray-100);
 }
 .inv-nav-item.active {
   background: var(--purple-light);
@@ -147,36 +105,20 @@
 }
 .inv-nav-icon {
   font-size: 18px !important;
-  flex-shrink: 0;
 }
 
 .invoice-content {
   display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
   width: 100%;
 }
 
 /* ── Cards ──────────────────────────────────────────────────────── */
 .inv-card {
-  background: var(--white);
-  border: 1px solid var(--gray-200);
-  border-radius: 12px;
-  padding: 20px;
   width: 100%;
   box-sizing: border-box;
-  min-width: 0;
 }
 .inv-card-title {
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: var(--gray-900);
-  margin-bottom: 16px;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 /* ── Shared field styles ────────────────────────────────────────── */
@@ -189,19 +131,16 @@
 }
 .field-label {
   font-size: 0.75rem;
-  font-weight: 600;
   color: var(--gray-700);
 }
 .req {
   color: var(--red);
-  margin-left: 2px;
 }
 .field-hint {
   font-size: 0.7rem;
   color: var(--gray-400);
 }
 .field-error {
-  font-size: 0.7rem;
   color: var(--red);
 }
 
@@ -214,7 +153,6 @@
   font-family: inherit;
   color: var(--gray-900);
   background: var(--white);
-  outline: none;
   transition: border-color 0.2s;
   box-sizing: border-box;
   min-width: 0;
@@ -223,7 +161,6 @@
   border-color: var(--purple);
 }
 .field-textarea {
-  resize: vertical;
   min-height: 68px;
   padding-top: 7px;
   height: auto;
@@ -234,7 +171,6 @@
   cursor: default;
 }
 .field-select {
-  appearance: none;
   cursor: pointer;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M0 0l6 8 6-8z' fill='%236b7280'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
@@ -255,8 +191,6 @@
 
 .field-with-btn {
   display: flex;
-  gap: 6px;
-  min-width: 0;
 }
 .field-with-btn .field-input {
   flex: 1;
@@ -274,12 +208,6 @@
 
 .readonly-note {
   display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
-  font-size: 0.72rem;
-  color: var(--gray-400);
-  margin-bottom: 12px;
 }
 
 /* ── Buttons ────────────────────────────────────────────────────── */
@@ -287,65 +215,16 @@
   padding: 0 16px;
   height: 38px;
   background: var(--white);
-  color: var(--gray-700);
-  border: 1.5px solid var(--gray-200);
   border-radius: 8px;
   font-size: 0.82rem;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.btn-save-draft {
-  padding: 0 16px;
-  height: 38px;
-  background: var(--white);
-  color: var(--purple);
-  border: 1.5px solid var(--purple);
-  border-radius: 8px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
   white-space: nowrap;
 }
 .btn-submit {
-  padding: 0 20px;
-  height: 38px;
-  background: linear-gradient(135deg, var(--purple), #6d28d9);
-  color: var(--white);
-  border: none;
-  border-radius: 8px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
   display: flex;
-  align-items: center;
-  gap: 6px;
-  transition: opacity 0.15s;
-  white-space: nowrap;
-}
-.btn-submit:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 .btn-regen {
-  background: var(--white);
-  border: 1.5px solid var(--gray-200);
-  border-radius: 8px;
-  padding: 0 10px;
-  cursor: pointer;
-  color: var(--gray-500);
   display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  transition: border-color 0.15s;
-}
-.btn-regen:hover {
-  border-color: var(--purple);
-  color: var(--purple);
 }
 
 .btn-spinner {
@@ -365,10 +244,6 @@
 
 .bottom-actions {
   display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-  padding: 14px 0;
-  flex-wrap: wrap;
 }
 
 /* ── Original invoice search ────────────────────────────────────── */
@@ -494,10 +369,8 @@
   color: #15803d;
 } /* green — LHDN confirmed valid */
 .search-empty {
-  padding: 18px 14px;
   font-size: 0.82rem;
   color: var(--gray-400);
-  text-align: center;
 }
 
 /* ── Original invoice snapshot card ─────────────────────────────── */
@@ -674,27 +547,14 @@
 /* ── Tax option inline ───────────────────────────────────────────── */
 .tax-option-row {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  flex-wrap: wrap;
-  font-size: 0.78rem;
 }
 
 /* ═══════════════════════════════════════════════════════════
    ITEMS TABLE — matches invoice-create exactly
 ═══════════════════════════════════════════════════════════ */
-.items-table-wrap {
-  overflow-x: auto;
-  overflow-y: visible;
-  margin: 0 -20px 12px;
-  padding: 0 20px 4px;
-  -webkit-overflow-scrolling: touch;
-}
 .items-table {
   width: max-content;
   min-width: 100%;
-  border-collapse: collapse;
   font-size: 0.78rem;
 }
 .items-table th {
@@ -717,26 +577,14 @@
 }
 
 .tbl-input {
-  padding: 5px 7px;
-  border: 1.5px solid var(--gray-200);
-  border-radius: 6px;
   font-size: 0.78rem;
-  font-family: inherit;
   color: var(--gray-900);
-  outline: none;
-  background: var(--white);
   box-sizing: border-box;
 }
-.tbl-input:focus {
-  border-color: var(--purple);
-}
 .tbl-computed {
-  background: var(--gray-50);
   color: var(--gray-500);
-  cursor: default;
 }
 .tbl-num {
-  text-align: right;
   width: 90px;
 }
 .tbl-wide {
@@ -749,83 +597,24 @@
   width: 72px;
 }
 .tbl-select {
-  appearance: none;
-  cursor: pointer;
   width: 110px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7'%3E%3Cpath d='M0 0l5 7 5-7z' fill='%236b7280'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 6px center;
-  padding-right: 22px;
 }
 
 .btn-del-row {
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: var(--gray-300);
-  padding: 3px;
-  border-radius: 5px;
   display: flex;
-  align-items: center;
-  transition:
-    color 0.15s,
-    background 0.15s;
 }
 .btn-del-row:hover:not(:disabled) {
   color: var(--red);
   background: #fee2e2;
 }
-.btn-del-row:disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
-}
 
 .btn-add-line {
   display: flex;
-  align-items: center;
-  gap: 5px;
-  background: none;
-  border: 1.5px dashed var(--gray-300);
-  border-radius: 8px;
-  padding: 7px 14px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--gray-500);
-  cursor: pointer;
-  font-family: inherit;
-  transition:
-    border-color 0.2s,
-    color 0.2s;
-}
-.btn-add-line:hover {
-  border-color: var(--purple);
-  color: var(--purple);
 }
 
 /* ── Totals box ──────────────────────────────────────────────────── */
-.totals-box {
-  margin-top: 14px;
-  border: 1px solid var(--gray-200);
-  border-radius: 10px;
-  overflow: hidden;
-}
 .total-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 9px 14px;
-  font-size: 0.82rem;
-  color: var(--gray-700);
-  border-bottom: 1px solid var(--gray-100);
-}
-.total-row:last-child {
-  border-bottom: none;
-}
-.total-grand {
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: var(--gray-900);
-  background: var(--gray-50);
 }
 .total-grand span:last-child {
   color: var(--purple);
@@ -873,17 +662,8 @@
 }
 
 /* ── Toggle checkbox ─────────────────────────────────────────────── */
-.toggle-check-row {
-  margin: 10px 0 4px;
-}
 .toggle-check {
   display: flex;
-  align-items: center;
-  gap: 7px;
-  cursor: pointer;
-  font-size: 0.82rem;
-  font-weight: 500;
-  color: var(--gray-700);
 }
 .toggle-check input[type='checkbox'] {
   width: 15px;
@@ -895,11 +675,6 @@
 
 /* ── Sub-section (inside toggles) ───────────────────────────────── */
 .sub-section {
-  background: var(--gray-50);
-  border: 1px solid var(--gray-200);
-  border-radius: 8px;
-  padding: 14px;
-  margin: 6px 0 8px;
   box-sizing: border-box;
 }
 
@@ -908,26 +683,12 @@
   .page-wrap {
     padding: 16px 16px;
   }
-  .invoice-layout {
-    grid-template-columns: 1fr;
-  }
   .invoice-nav {
-    position: static;
     width: 100%;
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    padding: 8px;
   }
   .inv-nav-item {
     width: auto;
-    flex: 1 1 120px;
-    font-size: 0.72rem;
-    padding: 7px 8px;
-  }
-  .form-page-header {
-    flex-direction: column;
-    align-items: flex-start;
   }
   .field-row-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -951,15 +712,9 @@
   }
   .form-header-actions {
     width: 100%;
-    justify-content: flex-end;
   }
   .tax-option-row {
-    margin-left: 0;
     width: 100%;
-    margin-top: 8px;
-  }
-  .inv-card-title {
-    flex-wrap: wrap;
   }
   .reason-chips {
     gap: 4px;
@@ -976,7 +731,6 @@
 .rejection-banner {
   display: flex;
   gap: 12px;
-  align-items: flex-start;
   background: #fffbeb;
   border: 1px solid #f59e0b;
   border-left: 4px solid #f59e0b;
@@ -985,7 +739,6 @@
   border-radius: 8px;
   margin-bottom: 18px;
   font-size: 0.875rem;
-  line-height: 1.5;
 }
 .rejection-banner .material-icons {
   font-size: 20px;

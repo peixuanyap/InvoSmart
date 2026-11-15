@@ -7,8 +7,7 @@ import { PermissionsService } from '../core/services/permissions.service';
 import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
 import {
   DashboardService, DashboardData, DashboardTotals, StatusSlice,
-  TypeSlice, ClassSlice, TopClient, AttentionItem, RecentItem,
-} from '../core/services/dashboard.service';
+  TypeSlice, ClassSlice, TopClient, AttentionItem, RecentItem, DashboardPeriodType } from '../core/services/dashboard.service';
 import { NgApexchartsModule } from 'ng-apexcharts';
 import type {
   ApexAxisChartSeries, ApexNonAxisChartSeries, ApexChart, ApexXAxis, ApexYAxis,
@@ -78,6 +77,47 @@ export class DashboardComponent implements OnInit {
   loadError = signal('');
   data = signal<DashboardData | null>(null);
 
+  // ── Period filter ──────────────────────────────────────────────
+  readonly periodTypes: { key: DashboardPeriodType; label: string }[] = [
+    { key: 'year', label: 'Year' },
+    { key: 'month', label: 'Month' },
+    { key: 'week', label: 'Week' },
+  ];
+  periodType = signal<DashboardPeriodType>('year');
+  /** Any day inside the chosen period (YYYY-MM-DD), today by default. */
+  anchor = signal(this.today());
+  periodLabel = computed(() => this.data()?.period?.label ?? '');
+  /** The chart's x-axis unit for its title. */
+  bucketWord = computed(() => (this.periodType() === 'year' ? 'Monthly' : 'Daily'));
+  /** Cannot step past the period that contains today. */
+  atLatest = computed(() => {
+    const p = this.data()?.period;
+    return !!p?.to && p.to >= this.today();
+  });
+
+  setPeriodType(t: DashboardPeriodType) {
+    if (t === this.periodType()) return;
+    this.periodType.set(t);
+    this.anchor.set(this.today());
+    this.load();
+  }
+
+  /** Moves one year, month or week back (-1) or forward (+1). */
+  stepPeriod(dir: -1 | 1) {
+    const [y, m, d] = this.anchor().split('-').map(Number);
+    const t = this.periodType();
+    const next = t === 'year' ? new Date(Date.UTC(y + dir, 0, 1))
+      : t === 'month' ? new Date(Date.UTC(y, m - 1 + dir, 1))
+      : new Date(Date.UTC(y, m - 1, d + 7 * dir));
+    this.anchor.set(next.toISOString().slice(0, 10));
+    this.load();
+  }
+
+  private today(): string {
+    const n = new Date();
+    return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+  }
+
   ngOnInit() {
     this.load();
   }
@@ -85,7 +125,7 @@ export class DashboardComponent implements OnInit {
   load() {
     this.loading.set(true);
     this.loadError.set('');
-    this.dash.getDashboard(12).subscribe({
+    this.dash.getDashboard(this.periodType(), this.anchor()).subscribe({
       next: (d) => {
         this.data.set(d);
         this.loading.set(false);
@@ -99,7 +139,7 @@ export class DashboardComponent implements OnInit {
     });
   }
 
-  /** True once loaded and the company has no invoices at all. */
+  /** True once loaded and the chosen period has no documents. */
   isEmpty = computed(() => {
     const d = this.data();
     return !!d && d.totals.total === 0;

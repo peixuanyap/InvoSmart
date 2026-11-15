@@ -7,6 +7,11 @@ import { HttpClient } from '@angular/common/http';
 import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
 import { InvoiceService, ReceiptExtraction, ReceiptQuality, ReceiptReviewField } from '../../core/services/invoice.service';
 import { AiService, AiCorrections } from '../../core/services/ai.service';
+import {
+  Scenario, NoTinMode, ExtractedParties, typeCodeFor, scenarioFor, counterpartyOptions,
+  matchCounterparty, supplierDraftFromReceipt, buyerDraftFromReceipt, applyNoTin, isMyKad, SUPPLIER_FIELD_KEYS,
+} from '../../core/einvoice/scenario';
+import SELF_BILLED_REASONS from '../../core/lhdn/self-billed-reasons.json';
 
 // ── Types ──────────────────────────────────────────────────────────
 interface Client {
@@ -14,7 +19,15 @@ interface Client {
   registration_no: string; sst: string; phone: string; email: string;
   add_line1: string; add_line2: string; add_line3: string;
   city: string; state: string; postcode: string; country: string;
+  category?: string;
 }
+
+/** Fields of the company profile that every e-Invoice needs for our side. */
+const PROFILE_FIELDS: [string, string][] = [
+  ['tin', 'TIN'], ['registration_no', 'registration number'], ['msic_code', 'MSIC code'],
+  ['business_description', 'business activity'], ['phone', 'phone'],
+  ['add_line1', 'address'], ['city', 'city'], ['state', 'state'], ['postcode', 'postcode'],
+];
 
 /** A header field read from a receipt (label, value, confidence, alternatives, source). */
 type ExtractedField = ReceiptReviewField;
@@ -58,9 +71,13 @@ export class InvoiceCreateComponent implements OnInit {
   get currencyCodes() { return this.lhdn.currencyCodes; }
 
   readonly paymentTerms = PAYMENT_TERMS;
+  readonly selfBilledReasons = SELF_BILLED_REASONS;
 
-  // ── Global page step: 'choose' | 'upload' | 'review' | 'form' ──
-  pageStep = signal<'choose' | 'upload' | 'review' | 'form'>('choose');
+  // ── Global page step ────────────────────────────────────────────
+  // 'scenario' asks what the user is doing, which fixes the document type
+  // and which side of the invoice the company profile sits on.
+  pageStep = signal<'scenario' | 'choose' | 'upload' | 'review' | 'form'>('scenario');
+  scenario = signal<Scenario>('selling');
   uploadMethod = signal<'camera' | 'file' | 'manual'>('file');
  
   // ── Upload step ─────────────────────────────────────────────────
@@ -91,6 +108,8 @@ export class InvoiceCreateComponent implements OnInit {
  
   // ── Lookup data ─────────────────────────────────────────────────
   clients = signal<Client[]>([]);
+  /** Our company, from the profile: the supplier when selling, the buyer when buying. */
+  company = signal<any>(null);
   saving = signal(false);
   error = signal('');
   invoiceSettings = signal<any>(null);
@@ -117,14 +136,12 @@ export class InvoiceCreateComponent implements OnInit {
     prepaymentRefId: [''], prepaidAmount: [''], prepaidDate: [''],
  
     // 2. General info
-    // Document scenario. These drive which UBL shape is produced:
-    //   typeCode '01' = standard invoice, '11' = self-billed (parties invert)
-    //   isConsolidated = one monthly document covering B2C sales that were
-    //                    never individually invoiced
-    // They are independent: a self-billed document can also be consolidated in
-    // the four cases LHDN permits.
+    // Document type comes from the scenario step: '01' when selling, '11'
+    // (self-billed, parties invert) when buying. Consolidated documents are
+    // built on the Consolidated page, never from this form.
     typeCode:         ['01', Validators.required],
-    isConsolidated:   [false],
+    // Why the seller cannot issue the e-Invoice; required for type 11.
+    selfBilledReason: [''],
     invoiceNumber:    ['', Validators.required],
     referenceNo:      [''],
     invoiceDate:      [new Date().toISOString().slice(0,10), Validators.required],
@@ -217,7 +234,11 @@ export class InvoiceCreateComponent implements OnInit {
   ngOnInit() {
     this.subscribeFormSync();
     this.loadClients();
+    this.loadCompany();
+    this.form.get('typeCode')?.valueChanges.subscribe((t) => this.applyTypeCode(t || '01'));
     const id = this.route.snapshot.paramMap.get('id');
+    const preset = this.route.snapshot.queryParamMap.get('scenario');
+    if (!id && (preset === 'selling' || preset === 'buying')) this.chooseScenario(preset);
     if (id) {
       this.editMode.set(true);
       this.editId.set(+id);
@@ -243,7 +264,7 @@ export class InvoiceCreateComponent implements OnInit {
               this.lhdn.getCountry(inv.client_country || ''),
             ].filter(Boolean).join(', '),
             typeCode:      inv.type_code || '01',
-            isConsolidated: !!(inv as any).is_consolidated,
+            selfBilledReason: (inv as any).self_billed_reason || '',
             invoiceNumber: inv.invoice_number,
             invoiceDate:   inv.issue_date?.slice(0, 10) || '',
             referenceNo:   inv.reference_no  || '',
@@ -304,12 +325,66 @@ export class InvoiceCreateComponent implements OnInit {
     }
   }
  
+  // ── Scenario ("What are you doing?") ─────────────────────────────
+  /**
+   * selling → 01; buying from someone who cannot issue an e-Invoice → 11;
+   * daily retail sales are not invoiced one by one, they go to the monthly
+   * consolidated batch.
+   */
+  chooseScenario(s: Scenario | 'retail') {
+    if (s === 'retail') { this.router.navigate(['/consolidated']); return; }
+    this.scenario.set(s);
+    this.form.patchValue({ typeCode: typeCodeFor(s) });
+    this.pageStep.set('choose');
+  }
+
+  /** Keeps the scenario, the party list and the reason rule in step with the type. */
+  private applyTypeCode(typeCode: string) {
+    const s = scenarioFor(typeCode);
+    this.scenario.set(s);
+    const reason = this.form.get('selfBilledReason');
+    reason?.setValidators(s === 'buying' ? Validators.required : null);
+    reason?.updateValueAndValidity({ emitEvent: false });
+    // General Public cannot be a self-billed supplier.
+    const cid = Number(this.form.get('clientId')?.value);
+    if (s === 'buying' && cid && !this.clientOptions().some(c => c.id === cid)) {
+      this.form.patchValue({ clientId: '' });
+      this.clearClientFields();
+    }
+  }
+
+  // ── Company profile ──────────────────────────────────────────────
+  loadCompany() {
+    this.http.get<any>(`${this.api}/company`).subscribe({
+      next: (res) => this.company.set(res.data ?? null),
+      error: () => {},
+    });
+  }
+
+  /** Profile fields still empty; LHDN rejects a document without them. */
+  companyMissing = computed(() => {
+    const c = this.company();
+    if (!c) return [];
+    return PROFILE_FIELDS.filter(([k]) => !String(c[k] ?? '').trim()).map(([, label]) => label);
+  });
+
   // ── Clients ──────────────────────────────────────────────────────
-  loadClients() {
+  loadClients(selectId?: number) {
     this.http.get<any>(`${this.api}/clients`).subscribe({
-      next: (res) => this.clients.set(res.data?.clients ?? []),
+      next: (res) => {
+        this.clients.set(res.data?.clients ?? []);
+        if (selectId) this.selectClient(selectId);
+      },
       error: () => {}
     });
+  }
+
+  /** Clients allowed on the counterparty side for the current scenario. */
+  clientOptions = computed(() => counterpartyOptions(this.clients(), this.scenario()));
+
+  private selectClient(id: number) {
+    this.form.patchValue({ clientId: String(id) });
+    this.onClientChange({ target: { value: String(id) } } as unknown as Event);
   }
  
   onClientChange(event: Event) {
@@ -345,8 +420,146 @@ export class InvoiceCreateComponent implements OnInit {
     });
   }
  
-  goAddClient() { this.router.navigate(['/clients/add']); }
+  /** Adds the customer (or, when buying, the seller) here without leaving the invoice. */
+  goAddClient() {
+    this.unmatchedName.set('');
+    this.openNewParty();
+  }
+
+  // ── New counterparty (customer, or seller when self-billed) ──────
+  /** "customer" when selling, "seller" when buying. */
+  partyWord = computed(() => (this.isSelfBilled() ? 'seller' : 'customer'));
+  /** The receipt's counterparty name that matched no saved client. */
+  unmatchedName = signal('');
+  newPartyOpen = signal(false);
+  savingParty = signal(false);
+  partyError = signal('');
+
+  partyForm = this.fb.group({
+    noTin:            ['none' as NoTinMode],
+    myKad:            [''],
+    category:         ['company'],
+    name:             ['', Validators.required],
+    tin:              [''],
+    registrationType: ['BRN'],
+    registrationNo:   [''],
+    sst:              ['NA'],
+    phone:            ['', Validators.required],
+    email:            [''],
+    addLine1:         ['', Validators.required],
+    city:             ['', Validators.required],
+    state:            ['', Validators.required],
+    postcode:         ['', Validators.required],
+    country:          ['MYS'],
+  });
+
+  /** Opens the inline form, prefilled from the receipt when there is one. */
+  openNewParty() {
+    const p = this.receiptParties();
+    const d = this.isSelfBilled() ? supplierDraftFromReceipt(p) : buyerDraftFromReceipt(p);
+    this.partyForm.reset({
+      noTin: 'none', myKad: '', category: d.category, name: d.name, tin: d.tin,
+      registrationType: d.registrationType, registrationNo: d.registrationNo, sst: d.sst,
+      phone: d.phone, email: d.email, addLine1: '', city: '', state: '', postcode: '', country: 'MYS',
+    });
+    this.partyError.set('');
+    this.newPartyOpen.set(true);
+  }
+
+  /** Foreign parties get the "not applicable" state and must pick their country. */
+  onNoTinChange() {
+    const mode = this.partyForm.value.noTin as NoTinMode;
+    if (mode === 'foreign') {
+      this.partyForm.patchValue({ state: '17', country: this.partyForm.value.country === 'MYS' ? '' : this.partyForm.value.country });
+    } else if (this.partyForm.value.state === '17') {
+      this.partyForm.patchValue({ state: '', country: 'MYS' });
+    }
+  }
+
+  saveNewParty() {
+    this.partyForm.markAllAsTouched();
+    const v = this.partyForm.getRawValue();
+    const mode = (v.noTin || 'none') as NoTinMode;
+    if (this.partyForm.invalid) { this.partyError.set('Fill in the name, phone and address.'); return; }
+    const who = this.partyWord();
+    if (mode === 'none' && !String(v.tin || '').trim()) {
+      this.partyError.set(`Enter the ${who}'s TIN, or choose a "no TIN" option.`); return;
+    }
+    if (mode === 'malaysian_individual' && !isMyKad(v.myKad || '')) {
+      this.partyError.set(`Enter the ${who}'s 12-digit MyKad number.`); return;
+    }
+    if (mode === 'foreign' && (!v.country || v.country === 'MYS')) {
+      this.partyError.set(`Choose the ${who}'s country.`); return;
+    }
+    const draft = applyNoTin({
+      category: v.category as any, name: v.name || '', tin: String(v.tin || '').trim().toUpperCase(),
+      registrationType: v.registrationType as any, registrationNo: String(v.registrationNo || '').trim(),
+      sst: v.sst || 'NA', phone: v.phone || '', email: v.email || '',
+    }, mode, v.myKad || '', this.isSelfBilled() ? 'seller' : 'buyer');
+    if (!draft.registrationNo) { this.partyError.set(`Enter the ${who}'s registration or ID number.`); return; }
+
+    this.savingParty.set(true);
+    this.partyError.set('');
+    this.http.post<any>(`${this.api}/clients`, {
+      ...draft,
+      addLine1: v.addLine1, city: v.city, state: v.state, postcode: v.postcode,
+      country: mode === 'foreign' ? v.country : 'MYS',
+      notes: this.isSelfBilled() ? 'Added as a self-billed supplier' : 'Added as a customer from an invoice',
+    }).subscribe({
+      next: (res) => {
+        this.savingParty.set(false);
+        this.newPartyOpen.set(false);
+        this.unmatchedName.set('');
+        // Reload the list and link the new client to this invoice.
+        this.loadClients(res.data?.id);
+      },
+      error: (e: any) => {
+        this.savingParty.set(false);
+        this.partyError.set(e.error?.message || `Could not save the ${this.partyWord()}.`);
+      },
+    });
+  }
  
+  // ── Exchange rate (Bank Negara, via the backend) ─────────────────
+  rateLoading = signal(false);
+  /** Where the current rate came from, or why it could not be fetched. */
+  rateNote = signal('');
+  rateError = signal(false);
+
+  /**
+   * Fills the exchange rate with Bank Negara's latest RM rate for the chosen
+   * currency. Called when the user picks a currency (not when an existing
+   * invoice loads, so a saved rate is never overwritten). The user can still
+   * type a different rate.
+   */
+  refreshRate() {
+    const code = String(this.form.get('currency')?.value || 'MYR').toUpperCase();
+    this.rateError.set(false);
+    if (code === 'MYR') {
+      this.form.patchValue({ exchangeRate: 1 });
+      this.rateNote.set('');
+      return;
+    }
+    this.rateLoading.set(true);
+    this.http.get<any>(`${this.api}/exchange-rates/${code}`).subscribe({
+      next: (res) => {
+        const r = res.data;
+        this.rateLoading.set(false);
+        if (this.form.get('currency')?.value !== code) return; // changed meanwhile
+        this.form.patchValue({ exchangeRate: r.rate });
+        this.rateNote.set(`1 ${code} = RM ${r.rate} · ${r.source}${r.date ? ', ' + r.date : ''}`);
+      },
+      error: (e: any) => {
+        this.rateLoading.set(false);
+        if (this.form.get('currency')?.value !== code) return;
+        // Never leave the previous currency's rate in place.
+        this.form.patchValue({ exchangeRate: null });
+        this.rateError.set(true);
+        this.rateNote.set(e.error?.message || 'Could not fetch the rate. Enter it manually.');
+      },
+    });
+  }
+
   numberLoading = signal(false);
   numberConflict = signal(false); // true when 409, prompt user to refresh
 
@@ -366,6 +579,7 @@ export class InvoiceCreateComponent implements OnInit {
             paymentMode:     s.defaultPaymentMode || '03',
             paymentDays:     s.defaultPaymentTerms || 30,
           });
+          if ((s.defaultCurrency || 'MYR') !== 'MYR') this.refreshRate();
           // Apply default tax type and rate to the first item
           if (this.items.length > 0) {
             this.items.at(0).patchValue({
@@ -373,13 +587,7 @@ export class InvoiceCreateComponent implements OnInit {
               taxPercent: s.defaultTaxRate ?? 6,
             });
           }
-          // isConsolidated can be set on the payload when saving
           this.invoiceSettings.set(s);
-          // Company setting seeds the default; the user can still override it
-          // per invoice.
-          if (!this.editMode && s.consolidatedInvoice) {
-            this.form.patchValue({ isConsolidated: true, showBillingPeriod: true });
-          }
         }
         this.numberLoading.set(false);
       },
@@ -402,23 +610,10 @@ export class InvoiceCreateComponent implements OnInit {
    * It is NOT decided by who the client is. Selling to a foreign customer is a
    * normal invoice; buying from a foreign supplier is self-billed.
    */
-  isSelfBilled = computed(() => this.form?.get('typeCode')?.value === '11');
-
-  /** Consolidated: one monthly document for B2C sales never individually invoiced. */
-  isConsolidated = computed(() => !!this.form?.get('isConsolidated')?.value);
+  isSelfBilled = computed(() => this.scenario() === 'buying');
 
   /** The counterparty is our supplier on a self-billed document, else our customer. */
   partyLabel = computed(() => (this.isSelfBilled() ? 'Supplier' : 'Customer'));
-
-  /**
-   * LHDN permits consolidated self-billed documents only for individuals not in
-   * business, interest to the public, insurance payouts to individuals, and
-   * overseas branches. Flagged rather than blocked, because we cannot tell from
-   * the form which case applies.
-   */
-  consolidatedSelfBilledWarning = computed(
-    () => this.isSelfBilled() && this.isConsolidated(),
-  );
 
   // ── Items ────────────────────────────────────────────────────────
   addItem() {
@@ -707,6 +902,7 @@ export class InvoiceCreateComponent implements OnInit {
       roundingEnabled: d.roundingEnabled,
       ...(d.paymentMode ? { paymentMode: d.paymentMode } : {}),
     });
+    if (this.form.get('currency')?.value !== 'MYR') this.refreshRate();
 
     if (d.items.length) {
       while (this.items.length) this.items.removeAt(0);
@@ -726,21 +922,49 @@ export class InvoiceCreateComponent implements OnInit {
       }
     }
 
-    // Pre-select the counterparty if it is already a saved client.
-    const match = this.findClient(get('buyer_name')) || this.findClient(supplier);
+    // Pre-select the counterparty if it is already a saved client: the
+    // receipt's buyer when selling, its seller when buying. When nobody
+    // matches, open the new-client form prefilled so the user can save the
+    // profile and have it linked to this invoice.
+    const parties = this.receiptParties();
+    const match = matchCounterparty(this.clients(), this.scenario(), parties);
+    const counterpartyName = String((this.isSelfBilled() ? parties?.supplierName : parties?.buyerName) ?? '').trim();
     if (match) {
-      this.form.patchValue({ clientId: String(match.id) });
-      this.onClientChange({ target: { value: String(match.id) } } as unknown as Event);
+      this.newPartyOpen.set(false);
+      this.unmatchedName.set('');
+      this.selectClient(match.id);
+    } else if (counterpartyName) {
+      this.unmatchedName.set(counterpartyName);
+      this.openNewParty();
     }
 
     this.syncFormValues();
     this.pageStep.set('form');
   }
 
-  private findClient(name: string): Client | undefined {
-    const n = name.trim().toLowerCase();
-    if (!n) return undefined;
-    return this.clients().find(c => c.name?.trim().toLowerCase() === n);
+  /** The parties on the receipt, with the user's corrections from the review step. */
+  receiptParties(): ExtractedParties | null {
+    const ext = this.extraction();
+    if (!ext) return null;
+    const fields = this.extractedFields();
+    const get = (key: string, fallback: string | null) => {
+      const f = fields.find(x => x.key === key);
+      return f ? (f.value || null) : fallback;
+    };
+    const p = ext.parties;
+    return {
+      supplierName:  get('supplier_name', p?.supplierName ?? null),
+      supplierTin:   get('tin', p?.supplierTin ?? null),
+      supplierRegNo: get('registration_no', p?.supplierRegNo ?? null),
+      supplierSst:   get('sst', p?.supplierSst ?? null),
+      supplierPhone: get('supplier_phone', p?.supplierPhone ?? null),
+      buyerName:     get('buyer_name', p?.buyerName ?? null),
+    };
+  }
+
+  /** When selling, the seller printed on the receipt is us: the profile wins. */
+  isIgnoredReviewField(key: string): boolean {
+    return !this.isSelfBilled() && SUPPLIER_FIELD_KEYS.has(key);
   }
  
   changeFile() {
@@ -782,7 +1006,10 @@ export class InvoiceCreateComponent implements OnInit {
 
   submit() {
     this.form.markAllAsTouched();
-    if (this.form.invalid) { this.scrollTo('billing'); return; }
+    if (this.form.invalid) {
+      if (this.form.get('selfBilledReason')?.invalid) this.error.set('Choose why the seller cannot issue the e-Invoice.');
+      this.scrollTo('billing'); return;
+    }
     this.postInvoice(false);
   }
 
@@ -800,9 +1027,11 @@ export class InvoiceCreateComponent implements OnInit {
       // e-invoices to customers who ask AND one consolidated document for
       // everyone who didn't, in the same month.
       typeCode:            f.typeCode || '01',
-      isConsolidated:      !!f.isConsolidated,
+      selfBilledReason:    f.typeCode === '11' ? (f.selfBilledReason || undefined) : undefined,
       currency:            f.currency,
-      exchangeRate:        f.exchangeRate,
+      // Empty for a foreign currency: saved as 0 so the draft keeps, and the
+      // pre-submission check asks for a rate before anything reaches LHDN.
+      exchangeRate:        Number(f.exchangeRate) || (f.currency === 'MYR' ? 1 : 0),
       description:         f.description     || undefined,
       taxOption:           f.taxOption,
       totalExcludingTax:   this.taxExclusiveAmount(),
@@ -949,6 +1178,8 @@ export class InvoiceCreateComponent implements OnInit {
   }
 
   cancel() { this.router.navigate(['/invoices']); }
+
+  backFromChoose() { this.pageStep.set('scenario'); }
  
   f(n: string) { return this.form.get(n); }
   fv(n: string) { return this.form.get(n)?.value; }

@@ -20,6 +20,7 @@ export const getInvoicesByCompanyService = async (
     limit = 20,
     unapprovedOnly = false,
     createdByMe = null,
+    includeSelfBilled = false,
   } = {},
 ) => {
   const offset = (page - 1) * limit;
@@ -31,8 +32,14 @@ export const getInvoicesByCompanyService = async (
     where += ` AND i.status = $${params.length}`;
   }
   if (typeCode) {
-    params.push(typeCode);
-    where += ` AND i.type_code = $${params.length}`;
+    // typeCode may be a comma list. includeSelfBilled adds each kind's
+    // self-billed twin, so a self-billed invoice shows under Invoices, a
+    // self-billed credit note under Credit Notes, and so on.
+    const SELF_BILLED = { "01": "11", "02": "12", "03": "13", "04": "14" };
+    const codes = String(typeCode).split(",").map((c) => c.trim()).filter(Boolean);
+    if (includeSelfBilled) codes.push(...codes.map((c) => SELF_BILLED[c]).filter(Boolean));
+    params.push(codes);
+    where += ` AND i.type_code = ANY($${params.length}::text[])`;
   }
   if (unapprovedOnly) {
     where += ` AND i.approved_by IS NULL`;
@@ -100,6 +107,7 @@ export const getInvoiceByIdService = async (id, companyId) => {
                 c.registration_no  AS client_reg_no,
                 c.sst AS client_sst, c.phone AS client_phone,
                 c.email AS client_email,
+                c.msic_code AS client_msic_code,
                 ca.add_line1 AS client_add1, ca.add_line2 AS client_add2,
                 ca.add_line3 AS client_add3, ca.city AS client_city,
                 ca.state AS client_state, ca.postcode AS client_postcode,
@@ -114,9 +122,14 @@ export const getInvoiceByIdService = async (id, companyId) => {
                 coa.state AS comp_state, coa.postcode AS comp_postcode,
                 coa.country AS comp_country,
                 uc.name AS created_by_name,
-                ua.name AS approved_by_name
+                ua.name AS approved_by_name,
+                -- The original's own number is what BillingReference carries on
+                -- a credit/debit/refund note, not our database id.
+                oi.invoice_number AS original_invoice_number,
+                oi.is_consolidated AS original_is_consolidated
          FROM invoices i
          LEFT JOIN clients c ON c.id = i.client_id
+         LEFT JOIN invoices oi ON oi.id = i.original_invoice_id AND oi.company_id = i.company_id
          LEFT JOIN addresses ca ON ca.id = c.address_id
          LEFT JOIN companies co ON co.id = i.company_id
          LEFT JOIN addresses coa ON coa.id = co.address_id
@@ -271,13 +284,14 @@ export const createInvoiceService = async (
                 allowance_total_amount, charge_total_amount,
                 rounding_amount, total_payable_amount,
                 status, created_by, approved_by,
-                original_invoice_id, original_invoice_uuid
+                original_invoice_id, original_invoice_uuid,
+                self_billed_reason, consolidation_batch_id
             ) VALUES (
                 $1,$2,$3,$4,$5,$6,$7,$8,$9,
                 CURRENT_TIME,
                 $10,$10,$11,$12,$13,$14,$15,$16,$17,$18,
                 $19,$20,$21,$22,$23,$24,$25,
-                $26,$27,$28,$29,$30
+                $26,$27,$28,$29,$30,$31,$32
             ) RETURNING *`,
       [
         companyId,
@@ -310,6 +324,8 @@ export const createInvoiceService = async (
         approvedBy || null,
         originalInvoiceId || null,
         originalInvoiceUuid || null,
+        isSelfBilled ? data.selfBilledReason || null : null,
+        data.consolidationBatchId || null,
       ],
     );
     const invoice = invRes.rows[0];
@@ -372,8 +388,14 @@ export const createInvoiceService = async (
 
       // Line-level tax
       const taxBase = Number(lineExt) - Number(it.discount || 0);
+      // A consolidated line carries the tax actually charged on its receipts,
+      // which can differ by rounding from a recomputation over the range.
       const taxAmt =
-        it.taxType === "E" ? 0 : (taxBase * Number(it.taxPercent || 0)) / 100;
+        it.taxType === "E"
+          ? 0
+          : it.taxAmount != null && it.taxAmount !== ""
+            ? Number(it.taxAmount)
+            : (taxBase * Number(it.taxPercent || 0)) / 100;
       await client.query(
         `INSERT INTO invoice_tax_lines (
                     invoice_line_id, tax_type_code,
@@ -783,6 +805,7 @@ export const updateInvoiceService = async (
                 status = $21,
                 approved_by = $22,
                 rejection_reason = NULL,
+                self_billed_reason = COALESCE($25, self_billed_reason),
                 updated_at = NOW()
              WHERE id = $23 AND company_id = $24`,
       [
@@ -810,6 +833,7 @@ export const updateInvoiceService = async (
         approvedBy,
         invoiceId,
         companyId,
+        data.selfBilledReason || null,
       ],
     );
 
@@ -875,8 +899,14 @@ export const updateInvoiceService = async (
       }
 
       const taxBase = Number(lineExt) - Number(it.discount || 0);
+      // A consolidated line carries the tax actually charged on its receipts,
+      // which can differ by rounding from a recomputation over the range.
       const taxAmt =
-        it.taxType === "E" ? 0 : (taxBase * Number(it.taxPercent || 0)) / 100;
+        it.taxType === "E"
+          ? 0
+          : it.taxAmount != null && it.taxAmount !== ""
+            ? Number(it.taxAmount)
+            : (taxBase * Number(it.taxPercent || 0)) / 100;
       await client.query(
         `INSERT INTO invoice_tax_lines (
                     invoice_line_id, tax_type_code,
@@ -1160,7 +1190,8 @@ export const resubmitInvoiceService = async (invoiceId, companyId) => {
   return res.rows[0] ?? null;
 };
 
-export const getInvoiceStatsService = async (companyId) => {
+// createdBy limits the figures to one user's documents (My Documents).
+export const getInvoiceStatsService = async (companyId, createdBy = null) => {
   const res = await pool.query(
     `SELECT
             COUNT(*)                                                             AS total,
@@ -1174,8 +1205,9 @@ export const getInvoiceStatsService = async (companyId) => {
             COALESCE(SUM(total_payable_amount) FILTER (
                 WHERE status IN ('submitted','validated')), 0)                    AS total_revenue
          FROM invoices
-         WHERE company_id = $1`,
-    [companyId],
+         WHERE company_id = $1
+           AND ($2::int IS NULL OR created_by = $2)`,
+    [companyId, createdBy],
   );
   return res.rows[0];
 };
@@ -1190,15 +1222,30 @@ export const getInvoiceStatsService = async (companyId) => {
 // the verdict LHDN returned (Valid / Invalid / Submitted / Cancelled). The
 // dashboard reports the LHDN view where one exists and falls back to the
 // workflow state otherwise.
-export const getDashboardDataService = async (companyId, { months = 12 } = {}) => {
+//
+// Period filter (optional): `range` limits every widget except "needs
+// attention" to documents whose issue date falls in [from, to), and the chart
+// is bucketed by `trunc` (month for a year, day for a month or week). Without a
+// range the dashboard covers all documents and charts the last `months` months
+// by creation date, as before.
+export const getDashboardDataService = async (companyId, { months = 12, range = null } = {}) => {
+  const series = range
+    ? { from: range.from, last: range.last, step: range.trunc === 'month' ? '1 month' : '1 day', trunc: range.trunc, fmt: range.labelFmt, byIssue: true }
+    : { from: null, last: null, step: '1 month', trunc: 'month', fmt: 'Mon', byIssue: false };
   const { rows } = await pool.query(
     `
-    WITH base AS (
+    WITH base_all AS (
       SELECT i.*,
              c.name AS client_name
         FROM invoices i
         LEFT JOIN clients c ON c.id = i.client_id
        WHERE i.company_id = $1
+    ),
+    -- The documents in the chosen period (all of them when no period is set)
+    base AS (
+      SELECT * FROM base_all
+       WHERE ($3::date IS NULL OR issue_date >= $3::date)
+         AND ($4::date IS NULL OR issue_date <  $4::date)
     ),
     -- Headline counters
     totals AS (
@@ -1223,23 +1270,24 @@ export const getDashboardDataService = async (companyId, { months = 12 } = {}) =
           WHERE status IN ('submitted','validated')), 0)                   AS total_tax
       FROM base
     ),
-    -- Submissions per month, zero-filled so the chart never has gaps
+    -- Submissions per bucket (month or day), zero-filled so the chart never
+    -- has gaps. Without a period: the last $2 months.
     month_series AS (
       SELECT generate_series(
-               date_trunc('month', CURRENT_DATE) - ($2::int - 1) * INTERVAL '1 month',
-               date_trunc('month', CURRENT_DATE),
-               INTERVAL '1 month'
+               COALESCE($5::timestamp, date_trunc('month', CURRENT_DATE) - ($2::int - 1) * INTERVAL '1 month'),
+               COALESCE($6::timestamp, date_trunc('month', CURRENT_DATE)),
+               $7::interval
              ) AS m
     ),
     monthly AS (
       SELECT
-        to_char(ms.m, 'Mon')                                              AS label,
-        to_char(ms.m, 'YYYY-MM')                                          AS ym,
+        to_char(ms.m, $9)                                                 AS label,
+        to_char(ms.m, 'YYYY-MM-DD')                                       AS ym,
         COUNT(b.id) FILTER (WHERE b.status IN ('submitted','validated'))   AS submitted,
         COUNT(b.id) FILTER (WHERE b.lhdn_status = 'Valid')                 AS valid
       FROM month_series ms
       LEFT JOIN base b
-        ON date_trunc('month', b.created_at) = ms.m
+        ON date_trunc($8, CASE WHEN $10::boolean THEN b.issue_date::timestamp ELSE b.created_at END) = ms.m
       GROUP BY ms.m
       ORDER BY ms.m
     ),
@@ -1285,7 +1333,7 @@ export const getDashboardDataService = async (companyId, { months = 12 } = {}) =
                       CASE WHEN status = 'submitted'
                            THEN 'Awaiting LHDN validation' END) AS reason,
              updated_at
-        FROM base
+        FROM base_all
        WHERE lhdn_status = 'Invalid'
           OR status IN ('rejected','submitted')
        ORDER BY updated_at DESC
@@ -1310,7 +1358,8 @@ export const getDashboardDataService = async (companyId, { months = 12 } = {}) =
       (SELECT json_agg(a)               FROM attention a)                  AS attention,
       (SELECT json_agg(r)               FROM recent r)                     AS recent
     `,
-    [companyId, months],
+    [companyId, months, range?.from ?? null, range?.to ?? null,
+     series.from, series.last, series.step, series.trunc, series.fmt, series.byIssue],
   );
 
   const r = rows[0] || {};

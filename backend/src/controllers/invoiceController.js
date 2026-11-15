@@ -1,3 +1,4 @@
+import { dashboardRange } from "../services/dashboardRange.js";
 import {
   getInvoiceByIdService,
   getInvoicesByCompanyService,
@@ -29,47 +30,44 @@ import {
   notifyInvoiceSubmittedForApproval,
   notifyInvoiceApproved,
   notifyInvoiceRejected,
-  notifyLhdnValidated,
-  notifyLhdnRejected,
-  notifyLhdnPending,
 } from "../services/notificationService.js";
+import { getDocumentDetails } from "../services/lhdnService.js";
 import {
-  submitDocument,
-  pollSubmission,
-  getDocumentDetails,
-} from "../services/lhdnService.js";
+  loadInvoiceForUbl,
+  submitApprovedInvoice,
+  lhdnWindow,
+  cancelInLhdn,
+} from "../services/invoiceSubmission.js";
+import { SELF_BILLED_REASONS } from "../config/selfBilledRules.js";
 
 const handleResponse = (res, statusCode, message, data = null) =>
   res.status(statusCode).json({ statusCode, message, data });
 
 /**
- * Loads a full invoice and attaches the company columns the UBL builder needs
- * but the invoice join doesn't carry (MSIC, tourism tax, CertEX).
+ * Rules on WHICH document a request may create, independent of field formats.
  *
- * Note: the business description lives in companies.business_description — an
- * earlier version of this query asked for a non-existent `msic_description`
- * column, which silently degraded every document to "Not Applicable".
+ * - Consolidated e-Invoices are built only by the monthly batch
+ *   (/api/consolidations), which enforces LHDN's grouping and deadline rules.
+ * - A self-billed invoice (11) needs one of the §8.3 reasons, and its supplier
+ *   is the real seller — never the General Public placeholder, which is only
+ *   for consolidated documents (Specific Guideline Table 3.4).
  *
- * @returns {Promise<object|null>} enriched invoice, or null if not found
+ * @returns {string|null} error message, or null when allowed
  */
-const loadInvoiceForUbl = async (invoiceId, companyId) => {
-  const invoice = await getInvoiceByIdService(invoiceId, companyId);
-  if (!invoice) return null;
-
-  const { rows } = await pool.query(
-    `SELECT msic_code, business_description, tourism_tax_registration_no, certex_no
-       FROM companies WHERE id = $1`,
-    [companyId],
-  );
-  const co = rows[0] || {};
-
-  invoice.comp_msic_code = co.msic_code || "00000";
-  invoice.comp_msic_description = co.business_description || "Not Applicable";
-  invoice.comp_ttx = co.tourism_tax_registration_no || "NA";
-  invoice.comp_certex = co.certex_no || null;
-  invoice.client_ttx = invoice.client_ttx || "NA";
-
-  return invoice;
+const checkScenario = (body, client) => {
+  const typeCode = body.typeCode || "01";
+  if (body.isConsolidated) {
+    return "Consolidated e-Invoices are created from the Consolidated page, not the invoice form";
+  }
+  if (typeCode === "11") {
+    if (!body.saveAsDraft && !SELF_BILLED_REASONS[body.selfBilledReason]) {
+      return "Choose why this purchase is self-billed";
+    }
+    if (client.category === "general_public") {
+      return "The supplier on a self-billed e-Invoice must be the actual seller, not General Public";
+    }
+  }
+  return null;
 };
 
 // ── GET /api/invoices/next-number ─────────────────────────────────────────────
@@ -195,6 +193,7 @@ export const getInvoices = async (req, res, next) => {
       limit,
       unapprovedOnly,
       createdByMe,
+      includeSelfBilled,
     } = req.query;
     const [result, stats] = await Promise.all([
       getInvoicesByCompanyService(companyId, {
@@ -205,8 +204,9 @@ export const getInvoices = async (req, res, next) => {
         limit: parseInt(limit) || 20,
         unapprovedOnly: unapprovedOnly === "true",
         createdByMe: createdByMe === "true" ? req.user.id : null,
+        includeSelfBilled: includeSelfBilled === "true",
       }),
-      getInvoiceStatsService(companyId),
+      getInvoiceStatsService(companyId, createdByMe === "true" ? req.user.id : null),
     ]);
 
     handleResponse(res, 200, "Invoices retrieved", { ...result, stats });
@@ -223,6 +223,9 @@ export const getInvoiceById = async (req, res, next) => {
       req.user.company_id,
     );
     if (!invoice) return handleResponse(res, 404, "Invoice not found");
+    if (!req.permissions?.can_view_history && invoice.created_by !== req.user.id) {
+      return handleResponse(res, 403, "You can only open documents you created");
+    }
     handleResponse(res, 200, "Invoice retrieved", invoice);
   } catch (err) {
     next(err);
@@ -331,6 +334,9 @@ export const createInvoice = async (req, res, next) => {
 
     const client = await getClientByIdService(clientId, companyId);
     if (!client) return handleResponse(res, 404, "Client not found");
+
+    const scenarioError = checkScenario(req.body, client);
+    if (scenarioError) return handleResponse(res, 400, scenarioError);
 
     // Determine initial status based on role and saveAsDraft flag
     const isAdminRole = ["super_admin", "admin"].includes(req.user.role);
@@ -578,105 +584,41 @@ export const submitInvoiceToLhdn = async (req, res, next) => {
         400,
         `Invoice must be in 'approved' status to submit to LHDN (current: ${invoice.status})`,
       );
-    // Step 1 — Validate locally before spending an LHDN submission slot.
-    // A rejected document still occupies a slot and appears in the taxpayer's
-    // audit trail, so format errors are caught here rather than round-tripped.
-    const check = validateInvoiceForSubmission(invoice);
-    if (!check.valid) {
+    const result = await submitApprovedInvoice(invoice);
+
+    if (result.outcome === "invalid_local") {
       return handleResponse(
         res,
         422,
-        `Invoice failed validation — fix ${check.errors.length} issue${check.errors.length === 1 ? "" : "s"} before submitting`,
-        { errors: check.errors, warnings: check.warnings },
+        `Invoice failed validation — fix ${result.errors.length} issue${result.errors.length === 1 ? "" : "s"} before submitting`,
+        { errors: result.errors, warnings: result.warnings },
       );
     }
-    if (check.warnings.length) {
-      console.warn(
-        `⚠ ${invoice.invoice_number} submitted with ${check.warnings.length} warning(s)`,
-      );
-    }
-
-    // Step 2 — Submit
-    const { submissionUid, uuid } = await submitDocument(invoice);
-
-    // Step 3 — Poll for the asynchronous validation verdict
-    let finalStatus = "submitted";
-    let finalUuid = uuid;
-    // longId is LHDN's public reference — it is what goes in the QR code on a
-    // printed invoice, so it is worth surfacing rather than discarding.
-    let finalLongId = null;
-    let validatedAt = null;
-    try {
-      const result = await pollSubmission(submissionUid, {
-        maxAttempts: 10,
-        intervalMs: 3000,
+    if (result.outcome === "rejected") {
+      return handleResponse(res, 422, `LHDN rejected: ${result.message}`, {
+        lhdnError: result.lhdnError,
       });
-      finalStatus = "validated";
-      finalUuid = result.uuid;
-      finalLongId = result.longId || null;
-      validatedAt = result.dateTimeValidated || null;
-    } catch (pollErr) {
-      // Polling timed out or LHDN returned Invalid — still save what we have
-      console.warn("⚠ LHDN poll result:", pollErr.message);
-      // pollErr.pending means "still validating" — the document IS lodged.
-      // Only a real Invalid verdict (422) should mark the invoice rejected.
-      if (pollErr.statusCode === 422 && !pollErr.pending) {
-        // Mark as invalid in DB and return error
-        await pool.query(
-          `UPDATE invoices SET lhdn_status = 'Invalid', updated_at = NOW() WHERE id = $1`,
-          [invoiceId],
-        );
-        // No actorId: this is LHDN's verdict, not a person's action, so even
-        // the user who pressed Submit should be told.
-        notifyLhdnRejected(invoice, pollErr.message);
-
-        return handleResponse(res, 422, `LHDN rejected: ${pollErr.message}`, {
-          lhdnError: pollErr.lhdnError,
-        });
-      }
-      // Timed out — save as submitted, UUID still assigned
     }
 
-    // Step 4 — Save UUID and status back to DB
-    await updateInvoiceLhdnStatusService(invoiceId, companyId, {
-      lhdnUuid: finalUuid,
-      lhdnStatus: finalStatus === "validated" ? "Valid" : "Submitted",
-      validationDatetime: validatedAt || new Date().toISOString(),
-      lhdnLongId: finalLongId,
-    });
-    await pool.query(
-      `UPDATE invoices SET status = $1, updated_at = NOW() WHERE id = $2`,
-      [finalStatus, invoiceId],
-    );
-
-    console.log(
-      `✓ Invoice ${invoice.invoice_number} → LHDN status: ${finalStatus}, UUID: ${finalUuid}`,
-    );
-
-    if (finalStatus === "validated") {
-      notifyLhdnValidated(invoice, finalUuid);
-    } else {
-      // Accepted but still validating when the polling window closed.
-      notifyLhdnPending(invoice);
-    }
+    const validated = result.outcome === "validated";
     handleResponse(
       res,
       200,
-      finalStatus === "validated"
+      validated
         ? `Invoice ${invoice.invoice_number} was validated by LHDN`
         : `Invoice ${invoice.invoice_number} was accepted by LHDN and is still being validated`,
       {
-        uuid: finalUuid,
-        longId: finalLongId || null,
-        submissionUid,
-        status: finalStatus,
+        uuid: result.uuid,
+        longId: result.longId || null,
+        submissionUid: result.submissionUid,
+        status: result.outcome,
         invoiceNumber: invoice.invoice_number,
         // Version 1.1 documents carry a digital signature; 1.0 do not. The UI
         // shows this so the user can tell which path the document took.
         signed: String(invoice.version || "1.0") === "1.1" && isSigningConfigured(),
         // Accepted but not yet Valid — not an error, just not finished.
-        pending: finalStatus !== "validated",
-        dateTimeValidated: validatedAt || null,
+        pending: !validated,
+        dateTimeValidated: result.dateTimeValidated || null,
       },
     );
   } catch (err) {
@@ -804,7 +746,11 @@ export const getDashboard = async (req, res, next) => {
   try {
     const companyId = req.user.company_id;
     const months = Math.min(Math.max(parseInt(req.query.months) || 12, 1), 24);
-    const data = await getDashboardDataService(companyId, { months });
+    // ?period=year|month|week&date=YYYY-MM-DD picks the calendar year, month or
+    // Monday-to-Sunday week containing `date` (default: today in Malaysia).
+    const range = dashboardRange(req.query.period, req.query.date);
+    if (req.query.period && !range) return handleResponse(res, 400, "period must be year, month or week, and date YYYY-MM-DD");
+    const data = await getDashboardDataService(companyId, { months, range });
 
     const t = data.totals || {};
     const n = (v) => Number(v || 0);
@@ -834,6 +780,9 @@ export const getDashboard = async (req, res, next) => {
     const topCount = Math.max(...data.topClients.map((c) => n(c.count)), 1);
 
     return handleResponse(res, 200, "Dashboard data retrieved", {
+      period: range
+        ? { type: range.type, from: range.from, to: range.lastDay, label: range.label }
+        : { type: "all", from: null, to: null, label: "All time" },
       totals: {
         total: n(t.total),
         submitted,
@@ -1037,6 +986,37 @@ export const previewSignature = async (req, res, next) => {
     if (err.code === "CERT_EXPIRED") {
       return handleResponse(res, 400, err.message, { configured: true, valid: false });
     }
+    next(err);
+  }
+};
+
+// ── GET /api/invoices/:id/lhdn-window ─────────────────────────────────────────
+// Whether the 72-hour cancellation window (e-Invoice Guideline §2.3.6) is open.
+export const getLhdnWindow = async (req, res, next) => {
+  try {
+    const invoice = await getInvoiceByIdService(parseInt(req.params.id), req.user.company_id);
+    if (!invoice) return handleResponse(res, 404, "Invoice not found");
+    handleResponse(res, 200, "LHDN window", {
+      ...lhdnWindow(invoice),
+      rejectionRequestedAt: invoice.lhdn_rejection_requested_at || null,
+      rejectionReason: invoice.lhdn_rejection_reason || null,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── POST /api/invoices/:id/lhdn-cancel ────────────────────────────────────────
+// Body: { reason }. Cancels a validated document in MyInvois within 72 hours.
+// After that LHDN refuses, and the user must issue a credit/debit/refund note.
+export const cancelInvoiceInLhdn = async (req, res, next) => {
+  try {
+    const invoice = await getInvoiceByIdService(parseInt(req.params.id), req.user.company_id);
+    if (!invoice) return handleResponse(res, 404, "Invoice not found");
+    const cancelled = await cancelInLhdn(invoice, req.body?.reason);
+    handleResponse(res, 200, `Invoice ${invoice.invoice_number} was cancelled in MyInvois`, cancelled);
+  } catch (err) {
+    if (err.statusCode === 400) return handleResponse(res, 400, err.message);
     next(err);
   }
 };

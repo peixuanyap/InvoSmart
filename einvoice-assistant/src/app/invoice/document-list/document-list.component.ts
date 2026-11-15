@@ -208,6 +208,7 @@ export class DocumentListComponent implements OnInit {
     this.loading.set(true);
     const params: any = {
       typeCode: this.cfg().typeCode,
+      includeSelfBilled: true,
       page: this.currentPage(),
       limit: this.pageSize,
     };

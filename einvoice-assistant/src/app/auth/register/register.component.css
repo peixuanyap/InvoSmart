@@ -4,7 +4,6 @@
   --purple-600: #6d28d9;
   --purple-500: #7c3aed;
   --purple-400: #8b5cf6;
-  --purple-100: #ede9fe;
   --purple-50:  #f5f3ff;
   --gray-900:   #111827;
   --gray-700:   #374151;
@@ -17,8 +16,6 @@
   --gray-50:    #f8fafc;
   --red-500:    #ef4444;
   --red-50:     #fef2f2;
-  --green-500:  #22c55e;
-  --white:      #ffffff;
 
   display: block;
   min-height: 100dvh;
@@ -30,7 +27,6 @@
   min-height: 100dvh;
   display: flex;
   align-items: flex-start;
-  justify-content: center;
   padding: 32px 16px 48px;
   background:
     radial-gradient(ellipse 80% 60% at 10% 10%, rgba(139, 92, 246, 0.12) 0%, transparent 60%),
@@ -52,15 +48,11 @@
 
 /* ── Logo / header — identical to login ── */
 .auth-logo-wrap {
-  text-align: center;
   margin-bottom: 20px;
 }
 
-.auth-logo-icon {
-  width: 56px; height: 56px;
-  background: linear-gradient(135deg, var(--purple-500), var(--purple-400));
-  border-radius: 14px;
-  display: flex; align-items: center; justify-content: center;
+.auth-logo-icon { height: 56px;
+  display: flex;
   margin: 0 auto 12px;
   box-shadow: 0 8px 20px rgba(124, 58, 237, 0.28);
 }
@@ -83,7 +75,6 @@
 .steps-row {
   display: flex;
   align-items: center;
-  justify-content: center;
   margin: 20px 0 22px;
 }
 
@@ -131,8 +122,6 @@
 
 /* ── Card — identical shadow/radius to login ── */
 .auth-card {
-  background: var(--white);
-  border-radius: 20px;
   padding: 32px 36px;
   box-shadow:
     0 0 0 1px rgba(109, 40, 217, 0.06),
@@ -157,43 +146,29 @@
 
 .field-label {
   font-size: 0.78rem;
-  font-weight: 600;
   color: var(--gray-700);
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
 
-.req { color: var(--red-500); margin-left: 2px; }
+.req { color: var(--red-500); }
 
 /* Input — same style as login but without the icon wrapper */
 .field-input-plain {
-  width: 100%;
-  height: 44px;
   padding: 0 14px;
-  border: 1.5px solid var(--gray-300);
-  border-radius: 10px;
-  font-size: 0.875rem;
   font-family: inherit;
-  color: var(--gray-900);
-  background: #fafafa;
-  outline: none;
-  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
 }
 .field-input-plain:focus {
-  border-color: var(--purple-500);
   box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.10);
   background: var(--white);
 }
-.field-input-plain::placeholder { color: #c4c4cc; }
 .field-input-plain.input-error-plain {
-  border-color: var(--red-500);
   box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.08);
   background: var(--red-50);
 }
 
 /* Select input — same height as text input */
 .field-select {
-  appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M0 0l6 8 6-8z' fill='%2394a3b8'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 14px center;
@@ -213,12 +188,7 @@
 .field-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
 
 /* Password show/hide wrapper */
-.pw-wrap { position: relative; }
-.pw-eye {
-  position: absolute; right: 12px; top: 50%;
-  transform: translateY(-50%);
-  background: none; border: none; cursor: pointer;
-  color: var(--gray-400); display: flex; align-items: center; padding: 0;
+.pw-eye { display: flex;
 }
 .pw-eye .material-icons { font-size: 18px; transition: color 0.15s; }
 .pw-eye:hover .material-icons { color: var(--purple-500); }
@@ -239,12 +209,10 @@ input::-webkit-textfield-decoration-container { display: none !important; }
   padding: 12px 14px;
   margin-bottom: 16px;
   display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: 6px 10px;
 }
 .pw-rule {
-  display: flex; align-items: center; gap: 5px;
-  font-size: 0.75rem; color: var(--gray-400);
+  display: flex;
 }
 .pw-rule.ok { color: var(--green-500); }
 .pw-icon { font-size: 14px !important; }
@@ -291,7 +259,6 @@ input::-webkit-textfield-decoration-container { display: none !important; }
   font-size: 0.875rem;
   font-weight: 600;
   font-family: inherit;
-  cursor: pointer;
   transition: background 0.15s, border-color 0.15s;
 }
 .btn-back:hover { background: var(--gray-100); border-color: var(--gray-400); }
@@ -310,7 +277,6 @@ input::-webkit-textfield-decoration-container { display: none !important; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* Misc */
-.auth-note   { font-size: 0.72rem; color: var(--gray-500); text-align: center; line-height: 1.5; }
 .link-purple { color: var(--purple-500); text-decoration: none; font-weight: 600; }
 .link-purple:hover { color: var(--purple-600); text-decoration: underline; }
 

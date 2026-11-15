@@ -3,10 +3,7 @@
 :host {
   --purple:       #7c3aed;
   --purple-light: #ede9fe;
-  --blue:         #2563eb;
-  --teal:         #0d9488;
   --red:          #dc2626;
-  --orange:       #ea580c;
   --amber:        #d97706;
   --green:        #16a34a;
   --gray-50:  #f9fafb;
@@ -18,7 +15,6 @@
   --gray-600: #4b5563;
   --gray-700: #374151;
   --gray-900: #111827;
-  --white:    #ffffff;
 }
 
 /* ── Page ─────────────────────────────────────────────────────── */
@@ -64,9 +60,7 @@
 .search-bar:focus-within { border-color: var(--purple); }
 .search-icon  { font-size: 18px; color: var(--gray-400); flex-shrink: 0; }
 .search-input {
-  flex: 1; border: none; outline: none;
-  font-size: 0.875rem; color: var(--gray-900);
-  font-family: inherit; background: transparent; min-width: 0;
+  font-size: 0.875rem; color: var(--gray-900); min-width: 0;
 }
 .search-input::placeholder { color: var(--gray-400); }
 .search-clear {
@@ -91,10 +85,8 @@
 }
 
 /* ── Loading / empty ── */
-.loading-msg { padding: 48px; text-align: center; color: var(--gray-400); font-size: 0.875rem; }
-.empty-state {
-  text-align: center; padding: 64px 24px;
-  display: flex; flex-direction: column; align-items: center; gap: 8px;
+.loading-msg { padding: 48px; text-align: center; color: var(--gray-400); }
+.empty-state { padding: 64px 24px; gap: 8px;
 }
 .empty-icon  { font-size: 48px; color: var(--gray-300); }
 .empty-title { font-size: 1.1rem; font-weight: 600; color: var(--gray-700); margin: 4px 0 0; }
@@ -191,10 +183,8 @@
    SHARED MODAL BASE — used by both view and edit modals
 ══════════════════════════════════════════════════════════════ */
 .modal-backdrop {
-  position: fixed; inset: 0;
-  background: rgba(0,0,0,0.45);
-  display: flex; align-items: flex-start; justify-content: center;
-  padding: 40px 16px; z-index: 1000; overflow-y: auto;
+  background: rgba(0,0,0,0.45); align-items: flex-start;
+  padding: 40px 16px; overflow-y: auto;
 }
 
 .modal {
@@ -209,18 +199,10 @@
 }
 
 .modal-header {
-  display: flex; align-items: flex-start; justify-content: space-between;
   padding: 22px 24px 0;
 }
-.modal-title { font-size: 1.15rem; font-weight: 700; color: var(--gray-900); margin: 0 0 3px; }
-.modal-sub   { font-size: 0.8rem; color: var(--gray-500); }
-
-.modal-close {
-  background: none; border: none; cursor: pointer; color: var(--gray-400);
-  padding: 2px; border-radius: 6px; display: flex; align-items: center;
-  transition: background 0.15s; flex-shrink: 0; margin-left: 12px;
-}
-.modal-close:hover { background: var(--gray-100); color: var(--gray-700); }
+.modal-title { font-size: 1.15rem; margin: 0 0 3px; }
+.modal-sub   { font-size: 0.8rem; }
 .modal-close .material-icons { font-size: 20px; }
 
 .modal-body { padding: 18px 24px 24px; }
@@ -323,14 +305,14 @@
    EDIT CLIENT MODAL — form fields
 ══════════════════════════════════════════════════════════════ */
 .form-section {
-  font-size: 0.72rem; font-weight: 700;
+  font-size: 0.72rem;
   text-transform: uppercase; letter-spacing: 0.05em;
   color: var(--gray-500); padding-top: 10px; margin-bottom: 12px;
 }
 
 .field-group   { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
-.field-label   { font-size: 0.75rem; font-weight: 600; color: var(--gray-700); }
-.req           { color: var(--red); margin-left: 2px; }
+.field-label   { font-size: 0.75rem; color: var(--gray-700); }
+.req           { color: var(--red); }
 .field-hint    { font-size: 0.71rem; color: var(--gray-400); }
 .field-hint-err{ font-size: 0.71rem; color: var(--red); font-weight: 500; }
 
@@ -338,15 +320,14 @@
   width: 100%; height: 38px; padding: 0 11px;
   border: 1.5px solid var(--gray-200); border-radius: 8px;
   font-size: 0.875rem; font-family: inherit; color: var(--gray-900);
-  background: #fafafa; outline: none;
+  background: #fafafa;
   transition: border-color 0.2s, box-shadow 0.2s;
   box-sizing: border-box;
 }
 .field-input:focus     { border-color: var(--purple); box-shadow: 0 0 0 3px rgba(124,58,237,0.1); background: var(--white); }
 .field-input-err       { border-color: var(--red) !important; background: #fef2f2; }
-.field-textarea        { height: auto; padding: 8px 11px; resize: vertical; min-height: 68px; }
-.field-select {
-  appearance: none; cursor: pointer;
+.field-textarea        { height: auto; padding: 8px 11px; min-height: 68px; }
+.field-select { cursor: pointer;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M0 0l6 8 6-8z' fill='%236b7280'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 11px center;
   padding-right: 30px;
@@ -354,25 +335,10 @@
 
 .field-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
-.modal-footer { display: flex; gap: 10px; margin-top: 20px; }
-
-.btn-send {
-  flex: 1; height: 46px;
-  background: linear-gradient(135deg, #7c3aed, #6d28d9);
-  color: white; border: none; border-radius: 10px;
-  font-size: 0.9rem; font-weight: 600; font-family: inherit;
-  cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;
-  transition: opacity 0.15s;
-}
-.btn-send:hover:not(:disabled) { opacity: 0.9; }
-.btn-send:disabled { opacity: 0.6; cursor: not-allowed; }
-
 .btn-cancel {
   height: 46px; padding: 0 24px;
-  background: var(--white); color: var(--gray-700);
-  border: 1.5px solid var(--gray-200); border-radius: 10px;
-  font-size: 0.875rem; font-weight: 600; font-family: inherit;
-  cursor: pointer; transition: background 0.15s;
+  background: var(--white); border-radius: 10px;
+  font-size: 0.875rem; transition: background 0.15s;
 }
 .btn-cancel:hover { background: var(--gray-50); }
 
@@ -386,60 +352,20 @@
 /* ══════════════════════════════════════════════════════════════
    MSIC SEARCHABLE DROPDOWN
 ══════════════════════════════════════════════════════════════ */
-.msic-dropdown { position: relative; }
 
 .msic-trigger {
-  display: flex; align-items: center; justify-content: space-between;
-  cursor: pointer; text-align: left; gap: 8px;
   min-height: 38px; padding: 0 11px;
 }
-.msic-placeholder { color: var(--gray-400); font-size: 0.875rem; }
-.msic-chevron     { font-size: 18px !important; color: var(--gray-400); flex-shrink: 0; }
-
-.msic-panel {
-  position: absolute;
-  top: calc(100% + 4px); left: 0; right: 0;
-  background: var(--white);
-  border: 1.5px solid var(--purple);
-  border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.13);
-  z-index: 200; overflow: hidden;
-}
-
-.msic-search-wrap {
-  display: flex; align-items: center; gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--gray-200);
-  background: var(--gray-50);
-}
-.msic-search-icon  { font-size: 16px !important; color: var(--gray-400); flex-shrink: 0; }
-.msic-search-input {
-  flex: 1; border: none; outline: none; background: transparent;
-  font-size: 0.82rem; font-family: inherit; color: var(--gray-900);
-}
+.msic-chevron     { font-size: 18px !important; }
+.msic-search-icon  { font-size: 16px !important; }
 
 .msic-options {
-  max-height: 200px; overflow-y: auto; overscroll-behavior: contain;
+  max-height: 200px;
 }
-.msic-options::-webkit-scrollbar       { width: 5px; }
-.msic-options::-webkit-scrollbar-thumb { background: var(--gray-300); border-radius: 3px; }
 
 .msic-option {
-  display: flex; align-items: baseline; gap: 8px;
-  padding: 8px 14px; cursor: pointer; font-size: 0.82rem;
-  border-bottom: 1px solid var(--gray-100);
-  transition: background 0.1s;
+  padding: 8px 14px;
 }
-.msic-option:last-child { border-bottom: none; }
-.msic-option:hover      { background: var(--purple-light); }
-.msic-selected          { background: var(--purple-light); color: var(--purple); font-weight: 600; }
-
-.msic-code { font-weight: 700; color: var(--purple); flex-shrink: 0; font-size: 0.78rem; min-width: 48px; }
-.msic-desc { flex: 1; color: var(--gray-700); }
-.msic-cat  { font-size: 0.68rem; color: var(--gray-400); flex-shrink: 0; }
-.msic-empty { padding: 20px; text-align: center; color: var(--gray-400); font-size: 0.82rem; }
-
-.msic-backdrop { position: fixed; inset: 0; z-index: 199; background: transparent; }
 
 /* ── Remove button inside view modal header ── */
 .btn-remove-inline {
@@ -452,8 +378,7 @@
 .btn-remove-inline:hover { background: #fef2f2; }
  
 /* ══ CONFIRM MODAL ═══════════════════════════════════════════ */
-.confirm-backdrop {
-  z-index: 1100;         /* above view/edit modals at 1000 */
+.confirm-backdrop {         /* above view/edit modals at 1000 */
   align-items: center;   /* vertically centred — it's a small dialog */
   padding: 24px 16px;
 }
@@ -476,10 +401,6 @@
 .confirm-icon-danger { background: #fef2f2; color: var(--red); }
  
 .confirm-title   { font-size: 1.1rem; font-weight: 700; color: var(--gray-900); margin: 0 0 8px; }
-.confirm-message { font-size: 0.875rem; color: var(--gray-700); margin: 0 0 6px; line-height: 1.5; }
-.confirm-detail  { font-size: 0.78rem; color: var(--gray-500); margin: 0 0 24px; line-height: 1.5; }
- 
-.confirm-actions { display: flex; gap: 10px; justify-content: center; }
  
 .btn-confirm-cancel {
   padding: 0 22px; height: 42px;

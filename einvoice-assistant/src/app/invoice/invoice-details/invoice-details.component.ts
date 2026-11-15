@@ -1,9 +1,11 @@
 import { Component, OnInit, signal, inject, computed, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import {
   InvoiceService,
   InvoiceDetail,
+  LhdnWindow,
   UblFormat,
   ValidationResult,
   saveBlob,
@@ -21,7 +23,7 @@ import { AuthService } from '../../core/services/auth.service';
 @Component({
   selector: 'app-invoice-details',
   standalone: true,
-  imports: [CommonModule, RouterModule, LhdnCodePipe, ConfirmModalComponent],
+  imports: [CommonModule, FormsModule, RouterModule, LhdnCodePipe, ConfirmModalComponent],
   templateUrl: './invoice-details.component.html',
   styleUrls: ['./invoice-details.component.css'],
 })
@@ -54,10 +56,52 @@ export class InvoiceDetailsComponent implements OnInit {
       next: (inv) => {
         this.invoice.set(inv);
         this.loading.set(false);
+        this.loadLhdnWindow();
       },
       error: () => {
         this.error.set('Failed to load invoice.');
         this.loading.set(false);
+      },
+    });
+  }
+
+  // ── 72-hour MyInvois window (e-Invoice Guideline v4.8 §2.3.6) ─────
+  lhdnWindow = signal<LhdnWindow | null>(null);
+  showCancelLhdn = signal(false);
+  cancelReason = '';
+  cancellingLhdn = signal(false);
+
+  loadLhdnWindow() {
+    const inv = this.invoice();
+    if (!inv || !['validated', 'cancelled'].includes(inv.status)) { this.lhdnWindow.set(null); return; }
+    this.invoiceSvc.getLhdnWindow(inv.id).subscribe({ next: (w) => this.lhdnWindow.set(w), error: () => {} });
+  }
+
+  /** The note types that correct this document after the window closes. */
+  readonly adjustRoutes = [
+    { path: '/credit-notes/new', label: 'Credit note', icon: 'note_alt' },
+    { path: '/debit-notes/new', label: 'Debit note', icon: 'request_quote' },
+    { path: '/refunds/new', label: 'Refund note', icon: 'currency_exchange' },
+  ];
+
+  cancelInLhdn() {
+    const reason = this.cancelReason.trim();
+    if (!reason) return;
+    this.cancellingLhdn.set(true);
+    this.invoiceSvc.cancelInLhdn(this.inv.id, reason).subscribe({
+      next: (res) => {
+        this.cancellingLhdn.set(false);
+        this.showCancelLhdn.set(false);
+        this.showMessage({ icon: 'check_circle', variant: 'success', title: 'Cancelled in MyInvois', message: res.message });
+        this.reload();
+      },
+      error: (err) => {
+        this.cancellingLhdn.set(false);
+        this.showMessage({
+          icon: 'error_outline', variant: 'danger', title: 'Could not cancel in MyInvois',
+          message: this.errorText(err, 'Could not cancel.'), details: this.errorDetails(err),
+        });
+        this.loadLhdnWindow();
       },
     });
   }
@@ -196,6 +240,7 @@ export class InvoiceDetailsComponent implements OnInit {
       next: (inv) => {
         this.invoice.set(inv);
         this.loading.set(false);
+        this.loadLhdnWindow();
       },
       error: () => this.loading.set(false),
     });

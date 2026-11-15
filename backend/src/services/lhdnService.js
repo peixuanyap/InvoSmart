@@ -440,3 +440,93 @@ export const cancelDocument = async (uuid, reason) => {
     throw translateLhdnError(e);
   }
 };
+
+// ── Reject Document ───────────────────────────────────────────
+// The BUYER's side of the 72-hour window: a received document can be
+// rejected once, within 72 hours of validation. Its status becomes
+// "Requested for Rejection" and stays Valid until the supplier cancels it.
+// https://sdk.myinvois.hasil.gov.my/einvoicingapi/04-reject-document/
+export const rejectDocument = async (uuid, reason) => {
+  const token = await getAccessToken();
+  try {
+    const res = await axios.put(
+      `${BASE_URL}/api/v1.0/documents/state/${uuid}/state`,
+      {
+        status: "rejected",
+        reason: String(reason || "Rejected by buyer").slice(0, 300),
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        timeout: 20_000,
+      },
+    );
+    return res.data;
+  } catch (e) {
+    throw rejectError(e);
+  }
+};
+
+// The Reject Document errors a buyer can act on, in plain words.
+const REJECT_ERRORS = {
+  OperationPeriodOver: "The 72-hour rejection window has closed. Ask the supplier for a credit, debit or refund note instead.",
+  IncorrectState: "This document is no longer Valid on MyInvois, so it cannot be rejected.",
+  ActiveReferencingDocuments: "Another document (such as a credit note) refers to this one. Reject that document first.",
+};
+const rejectError = (e) => {
+  const err = translateLhdnError(e);
+  const body = e.response?.data;
+  const code = body?.error?.code || body?.code || body?.error?.error;
+  const text = JSON.stringify(body || "");
+  const known = Object.keys(REJECT_ERRORS).find((k) => k === code || text.includes(k));
+  if (known) {
+    err.message = REJECT_ERRORS[known];
+    err.statusCode = 400;
+  } else if (e.response?.status === 403) {
+    err.message = "MyInvois says this company is not the recipient of the document.";
+  }
+  return err;
+};
+
+// ── Get Recent Documents ──────────────────────────────────────
+// Documents from the last 31 days, Sent or Received. LHDN asks that this be
+// used sparingly (12 requests/minute, may throttle), so callers poll it on a
+// slow schedule rather than per page view.
+// https://sdk.myinvois.hasil.gov.my/einvoicingapi/05-get-recent-documents/
+export const getRecentDocuments = async ({ direction = "Received", from, to, pageNo = 1, pageSize = 100, status } = {}) => {
+  const token = await getAccessToken();
+  const params = { InvoiceDirection: direction, pageNo, pageSize };
+  if (from && to) {
+    params.submissionDateFrom = new Date(from).toISOString();
+    params.submissionDateTo = new Date(to).toISOString();
+  }
+  if (status) params.status = status;
+  try {
+    const res = await axios.get(`${BASE_URL}/api/v1.0/documents/recent`, {
+      params,
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      timeout: 30_000,
+    });
+    return res.data; // { result: [...], metadata: { totalPages, totalCount } }
+  } catch (e) {
+    throw translateLhdnError(e);
+  }
+};
+
+/**
+ * Every page of Get Recent Documents for one query. LHDN recommends at most
+ * 12 requests a minute, so pages are spaced 5 s apart and capped.
+ */
+export const getAllRecentDocuments = async (query, { maxPages = 5, gapMs = 5000 } = {}) => {
+  const all = [];
+  for (let pageNo = 1; pageNo <= maxPages; pageNo++) {
+    if (pageNo > 1) await new Promise((r) => setTimeout(r, gapMs));
+    const data = await getRecentDocuments({ ...query, pageNo });
+    all.push(...(data?.result || []));
+    const totalPages = Number(data?.metadata?.totalPages) || 1;
+    if (pageNo >= totalPages) break;
+  }
+  return all;
+};

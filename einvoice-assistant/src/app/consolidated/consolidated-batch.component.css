@@ -1,0 +1,70 @@
+/* Batch page only; shared styles live in consolidated.css. */
+.header-actions { display: flex; gap: 8px; align-items: center; }
+.adjust-row { display: flex; gap: 8px; flex-wrap: wrap; margin: -4px 0 14px; }
+
+.txt-error { color: var(--red); font-weight: 600; }
+.txt-warn { color: var(--amber); font-weight: 600; }
+.txt-ok { color: var(--green); font-weight: 600; }
+
+/* ── Grid ── */
+.grid-card { padding: 14px 0 6px; }
+.grid-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 16px 10px; }
+.toolbar-sep { width: 1px; height: 22px; background: var(--gray-200); margin: 0 4px; }
+.seg-sm button { padding: 6px 10px; font-size: 0.75rem; }
+.grid-hint { font-size: 0.75rem; color: var(--gray-500); margin: 0 16px 10px; }
+
+.grid td { padding: 0; border-right: 1px solid var(--gray-100); }
+.grid td:last-child { border-right: 0; }
+.grid th { padding: 8px 6px; }
+.grid .col-check { width: 30px; text-align: center; padding: 6px 4px; }
+.cell-input {
+  width: 100%; min-width: 72px; box-sizing: border-box; border: 0; background: transparent;
+  padding: 7px 6px; font-size: 0.8rem; font-family: inherit; color: var(--gray-900); outline: none;
+}
+.cell-input:focus { background: var(--purple-l); box-shadow: inset 0 0 0 2px var(--purple); }
+.cell-money .cell-input, .cell-rate .cell-input { text-align: right; font-variant-numeric: tabular-nums; }
+.cell-date .cell-input { min-width: 128px; }
+.cell-text .cell-input { min-width: 96px; }
+.cell-rate .cell-input { min-width: 56px; }
+.cell-description .cell-input { min-width: 220px; }
+.cell-tax .cell-input { min-width: 58px; }
+.cell-ro { display: block; padding: 7px 6px; }
+.cell-total { padding: 7px 8px !important; font-weight: 600; color: var(--gray-900); white-space: nowrap; }
+.cell-status { padding: 6px 8px !important; min-width: 150px; max-width: 280px; }
+.cell-actions { padding: 2px 6px !important; white-space: nowrap; }
+.src-icon { font-size: 15px; color: var(--gray-300); vertical-align: middle; margin-right: 2px; }
+.icon-btn-alert { color: var(--red); }
+
+.row-error td { background: #fffafa; }
+.row-warning td { background: #fffdf5; }
+.row-moved_out td { background: var(--gray-50); color: var(--gray-400); }
+.row-moved_out .cell-ro { text-decoration: line-through; }
+.draft-row td { background: var(--gray-50); }
+
+.st-ok { color: var(--green); font-size: 18px; }
+.st-moved { display: inline-flex; align-items: center; gap: 3px; color: var(--purple); font-size: 0.75rem; font-weight: 600; text-decoration: none; }
+.st-moved .material-icons { font-size: 15px; }
+.issue-list { display: flex; flex-direction: column; gap: 2px; }
+.issue { font-size: 0.72rem; line-height: 1.3; }
+.issue-error { color: var(--red); }
+.issue-warn { color: var(--amber); }
+
+/* ── Scan drawer ── */
+.scan-list { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.scan-item { border: 1px solid var(--gray-200); border-radius: 10px; padding: 10px 12px; }
+.scan-off { opacity: 0.6; }
+.scan-hdr { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; flex-wrap: wrap; }
+.scan-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+.scan-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.conf { font-weight: 400; color: var(--gray-400); }
+
+/* ── Submit drawer ── */
+.party-box { background: var(--gray-50); border: 1px solid var(--gray-200); border-radius: 10px; padding: 10px 12px; font-size: 0.78rem; color: var(--gray-700); display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; }
+.party-box .field-label { display: inline-block; min-width: 92px; }
+.preview-hdr { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 0.85rem; }
+.preview-total td { font-weight: 700; color: var(--gray-900); border-top: 1px solid var(--gray-200); }
+.ubl { background: var(--gray-900); color: #e5e7eb; font-size: 0.7rem; padding: 12px; border-radius: 8px; max-height: 320px; overflow: auto; }
+
+@media (max-width: 700px) {
+  .scan-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

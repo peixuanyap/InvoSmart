@@ -54,22 +54,6 @@ export class AiService {
   sendCorrections(payload: AiCorrections): Observable<unknown> {
     return this.http.post<ApiResponse<unknown>>(`${this.api}/corrections`, payload).pipe(map((r) => r.data));
   }
-
-  learningStats(): Observable<Record<string, unknown>> {
-    return this.http.get<ApiResponse<Record<string, unknown>>>(`${this.api}/learning/stats`).pipe(map((r) => r.data));
-  }
-
-  exportCorrections(): Observable<Blob> {
-    return this.http.get(`${this.api}/corrections/export`, { responseType: 'blob' });
-  }
-
-  retrain(): Observable<{ status: string }> {
-    return this.http.post<ApiResponse<{ status: string }>>(`${this.api}/retrain`, {}).pipe(map((r) => r.data));
-  }
-
-  retrainStatus(): Observable<RetrainStatus> {
-    return this.http.get<ApiResponse<RetrainStatus>>(`${this.api}/retrain/status`).pipe(map((r) => r.data));
-  }
 }
 
 export interface AiHealth {
@@ -99,11 +83,4 @@ export interface AiCorrections {
     extracted_code: string | null;
     corrected_code: string | null;
   }[];
-}
-
-export interface RetrainStatus {
-  running: boolean;
-  last_result: string | null;
-  last_error: string | null;
-  finished_at: number | null;
 }

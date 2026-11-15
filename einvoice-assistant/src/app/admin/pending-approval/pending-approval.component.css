@@ -1,29 +1,12 @@
 :host {
   --teal:         #0f766e;
-  --teal-light:   #ccfbf1;
-  --teal-mid:     #14b8a6;
   --blue:         #1d4ed8;
-  --blue-light:   #dbeafe;
   --indigo:       #4338ca;
   --red:          #dc2626;
   --red-light:    #fee2e2;
-  --red-mid:      #ef4444;
   --amber:        #d97706;
-  --amber-light:  #fef3c7;
   --green:        #16a34a;
-  --green-light:  #dcfce7;
   --purple:       #7c3aed;
-  --slate-50:     #f8fafc;
-  --slate-100:    #f1f5f9;
-  --slate-200:    #e2e8f0;
-  --slate-300:    #cbd5e1;
-  --slate-400:    #94a3b8;
-  --slate-500:    #64748b;
-  --slate-600:    #475569;
-  --slate-700:    #334155;
-  --slate-800:    #1e293b;
-  --slate-900:    #0f172a;
-  --white:        #ffffff;
 }
 
 /* ── Page ──────────────────────────────────────────────────── */
@@ -119,8 +102,7 @@
 .search-wrap:focus-within { border-color: var(--teal); }
 .search-icon  { font-size: 17px; color: var(--slate-400); flex-shrink: 0; }
 .search-input {
-  flex: 1; border: none; outline: none; background: transparent;
-  font-size: 0.82rem; color: var(--slate-800); font-family: inherit;
+  font-size: 0.82rem; color: var(--slate-800);
 }
 .search-input::placeholder { color: var(--slate-400); }
 
@@ -308,9 +290,7 @@
 .btn-view-sm    { padding: 4px 10px; font-size: 0.75rem; border-radius: 16px; }
 
 /* ── Empty state ───────────────────────────────────────────── */
-.empty-state {
-  text-align: center; padding: 72px 24px;
-  display: flex; flex-direction: column; align-items: center; gap: 10px;
+.empty-state { padding: 72px 24px; gap: 10px;
 }
 .empty-icon-wrap {
   width: 72px; height: 72px; border-radius: 50%;
@@ -324,10 +304,8 @@
 
 /* ══ CONFIRM MODAL ═════════════════════════════════════════════ */
 .modal-backdrop {
-  position: fixed; inset: 0;
-  background: rgba(15,23,42,0.5);
-  display: flex; align-items: center; justify-content: center;
-  padding: 24px; z-index: 1000;
+  background: rgba(15,23,42,0.5); align-items: center;
+  padding: 24px;
   animation: fadeIn 0.15s ease;
 }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -346,9 +324,7 @@
 }
 
 .confirm-icon {
-  width: 60px; height: 60px; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
-  margin: 0 auto 16px;
+  width: 60px; border-radius: 50%; align-items: center;
 }
 .confirm-icon .material-icons { font-size: 28px; }
 .confirm-icon-approve { background: var(--teal-light); color: var(--teal); }
@@ -374,8 +350,8 @@
 
 /* Reject reason textarea */
 .field-group  { text-align: left; margin-bottom: 16px; }
-.field-label  { font-size: 0.75rem; font-weight: 600; color: var(--slate-700); display: block; margin-bottom: 6px; }
-.req          { color: var(--red); margin-left: 2px; }
+.field-label  { font-size: 0.75rem; color: var(--slate-700); display: block; margin-bottom: 6px; }
+.req          { color: var(--red); }
 .reject-reason {
   width: 100%; padding: 10px 12px;
   border: 1.5px solid var(--slate-200); border-radius: 10px;
@@ -386,14 +362,13 @@
 }
 .reject-reason:focus { border-color: var(--red-mid); }
 
-.confirm-footer { display: flex; gap: 10px; justify-content: center; }
+.confirm-footer { display: flex; gap: 10px; }
 
 .btn-cancel-modal {
-  padding: 0 22px; height: 44px;
+  padding: 0 22px;
   background: var(--white); color: var(--slate-600);
   border: 1.5px solid var(--slate-200); border-radius: 22px;
-  font-size: 0.875rem; font-weight: 600; font-family: inherit;
-  cursor: pointer; transition: background 0.15s;
+  font-size: 0.875rem; font-weight: 600;
 }
 .btn-cancel-modal:hover { background: var(--slate-50); }
 
@@ -448,7 +423,7 @@
 /* ── Loading / Error ── */
 .loading-msg {
   display: flex; align-items: center; gap: 8px;
-  color: #64748b; font-size: 0.875rem; padding: 24px 0;
+  color: #64748b; padding: 24px 0;
 }
 .error-banner {
   display: flex; align-items: center; gap: 8px;

@@ -7,7 +7,8 @@
 
 <!-- ══ APP SHELL — sidebar + topbar + content ══════════════════ -->
 @if (showShell()) {
-  <div class="app-shell" [class.sidebar-collapsed]="sidebarCollapsed">
+  <div class="app-shell" [class.sidebar-collapsed]="sidebarCollapsed" [class.mobile-nav-open]="mobileNavOpen()">
+    <div class="mobile-nav-backdrop" (click)="mobileNavOpen.set(false)"></div>
     <!-- ── Sidebar ─────────────────────────────────────────────── -->
     <aside class="sidebar">
       <!-- Logo -->
@@ -30,161 +31,63 @@
 
       <!-- Nav items -->
       <nav class="sidebar-nav">
-        <!-- Dashboard — always visible to any logged-in user -->
-        <div
-          class="nav-item"
-          [class.active]="isActive('/dashboard')"
-          (click)="navigate('/dashboard')"
-        >
-          <span class="material-icons nav-icon">dashboard</span>
-          @if (!sidebarCollapsed) {
-            <span class="nav-label">Dashboard</span>
-          }
-        </div>
-
-        <!-- Invoices — requires can_view_history -->
-        @if (showInvoices()) {
-          <div
-            class="nav-item"
-            [class.active]="isActive('/invoices')"
-            (click)="navigate('/invoices')"
-          >
-            <span class="material-icons nav-icon">receipt_long</span>
-            @if (!sidebarCollapsed) {
-              <span class="nav-label">Invoices</span>
-              <span class="nav-badge" [class.nav-badge-active]="isActive('/invoices')">{{
-                invoiceCount()
-              }}</span>
-            }
-          </div>
-
-          <div
-            class="nav-item"
-            [class.active]="isActive('/credit-notes')"
-            (click)="navigate('/credit-notes')"
-          >
-            <span class="material-icons nav-icon">note_alt</span>
-            @if (!sidebarCollapsed) {
-              <span class="nav-label">Credit Notes</span>
-              <span class="nav-badge" [class.nav-badge-active]="isActive('/credit-notes')">{{
-                creditNoteCount()
-              }}</span>
-            }
-          </div>
-
-          <div
-            class="nav-item"
-            [class.active]="isActive('/debit-notes')"
-            (click)="navigate('/debit-notes')"
-          >
-            <span class="material-icons nav-icon">request_quote</span>
-            @if (!sidebarCollapsed) {
-              <span class="nav-label">Debit Notes</span>
-              <span class="nav-badge" [class.nav-badge-active]="isActive('/debit-notes')">{{
-                debitNoteCount()
-              }}</span>
-            }
-          </div>
-
-          <div
-            class="nav-item"
-            [class.active]="isActive('/refunds')"
-            (click)="navigate('/refunds')"
-          >
-            <span class="material-icons nav-icon">currency_exchange</span>
-            @if (!sidebarCollapsed) {
-              <span class="nav-label">Refunds</span>
-              <span class="nav-badge" [class.nav-badge-active]="isActive('/refunds')">{{
-                refundCount()
-              }}</span>
-            }
-          </div>
-        }
-
-        <!-- Pending Approvals — requires can_approve_invoices -->
-        @if (showApprovals()) {
-          <div
-            class="nav-item nav-item-pending"
-            [class.active]="isActive('/pending-approvals')"
-            (click)="navigate('/pending-approvals')"
-          >
-            <span class="material-icons nav-icon">pending_actions</span>
-            @if (!sidebarCollapsed) {
-              <span class="nav-label">Pending Approvals</span>
-              <span
-                class="nav-badge nav-badge-amber"
-                [class.nav-badge-amber-active]="isActive('/pending-approvals')"
-                >{{ pendingCount() }}</span
+        @for (entry of navTree(); track entry.label) {
+          @if (entry.kind === 'group') {
+            <div class="nav-group" [class.open]="isGroupOpen(entry.id) && !sidebarCollapsed">
+              <button
+                type="button"
+                class="nav-item nav-group-head"
+                [class.child-active]="groupActive(entry)"
+                [attr.aria-expanded]="isGroupOpen(entry.id) && !sidebarCollapsed"
+                [attr.title]="sidebarCollapsed ? entry.label : null"
+                (click)="toggleGroup(entry)"
               >
-            }
-          </div>
-        }
-
-        <!-- Clients — requires can_view_history -->
-        @if (showInvoices()) {
-          <div
-            class="nav-item"
-            [class.active]="isActive('/clients')"
-            (click)="navigate('/clients')"
-          >
-            <span class="material-icons nav-icon">people</span>
-            @if (!sidebarCollapsed) {
-              <span class="nav-label">Clients</span>
-            }
-          </div>
-        }
-
-        <!-- My Invoices — requires can_upload -->
-        <div
-          class="nav-item"
-          [class.active]="isActive('/my-invoices')"
-          (click)="navigate('/my-invoices')"
-        >
-          <span class="material-icons nav-icon">assignment_ind</span>
-          @if (!sidebarCollapsed) {
-            <span class="nav-label">My Documents</span>
-            <span class="nav-badge" [class.nav-badge-active]="isActive('/my-invoices')">{{
-              myInvoiceCount()
-            }}</span>
+                <span class="material-icons nav-icon">{{ entry.icon }}</span>
+                @if (!sidebarCollapsed) {
+                  <span class="nav-label">{{ entry.label }}</span>
+                  <span class="material-icons nav-chevron">expand_more</span>
+                }
+              </button>
+              @if (isGroupOpen(entry.id) && !sidebarCollapsed) {
+                <div class="nav-children">
+                  @for (c of entry.children; track c.path) {
+                    <ng-container *ngTemplateOutlet="navLink; context: { $implicit: c, child: true }" />
+                  }
+                </div>
+              }
+            </div>
+          } @else {
+            <ng-container *ngTemplateOutlet="navLink; context: { $implicit: entry, child: false }" />
           }
-        </div>
-
-        <!-- Profile — always visible -->
-        <div class="nav-item" [class.active]="isActive('/profile')" (click)="navigate('/profile')">
-          <span class="material-icons nav-icon">person</span>
-          @if (!sidebarCollapsed) {
-            <span class="nav-label">Profile</span>
-          }
-        </div>
-
-        <!-- Admin Panel — admin/super_admin role only -->
-        @if (showAdmin()) {
-          <div
-            class="nav-item nav-item-admin"
-            [class.active]="isActive('/user-management')"
-            (click)="navigate('/user-management')"
-          >
-            <span class="material-icons nav-icon">manage_accounts</span>
-            @if (!sidebarCollapsed) {
-              <span class="nav-label">Admin Panel</span>
-            }
-          </div>
-        }
-
-        <!-- AI Assistant — admin/super_admin role only -->
-        @if (isAdmin()) {
-          <div
-            class="nav-item nav-item-admin"
-            [class.active]="isActive('/ai-assistant')"
-            (click)="navigate('/ai-assistant')"
-          >
-            <span class="material-icons nav-icon">auto_awesome</span>
-            @if (!sidebarCollapsed) {
-              <span class="nav-label">AI Assistant</span>
-            }
-          </div>
         }
       </nav>
+
+      <ng-template #navLink let-l let-child="child">
+        <a
+          class="nav-item"
+          [class.nav-child]="child"
+          [class.nav-item-pending]="l.amber"
+          [class.active]="isActive(l.path)"
+          [attr.title]="sidebarCollapsed ? l.label : null"
+          (click)="navigate(l.path)"
+        >
+          @if (!child) {
+            <span class="material-icons nav-icon">{{ l.icon }}</span>
+          }
+          @if (!sidebarCollapsed) {
+            <span class="nav-label">{{ l.label }}</span>
+            @if (l.badge) {
+              <span
+                class="nav-badge"
+                [class.nav-badge-amber]="l.amber"
+                [class.nav-badge-amber-active]="l.amber && isActive(l.path)"
+                [class.nav-badge-active]="!l.amber && isActive(l.path)"
+                >{{ l.badge() }}</span
+              >
+            }
+          }
+        </a>
+      </ng-template>
 
       <!-- User info at bottom -->
       @if (!sidebarCollapsed) {
@@ -206,7 +109,7 @@
       <!-- Topbar -->
       <header class="topbar">
         <div class="topbar-left">
-          <button class="topbar-toggle" (click)="sidebarCollapsed = !sidebarCollapsed">
+          <button class="topbar-toggle" (click)="toggleNav()" aria-label="Menu">
             <span class="material-icons">menu</span>
           </button>
         </div>

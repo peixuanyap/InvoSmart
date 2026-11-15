@@ -1,0 +1,508 @@
+<div class="page-wrap">
+  <button type="button" class="back-link" (click)="back()">
+    <span class="material-icons" style="font-size:16px">arrow_back</span> Consolidated e-Invoices
+  </button>
+
+  @if (loading() && !view()) {
+    <div class="empty"><span class="material-icons spin">autorenew</span></div>
+  } @else if (batch(); as b) {
+    <!-- ── Header ───────────────────────────────────────────────── -->
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">{{ monthLabel(b.period_month) }}</h1>
+        <div class="badges">
+          <span class="badge badge-purple">
+            <span class="material-icons">{{ isPayments() ? 'payments' : 'storefront' }}</span>
+            {{ view()?.typeLabel }} · type {{ isPayments() ? '11' : '01' }}
+          </span>
+          <span class="badge badge-neutral"><span class="material-icons">store</span>{{ b.branch || 'All branches' }}</span>
+          <span class="badge" [class]="'badge badge-' + phase()?.phase">{{ phaseLabel() }}</span>
+          @if (deadline(); as d) { <span class="badge" [class]="'badge badge-' + d.tone"><span class="material-icons">event</span>{{ d.text }}</span> }
+        </div>
+        @if (reasonLabel()) { <p class="page-sub">LHDN case: {{ reasonLabel() }}</p> }
+      </div>
+      <div class="header-actions">
+        @if (phase()?.canEdit || phase()?.phase === 'rejected') {
+          <button type="button" class="btn-primary" (click)="openSubmit()">
+            <span class="material-icons">task_alt</span> Close month and submit
+          </button>
+        }
+      </div>
+    </div>
+
+    <!-- ── Status notes ─────────────────────────────────────────── -->
+    @if (notice(); as n) {
+      <div class="note" [class]="'note note-' + (n.tone === 'ok' ? 'ok' : n.tone === 'error' ? 'error' : 'info')">
+        <span class="material-icons">{{ n.tone === 'ok' ? 'check_circle' : n.tone === 'error' ? 'error_outline' : 'info' }}</span>
+        <span style="flex:1">{{ n.text }}</span>
+        <button type="button" class="icon-btn" (click)="notice.set(null)"><span class="material-icons">close</span></button>
+      </div>
+    }
+
+    @if (view()?.excludedActivity; as ex) {
+      <div class="note note-error">
+        <span class="material-icons">block</span>
+        <span>Your MSIC code is under <strong>{{ ex.label }}</strong>, which LHDN does not allow to consolidate. Issue an individual e-Invoice for each sale.</span>
+      </div>
+    }
+
+    @switch (phase()?.phase) {
+      @case ('open') {
+        <div class="note note-info">
+          <span class="material-icons">schedule</span>
+          <span>
+            The month is open. Add receipts as you go. You can submit from {{ dayMonthLabel(submitOpensOn()) }}, and must
+            submit by {{ dayMonthLabel(b.deadline) }}. A customer who asks for their own e-Invoice during the month can be
+            moved out of the batch.
+          </span>
+        </div>
+      }
+      @case ('ready') {
+        <div class="note" [class]="phase()?.overdue ? 'note note-error' : 'note note-warn'">
+          <span class="material-icons">{{ phase()?.overdue ? 'alarm' : 'notifications_active' }}</span>
+          <span>
+            @if (phase()?.overdue) {
+              The 7-day deadline has passed. Submit as soon as possible; late submission can attract a penalty.
+            } @else {
+              The month has ended. Do a final check and submit by {{ dayMonthLabel(b.deadline) }}.
+            }
+          </span>
+        </div>
+      }
+      @case ('rejected') {
+        <div class="note note-error">
+          <span class="material-icons">report_problem</span>
+          <span><strong>LHDN rejected this consolidated e-Invoice.</strong> {{ b.rejection_reason }} Fix the rows and submit again before {{ dayMonthLabel(b.deadline) }}.</span>
+        </div>
+      }
+      @case ('submitted') {
+        <div class="note note-info">
+          <span class="material-icons">hourglass_top</span>
+          <span>Submitted to MyInvois and waiting for validation. UUID {{ b.lhdn_uuid }}. The batch is read-only.</span>
+        </div>
+      }
+      @case ('validated') {
+        <div class="note note-ok">
+          <span class="material-icons">verified</span>
+          <span>
+            Validated by LHDN as <strong>{{ b.invoice_number }}</strong> (UUID {{ b.lhdn_uuid }}).
+            @if (b.invoice_id) { <a [routerLink]="['/invoices', b.invoice_id]">Open the e-Invoice</a>. }
+            The batch is read-only. Within 72 hours you can still cancel it from the e-Invoice page; after that, correct it with a note.
+          </span>
+        </div>
+        @if (perms.canUpload() && b.invoice_id) {
+          <div class="adjust-row">
+            <button type="button" class="btn-secondary" (click)="adjust('credit-notes')"><span class="material-icons">note_alt</span> Credit note</button>
+            <button type="button" class="btn-secondary" (click)="adjust('debit-notes')"><span class="material-icons">request_quote</span> Debit note</button>
+            <button type="button" class="btn-secondary" (click)="adjust('refunds')"><span class="material-icons">currency_exchange</span> Refund note</button>
+          </div>
+        }
+      }
+    }
+
+    @if (b.rejection_reason && phase()?.phase === 'open') {
+      <div class="note note-warn"><span class="material-icons">history</span><span>{{ b.rejection_reason }}</span></div>
+    }
+
+    <!-- ── Summary cards ────────────────────────────────────────── -->
+    @if (view(); as v) {
+      <div class="summary-grid">
+        <div class="summary-card">
+          <div class="summary-label">{{ isPayments() ? 'Vouchers' : 'Receipts' }}</div>
+          <div class="summary-value">{{ v.summary.receipts }}</div>
+          <div class="summary-hint">
+            {{ v.summary.rows }} row{{ v.summary.rows === 1 ? '' : 's' }}@if (v.summary.movedOut) {, {{ v.summary.movedOut }} moved out}
+          </div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-label">Total excl. tax</div>
+          <div class="summary-value">RM {{ v.summary.totalExcl | number:'1.2-2' }}</div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-label">Total tax</div>
+          <div class="summary-value">RM {{ v.summary.totalTax | number:'1.2-2' }}</div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-label">Total incl. tax</div>
+          <div class="summary-value">RM {{ v.summary.totalIncl | number:'1.2-2' }}</div>
+          <div class="summary-hint">
+            @if (v.errorCount) { <span class="txt-error">{{ v.errorCount }} to fix</span> }
+            @if (v.warningCount) { <span class="txt-warn">{{ v.errorCount ? ' · ' : '' }}{{ v.warningCount }} to check</span> }
+            @if (!v.errorCount && !v.warningCount && v.summary.rows) { <span class="txt-ok">All rows pass</span> }
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- ── Grid ─────────────────────────────────────────────────── -->
+    <div class="card grid-card">
+      <div class="grid-toolbar">
+        @if (canEdit()) {
+          <button type="button" class="btn-secondary" (click)="importInput.click()" [disabled]="busy()">
+            <span class="material-icons">upload_file</span> Import Excel / CSV
+          </button>
+          <input #importInput type="file" accept=".xlsx,.csv,text/csv" hidden (change)="onImport($event)">
+          <button type="button" class="btn-secondary" (click)="openScan()" [disabled]="busy()">
+            <span class="material-icons">document_scanner</span> Scan receipts
+          </button>
+          <button type="button" class="btn-secondary" (click)="addDaily()" [disabled]="busy()"
+                  title="One row per day so far this month, for receipt books">
+            <span class="material-icons">calendar_month</span> One row per day
+          </button>
+          <span class="toolbar-sep"></span>
+          <button type="button" class="btn-ghost" (click)="downloadTemplate('xlsx')">Template .xlsx</button>
+          <button type="button" class="btn-ghost" (click)="downloadTemplate('csv')">.csv</button>
+        }
+        <span style="flex:1"></span>
+        <div class="seg seg-sm">
+          <button type="button" [class.active]="filter() === 'all'" (click)="filter.set('all')">All</button>
+          <button type="button" [class.active]="filter() === 'issues'" (click)="filter.set('issues')">Needs attention</button>
+        </div>
+        @if (canEdit() && selected().size) {
+          <button type="button" class="btn-danger" (click)="deleteSelected()" [disabled]="busy()">
+            <span class="material-icons">delete_outline</span> Delete {{ selected().size }}
+          </button>
+        }
+        @if (busy()) { <span class="material-icons spin muted">autorenew</span> }
+      </div>
+
+      @if (canEdit()) {
+        <p class="grid-hint">
+          One row per receipt or receipt range, not per product. Paste straight from Excel into any cell; Tab moves right, Enter moves down.
+          @if (isPayments()) { Say what was bought on each voucher: LHDN requires it on every line. }
+        </p>
+      }
+
+      <div class="table-scroll">
+        <table class="tbl grid">
+          <thead>
+            <tr>
+              @if (canEdit()) {
+                <th class="col-check"><input type="checkbox" [checked]="allSelected()" (change)="toggleAll($any($event.target).checked)"></th>
+              }
+              @for (c of columns(); track c.key) {
+                <th [class.num]="c.kind === 'money' || c.kind === 'rate'">
+                  {{ c.key === 'refFrom' && isPayments() ? 'Voucher no. from' : c.key === 'description' && isPayments() ? 'What was bought' : c.label }}
+                </th>
+              }
+              <th class="num">Total</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (e of entries(); track e.id; let r = $index) {
+              <tr [class]="'row-' + e.status">
+                @if (canEdit()) {
+                  <td class="col-check">
+                    @if (e.status !== 'moved_out') {
+                      <input type="checkbox" [checked]="selected().has(e.id)" (change)="toggle(e.id)">
+                    }
+                  </td>
+                }
+                @for (c of columns(); track c.key; let ci = $index) {
+                  <td [class]="'cell cell-' + c.kind + ' cell-' + c.key">
+                    @if (canEdit() && e.status !== 'moved_out') {
+                      @if (c.kind === 'tax') {
+                        <select class="cell-input" [value]="e.tax_type" [attr.data-cell]="r + '-' + ci"
+                                (change)="onCellChange(e, c, $any($event.target).value)">
+                          @for (t of lhdn.taxTypes; track t.Code) { <option [value]="t.Code" [selected]="t.Code === e.tax_type">{{ t.Code }}</option> }
+                        </select>
+                      } @else {
+                        <input class="cell-input" [type]="inputType(c)" [value]="cellValue(e, c)" [attr.data-cell]="r + '-' + ci"
+                               [attr.step]="c.kind === 'money' ? '0.01' : null"
+                               (change)="onCellChange(e, c, $any($event.target).value)"
+                               (keydown)="onCellKey($event, r, ci)"
+                               (paste)="onPaste($event, ci)">
+                      }
+                    } @else {
+                      <span class="cell-ro">{{ cellValue(e, c) || '—' }}</span>
+                    }
+                  </td>
+                }
+                <td class="num cell-total">{{ (+e.amount_excl + +e.tax_amount) | number:'1.2-2' }}</td>
+                <td class="cell-status">
+                  @switch (e.status) {
+                    @case ('ok') { <span class="material-icons st-ok" title="Passes">check_circle</span> }
+                    @case ('moved_out') {
+                      <a class="st-moved" [routerLink]="['/invoices', e.moved_to_invoice_id, 'edit']" title="Open its own e-Invoice">
+                        <span class="material-icons">call_split</span> Own e-Invoice
+                      </a>
+                    }
+                    @default {
+                      <span class="issue-list">
+                        @for (i of e.issues; track i.code) {
+                          <span [class]="i.severity === 'error' ? 'issue issue-error' : 'issue issue-warn'">{{ i.message }}</span>
+                        }
+                      </span>
+                    }
+                  }
+                </td>
+                <td class="cell-actions">
+                  <span class="material-icons src-icon" [title]="'Added by ' + e.source">{{ sourceIcon(e.source) }}</span>
+                  @if (e.attachment_id) {
+                    <button type="button" class="icon-btn" title="View receipt" (click)="viewAttachment(e)"><span class="material-icons">image</span></button>
+                  }
+                  @if (canEdit() && e.status !== 'moved_out') {
+                    <button type="button" class="icon-btn" [class.icon-btn-alert]="mustMoveOut(e)"
+                            [title]="mustMoveOut(e) ? 'Above RM10,000: move to its own e-Invoice' : 'Customer asked for an e-Invoice: move out'"
+                            (click)="openMoveOut(e)"><span class="material-icons">call_split</span></button>
+                    <button type="button" class="icon-btn" title="Delete row" (click)="deleteRow(e)"><span class="material-icons">delete_outline</span></button>
+                  }
+                </td>
+              </tr>
+            }
+
+            @if (canEdit()) {
+              <tr class="draft-row">
+                <td class="col-check"><span class="material-icons muted" style="font-size:16px">add</span></td>
+                @for (c of columns(); track c.key; let ci = $index) {
+                  <td [class]="'cell cell-' + c.kind + ' cell-' + c.key">
+                    @if (c.kind === 'tax') {
+                      <select class="cell-input" [attr.data-cell]="'draft-' + ci" (change)="onDraftChange(c, $any($event.target).value)">
+                        <option value="" [selected]="!draft.taxType">auto</option>
+                        @for (t of lhdn.taxTypes; track t.Code) { <option [value]="t.Code" [selected]="t.Code === draft.taxType">{{ t.Code }}</option> }
+                      </select>
+                    } @else {
+                      <input class="cell-input" [type]="inputType(c)" [value]="draftValue(c)" [attr.data-cell]="'draft-' + ci"
+                             [attr.step]="c.kind === 'money' ? '0.01' : null"
+                             [placeholder]="c.key === 'refFrom' ? (isPayments() ? 'PV-001' : 'R0001') : ''"
+                             (input)="onDraftChange(c, $any($event.target).value)"
+                             (keydown)="onCellKey($event, entries().length, ci, true)"
+                             (paste)="onPaste($event, ci)">
+                    }
+                  </td>
+                }
+                <td></td>
+                <td colspan="2">
+                  <button type="button" class="btn-ghost" (click)="addDraft()" [disabled]="busy()">Add row</button>
+                </td>
+              </tr>
+            }
+
+            @if (isEmpty() && !canEdit()) {
+              <tr><td [attr.colspan]="columns().length + 3" class="empty">No receipts in this batch.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+</div>
+
+<!-- ══ Drawers ══════════════════════════════════════════════════════ -->
+@if (drawer() !== 'none') {
+  <div class="drawer-backdrop" (click)="drawer.set('none')"></div>
+  <aside class="drawer" role="dialog">
+
+    <!-- ── Scan receipts ── -->
+    @if (drawer() === 'scan') {
+      <div class="drawer-hdr">
+        <h2 class="drawer-title">Scan receipts</h2>
+        <button type="button" class="icon-btn" (click)="drawer.set('none')"><span class="material-icons">close</span></button>
+      </div>
+      <div class="drawer-body">
+        <p class="field-hint" style="margin-top:0">
+          Only the receipt number, date, amount and tax are kept: a consolidated line is one receipt, not its products.
+          Check each value before adding.
+        </p>
+        <button type="button" class="btn-secondary" (click)="scanInput.click()">
+          <span class="material-icons">add_a_photo</span> Choose photos or PDFs
+        </button>
+        <input #scanInput type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/*" multiple hidden (change)="onScanFiles($event)">
+
+        <div class="scan-list">
+          @for (s of scans(); track $index; let i = $index) {
+            <div class="scan-item" [class.scan-off]="!s.keep">
+              <div class="scan-hdr">
+                @if (s.state === 'done') {
+                  <input type="checkbox" [checked]="s.keep" (change)="patchKeep(i, $any($event.target).checked)">
+                }
+                <strong class="scan-name">{{ s.file.name }}</strong>
+                @switch (s.state) {
+                  @case ('reading') { <span class="material-icons spin muted">autorenew</span> }
+                  @case ('rejected') {
+                    <span class="txt-warn">{{ s.message }}</span>
+                    <button type="button" class="btn-ghost" (click)="scanOne(i, true)">Read anyway</button>
+                  }
+                  @case ('failed') { <span class="txt-error">{{ s.message }}</span> }
+                }
+              </div>
+              @if (s.state === 'done' && s.row; as row) {
+                <div class="scan-fields">
+                  <label class="field-group">
+                    <span class="field-label">Receipt no. <span class="conf">{{ s.result?.confidence?.['refFrom'] }}%</span></span>
+                    <input class="field-input" [value]="row.refFrom || ''" (change)="setScanField(i, 'refFrom', $any($event.target).value)">
+                  </label>
+                  <label class="field-group">
+                    <span class="field-label">Date <span class="conf">{{ s.result?.confidence?.['entryDate'] }}%</span></span>
+                    <input class="field-input" type="date" [value]="row.entryDate || ''" (change)="setScanField(i, 'entryDate', $any($event.target).value)">
+                  </label>
+                  <label class="field-group">
+                    <span class="field-label">Amount excl. tax <span class="conf">{{ s.result?.confidence?.['amountExcl'] }}%</span></span>
+                    <input class="field-input" type="number" step="0.01" [value]="row.amountExcl ?? ''" (change)="setScanField(i, 'amountExcl', $any($event.target).value)">
+                  </label>
+                  <label class="field-group">
+                    <span class="field-label">Tax <span class="conf">{{ s.result?.confidence?.['taxAmount'] }}%</span></span>
+                    <input class="field-input" type="number" step="0.01" [value]="row.taxAmount ?? ''" (change)="setScanField(i, 'taxAmount', $any($event.target).value)">
+                  </label>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </div>
+      <div class="drawer-ftr">
+        <button type="button" class="btn-secondary" (click)="drawer.set('none')">Cancel</button>
+        <button type="button" class="btn-primary" [disabled]="!scanKeepCount() || scanReading() || busy()" (click)="addScanned()">
+          Add {{ scanKeepCount() }} row{{ scanKeepCount() === 1 ? '' : 's' }}
+        </button>
+      </div>
+    }
+
+    <!-- ── Move out ── -->
+    @if (drawer() === 'moveout' && moveEntry(); as e) {
+      <div class="drawer-hdr">
+        <h2 class="drawer-title">Move to its own e-Invoice</h2>
+        <button type="button" class="icon-btn" (click)="drawer.set('none')"><span class="material-icons">close</span></button>
+      </div>
+      <div class="drawer-body">
+        <div class="note note-info">
+          <span class="material-icons">call_split</span>
+          <span>
+            {{ isPayments() ? 'Voucher' : 'Receipt' }} <strong>{{ e.ref_from }}{{ e.ref_to && e.ref_to !== e.ref_from ? ' – ' + e.ref_to : '' }}</strong>,
+            RM {{ (+e.amount_excl + +e.tax_amount) | number:'1.2-2' }}, leaves this batch and becomes a draft
+            {{ isPayments() ? 'self-billed e-Invoice (type 11)' : 'e-Invoice (type 01)' }} for you to complete and submit.
+          </span>
+        </div>
+        @if (mustMoveOut(e)) {
+          <div class="note note-warn">
+            <span class="material-icons">gavel</span>
+            <span>A single transaction above RM10,000 cannot be consolidated (Specific Guideline Table 3.6, from 1 January 2026).</span>
+          </div>
+        }
+        <div class="field-group">
+          <label class="field-label">{{ isPayments() ? 'Seller' : 'Customer' }}</label>
+          <select class="field-input" [(ngModel)]="moveClientId">
+            <option value="">Choose…</option>
+            @for (c of moveClients(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+          </select>
+          <span class="field-hint">
+            The real {{ isPayments() ? 'seller' : 'buyer' }}, not General Public.
+            <a href="javascript:void(0)" (click)="addClient()">Add a new one</a>
+          </span>
+        </div>
+        @if (moveError()) { <div class="note note-error" style="margin-top:12px"><span class="material-icons">error_outline</span>{{ moveError() }}</div> }
+      </div>
+      <div class="drawer-ftr">
+        <button type="button" class="btn-secondary" (click)="drawer.set('none')">Cancel</button>
+        <button type="button" class="btn-primary" [disabled]="busy()" (click)="confirmMoveOut()">Move out</button>
+      </div>
+    }
+
+    <!-- ── Close month and submit ── -->
+    @if (drawer() === 'submit') {
+      <div class="drawer-hdr">
+        <h2 class="drawer-title">Close month and submit</h2>
+        <button type="button" class="icon-btn" (click)="drawer.set('none')"><span class="material-icons">close</span></button>
+      </div>
+      <div class="drawer-body">
+        <div class="field-group" style="margin-bottom:14px">
+          <span class="field-label">Lines on the e-Invoice</span>
+          <div class="seg">
+            <button type="button" [class.active]="grouping() === 'range'" (click)="setGrouping('range')">By receipt range</button>
+            <button type="button" [class.active]="grouping() === 'receipt'" (click)="setGrouping('receipt')">One per receipt</button>
+            <button type="button" [class.active]="grouping() === 'branch'" (click)="setGrouping('branch')">By branch</button>
+          </div>
+          <span class="field-hint">Consecutive receipt numbers with the same tax are joined into one line, e.g. "R0001 - R0050".</span>
+        </div>
+
+        <div class="party-box">
+          @if (isPayments()) {
+            <div><span class="field-label">Supplier</span> General Public · TIN EI00000000010 · ID NA · MSIC 00000</div>
+            <div><span class="field-label">Buyer</span> Your company (from the profile)</div>
+          } @else {
+            <div><span class="field-label">Supplier</span> Your company (from the profile)</div>
+            <div><span class="field-label">Buyer</span> General Public · TIN EI00000000010 · ID, SST, address and contact NA</div>
+          }
+          <div><span class="field-label">Classification</span> 004 Consolidated e-Invoice, on every line</div>
+        </div>
+
+        @if (previewLoading()) {
+          <div class="empty"><span class="material-icons spin">autorenew</span></div>
+        } @else if (preview(); as p) {
+          <div class="preview-hdr">
+            <strong>{{ p.invoiceNumber }}</strong>
+            <span class="muted">{{ p.lines.length }} line{{ p.lines.length === 1 ? '' : 's' }}</span>
+          </div>
+          <div class="table-scroll">
+            <table class="tbl">
+              <thead><tr><th>#</th><th>Description</th><th>Tax</th><th class="num">Excl. (RM)</th><th class="num">Tax (RM)</th></tr></thead>
+              <tbody>
+                @for (l of p.lines; track $index; let i = $index) {
+                  <tr>
+                    <td>{{ i + 1 }}</td>
+                    <td>{{ l.description }}</td>
+                    <td>{{ l.taxType }}{{ l.taxRate ? ' · ' + l.taxRate + '%' : '' }}</td>
+                    <td class="num">{{ l.amountExcl | number:'1.2-2' }}</td>
+                    <td class="num">{{ l.taxAmount | number:'1.2-2' }}</td>
+                  </tr>
+                }
+                <tr class="preview-total">
+                  <td></td><td colspan="2">Total (incl. tax RM {{ p.totals.incl | number:'1.2-2' }})</td>
+                  <td class="num">{{ p.totals.excl | number:'1.2-2' }}</td>
+                  <td class="num">{{ p.totals.tax | number:'1.2-2' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div style="margin-top:14px">
+            @if (p.errorCount) {
+              <div class="note note-error"><span class="material-icons">error_outline</span>Fix {{ p.errorCount }} row{{ p.errorCount === 1 ? '' : 's' }} with errors first.</div>
+            }
+            @if (!p.phase.canSubmit && p.phase.phase === 'open') {
+              <div class="note note-warn"><span class="material-icons">lock_clock</span>The month is still open. You can submit from {{ dayMonthLabel(submitOpensOn()) }}.</div>
+            }
+            @for (er of p.validation.errors; track $index) {
+              <div class="note note-error"><span class="material-icons">rule</span>{{ er.message }}</div>
+            }
+            @for (w of p.validation.warnings; track $index) {
+              <div class="note note-warn"><span class="material-icons">info</span>{{ w.message }}</div>
+            }
+            @if (!perms.canApproveInvoices()) {
+              <div class="note note-info"><span class="material-icons">lock</span>Only users who can approve invoices can submit to MyInvois.</div>
+            }
+            @if (canSubmitNow()) {
+              <div class="note note-ok"><span class="material-icons">check_circle</span>Passes the LHDN pre-checks.</div>
+            }
+          </div>
+
+          @if (p.ubl) {
+            <button type="button" class="btn-ghost" (click)="showUbl.set(!showUbl())">
+              {{ showUbl() ? 'Hide' : 'Show' }} the document sent to MyInvois
+            </button>
+            @if (showUbl()) { <pre class="ubl">{{ ublText() }}</pre> }
+          }
+        }
+
+        @if (submitError()) {
+          <div class="note note-error" style="margin-top:12px">
+            <span class="material-icons">error_outline</span>
+            <span>
+              {{ submitError() }}
+              @for (m of submitErrors(); track $index) { <br>• {{ m }} }
+            </span>
+          </div>
+        }
+      </div>
+      <div class="drawer-ftr">
+        <button type="button" class="btn-secondary" (click)="drawer.set('none')">Cancel</button>
+        <button type="button" class="btn-primary" [disabled]="!canSubmitNow() || busy()" (click)="submit()">
+          @if (busy()) { <span class="material-icons spin">autorenew</span> }
+          Submit to MyInvois
+        </button>
+      </div>
+    }
+  </aside>
+}

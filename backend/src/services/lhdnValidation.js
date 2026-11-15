@@ -170,6 +170,9 @@ const BRN_NEW_RE = /^\d{12}$/;
 /** BRN (SSM, legacy): digits followed by a letter suffix, e.g. 1234567-A. */
 const BRN_OLD_RE = /^\d{4,10}-?[A-Z]$/i;
 
+/** Placeholder ID for an individual who provides only a TIN. */
+export const NO_ID_NUMBER = "000000000000";
+
 /** NRIC (MyKad): exactly 12 digits, YYMMDD-PB-###G. */
 const NRIC_RE = /^\d{12}$/;
 
@@ -279,6 +282,9 @@ export const FIELD_VALIDATORS = {
         message: "NRIC must be exactly 12 digits, e.g. 770625015324",
       };
     }
+    // An individual who gives only a TIN is recorded with twelve zeros
+    // (Specific Guideline Table 3.3 / 8.2).
+    if (s === NO_ID_NUMBER) return { valid: true, message: "" };
     // Sanity-check the embedded birth date (YYMMDD).
     const mm = Number(s.slice(2, 4));
     const dd = Number(s.slice(4, 6));
@@ -566,6 +572,28 @@ const validateParty = (
         );
       }
     }
+  } else if (
+    clean(category).toLowerCase() === "individual" &&
+    clean(p.tin).toUpperCase() === GENERAL_TINS.GENERAL_PUBLIC
+  ) {
+    // A Malaysian individual who gives only a MyKad / MyTentera number takes
+    // EI00000000010 with that number in the ID field (Specific Guideline
+    // Table 3.3 for buyers, Table 8.2 for self-billed suppliers).
+    const regType = clean(p.regType).toUpperCase();
+    const regNo = clean(p.regNo).replace(/-/g, "");
+    if (!["NRIC", "ARMY"].includes(regType) || isBlank(regNo) || regNo === NO_ID_NUMBER) {
+      out.push(
+        err(
+          `${prefix}_reg_no`,
+          `${label} has no TIN, so their MyKad or MyTentera number is required`,
+          label,
+        ),
+      );
+    } else {
+      const reg = validateRegistration(regType, regNo);
+      if (!reg.valid)
+        out.push(err(`${prefix}_reg_no`, `${label} ${regType}: ${reg.message}`, label));
+    }
   } else {
     // Categories that must supply a real TIN of their own.
     const actual = clean(p.tin).toUpperCase();
@@ -778,8 +806,6 @@ export const validateInvoiceForSubmission = (invoice) => {
   } else {
     // LHDN rejects documents whose issue date is more than 72 hours in the past,
     // and never accepts future-dated documents.
-    console.log("========== ISSUE DATE DEBUG ==========");
-    console.log("invoice:", invoice);
     const datePart = new Date(invoice.issue_date).toLocaleDateString("en-CA", {
       timeZone: "Asia/Kuala_Lumpur",
     });
@@ -788,10 +814,6 @@ export const validateInvoiceForSubmission = (invoice) => {
 
     const dateString = `${datePart}T${timePart}`;
 
-    console.log("issue_date from DB:", invoice.issue_date);
-    console.log("datePart:", datePart);
-    console.log("timePart:", timePart);
-    console.log("dateString:", dateString);
 
     const issued = new Date(dateString);
 
@@ -872,6 +894,20 @@ export const validateInvoiceForSubmission = (invoice) => {
     country: invoice.client_country,
   };
 
+  // Mirror the builder: a foreign counterparty's general TIN follows the side
+  // it sits on (…020 as buyer, …030 as supplier), whatever the record holds.
+  if (
+    ["foreign_company", "foreign_individual"].includes(invoice.client_category) &&
+    (isBlank(client.tin) ||
+      [GENERAL_TINS.FOREIGN_BUYER, GENERAL_TINS.FOREIGN_SUPPLIER].includes(
+        clean(client.tin).toUpperCase(),
+      ))
+  ) {
+    client.tin = isSelfBilled
+      ? GENERAL_TINS.FOREIGN_SUPPLIER
+      : GENERAL_TINS.FOREIGN_BUYER;
+  }
+
   // On a self-billed document the buyer issues, so the roles swap: the supplier
   // side of the UBL document is the counterparty, and MSIC is required of it.
   const supplier = isSelfBilled ? client : company;
@@ -892,17 +928,20 @@ export const validateInvoiceForSubmission = (invoice) => {
   // document). The check has to follow the client, not a fixed side —
   // otherwise the validator approves the stored TIN while the builder emits
   // EI00000000010, and what LHDN receives is not what was validated.
+  // A note against a consolidated document keeps the General Public party.
+  const clientIsGeneralPublic =
+    isConsolidated || clientCategory === "general_public";
   errors.push(
     ...validateParty(supplier, "Supplier", supplierPrefix, {
       requireMsic: true,
-      isGeneralPublic: isConsolidated && isSelfBilled,
+      isGeneralPublic: clientIsGeneralPublic && isSelfBilled,
       category: isSelfBilled ? clientCategory : "",
       asSupplier: true,
     }),
   );
   errors.push(
     ...validateParty(customer, "Buyer", customerPrefix, {
-      isGeneralPublic: isConsolidated && !isSelfBilled,
+      isGeneralPublic: clientIsGeneralPublic && !isSelfBilled,
       category: isSelfBilled ? "" : clientCategory,
       asSupplier: false,
     }),
@@ -929,6 +968,31 @@ export const validateInvoiceForSubmission = (invoice) => {
         err(
           "billing_period_end",
           "Billing period end date is before the start date",
+          "Document",
+        ),
+      );
+    }
+    // SDK classification 004 = "Consolidated e-Invoice", required on every
+    // line of a consolidated sale.
+    if (!isSelfBilled) {
+      (invoice.lines || []).forEach((line, i) => {
+        if (clean(line.classification_code) !== "004") {
+          errors.push(
+            err(
+              `lines[${i}].classification_code`,
+              `Line ${line.line_number ?? i + 1}: a consolidated e-Invoice must use classification 004`,
+              `Line ${line.line_number ?? i + 1}`,
+            ),
+          );
+        }
+      });
+    }
+    // §3.6.5: consolidated self-billed only in four listed cases.
+    if (isSelfBilled && typeCode === "11" && isBlank(invoice.self_billed_reason)) {
+      errors.push(
+        err(
+          "self_billed_reason",
+          "A consolidated self-billed e-Invoice is only allowed for payments to individuals, interest to the public, insurance payouts or overseas branches — choose which",
           "Document",
         ),
       );

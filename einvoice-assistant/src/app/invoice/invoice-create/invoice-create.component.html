@@ -1,9 +1,38 @@
+<!-- ══ STEP 0 — WHAT ARE YOU DOING? ═════════════════════════════ -->
+@if (pageStep() === 'scenario') {
+  <div class="page-wrap">
+    <div class="page-header">
+      <h1 class="page-title">What are you doing?</h1>
+      <p class="page-sub">This decides the document type and which side of the e-Invoice your company is on</p>
+    </div>
+    <div class="choose-grid">
+      <div class="choose-card" (click)="chooseScenario('selling')">
+        <div class="choose-icon choose-icon-purple"><span class="material-icons">sell</span></div>
+        <div class="choose-label">I'm selling</div>
+        <div class="choose-desc">Invoice a customer. Your company is the supplier (type 01).</div>
+      </div>
+      <div class="choose-card" (click)="chooseScenario('buying')">
+        <div class="choose-icon choose-icon-pink"><span class="material-icons">shopping_bag</span></div>
+        <div class="choose-label">I'm buying from someone who can't issue an e-Invoice</div>
+        <div class="choose-desc">Self-billed (type 11): a foreign seller, an individual, an agent's commission and similar.</div>
+      </div>
+      <div class="choose-card" (click)="chooseScenario('retail')">
+        <div class="choose-icon choose-icon-gray"><span class="material-icons">point_of_sale</span></div>
+        <div class="choose-label">Record daily retail sales</div>
+        <div class="choose-desc">Receipts to the public go into one consolidated e-Invoice each month.</div>
+      </div>
+    </div>
+  </div>
+}
+
 <!-- ══ STEP 1 — CHOOSE METHOD ══════════════════════════════════ -->
 @if (pageStep() === 'choose') {
   <div class="page-wrap">
     <div class="page-header">
-      <h1 class="page-title">Create Invoice</h1>
-      <p class="page-sub">Choose how you want to create your invoice</p>
+      <h1 class="page-title">{{ isSelfBilled() ? 'Create Self-Billed Invoice' : 'Create Invoice' }}</h1>
+      <p class="page-sub">
+        {{ isSelfBilled() ? 'Upload the seller\'s receipt or bill, or enter it manually' : 'Choose how you want to create your invoice' }}
+      </p>
     </div>
     <div class="choose-grid">
       <div class="choose-card" (click)="chooseMethod('camera')">
@@ -22,6 +51,9 @@
         <div class="choose-desc">Enter details manually</div>
       </div>
     </div>
+    <div class="step-actions">
+      <button type="button" class="btn-back" (click)="backFromChoose()">Back</button>
+    </div>
   </div>
 }
 
@@ -33,6 +65,8 @@
       <p class="page-sub">Step 1 — Upload a receipt or invoice. AI will extract all fields.</p>
     </div>
     <div class="stepper">
+        <div class="step step-done"><span class="step-num"><span class="material-icons" style="font-size:14px">check</span></span><span class="step-label">{{ isSelfBilled() ? 'Buying' : 'Selling' }}</span></div>
+        <div class="step-line step-line-done"></div>
       <div class="step step-active"><span class="step-num">1</span><span class="step-label">Upload</span></div>
       <div class="step-line"></div>
       <div class="step step-inactive"><span class="step-num">2</span><span class="step-label">Review &amp; edit</span></div>
@@ -129,6 +163,8 @@
       <p class="page-sub">Step 2 — Review and correct extracted information</p>
     </div>
     <div class="stepper">
+        <div class="step step-done"><span class="step-num"><span class="material-icons" style="font-size:14px">check</span></span><span class="step-label">{{ isSelfBilled() ? 'Buying' : 'Selling' }}</span></div>
+        <div class="step-line step-line-done"></div>
       <div class="step step-done"><span class="step-num">1</span><span class="step-label">Upload</span></div>
       <div class="step-line step-line-done"></div>
       <div class="step step-active"><span class="step-num">2</span><span class="step-label">Review &amp; edit</span></div>
@@ -180,6 +216,17 @@
             </div>
           </div>
         }
+        @if (!isSelfBilled()) {
+          <div class="review-note">
+            <span class="material-icons" style="font-size:16px">info</span>
+            You are selling, so the supplier is your company profile. The supplier values read from this document are not used.
+          </div>
+        } @else {
+          <div class="review-note">
+            <span class="material-icons" style="font-size:16px">info</span>
+            Self-billed: the supplier read from this document becomes the seller on the e-Invoice. Your company is the buyer.
+          </div>
+        }
         @if (needsReviewCount()) {
           <div class="review-note">
             <span class="material-icons" style="font-size:16px">info</span>
@@ -187,9 +234,9 @@
           </div>
         }
         @for (field of extractedFields(); track field.key; let i = $index) {
-          <div class="extracted-field">
+          <div class="extracted-field" [class.extracted-ignored]="isIgnoredReviewField(field.key)">
             <div class="field-header-row">
-              <label class="field-label">{{ field.label }}</label>
+              <label class="field-label">{{ field.label }}@if (isIgnoredReviewField(field.key)) { <span class="field-opt">(not used)</span> }</label>
               <span class="confidence-badge" [class]="confidenceClass(field.confidence)"
                     [title]="field.source ? 'Found by: ' + field.source : ''">
                 {{ confidenceLabel(field.confidence) }}
@@ -277,6 +324,8 @@
 
     @if (uploadMethod() !== 'manual' && !editMode()) {
       <div class="stepper">
+        <div class="step step-done"><span class="step-num"><span class="material-icons" style="font-size:14px">check</span></span><span class="step-label">{{ isSelfBilled() ? 'Buying' : 'Selling' }}</span></div>
+        <div class="step-line step-line-done"></div>
         <div class="step step-done"><span class="step-num">1</span><span class="step-label">Upload</span></div>
         <div class="step-line step-line-done"></div>
         <div class="step step-done"><span class="step-num">2</span><span class="step-label">Review &amp; edit</span></div>
@@ -323,28 +372,30 @@
             </div>
 
             <!-- ── Document scenario ──────────────────────────────────────
-                 Self-billed and consolidated are independent choices, and
-                 neither is implied by the client. Self-billed = we are the
-                 buyer. Consolidated = one monthly document for B2C sales that
-                 were never individually invoiced. -->
+                 Chosen on the first step. Selling = type 01 with our company
+                 as supplier. Buying = self-billed type 11: the seller below is
+                 the supplier and our company is the buyer. -->
             <div class="scenario-box">
               <div class="scenario-row">
                 <div class="field-group scenario-type">
                   <label class="field-label">Document Type <span class="req">*</span></label>
                   <select formControlName="typeCode" class="field-input field-select">
-                    <option value="01">Invoice — we are selling</option>
-                    <option value="11">Self-Billed Invoice — we are buying</option>
+                    <option value="01">Invoice: I'm selling</option>
+                    <option value="11">Self-Billed Invoice: I'm buying</option>
                   </select>
                 </div>
-
-                <div class="scenario-toggle">
-                  <label class="field-label">Consolidated</label>
-                  <button type="button" class="toggle-btn"
-                          [class.on]="fv('isConsolidated')"
-                          (click)="form.get('isConsolidated')?.setValue(!fv('isConsolidated'));
-                                   fv('isConsolidated') && form.get('showBillingPeriod')?.setValue(true)">
-                  </button>
-                </div>
+                @if (isSelfBilled()) {
+                  <div class="field-group scenario-type">
+                    <label class="field-label">Why can't the seller issue it? <span class="req">*</span></label>
+                    <select formControlName="selfBilledReason" class="field-input field-select"
+                            [class.field-invalid]="f('selfBilledReason')?.invalid && f('selfBilledReason')?.touched">
+                      <option value="">Choose a reason…</option>
+                      @for (r of selfBilledReasons; track r.Code) {
+                        <option [value]="r.Code">{{ r.Description }}</option>
+                      }
+                    </select>
+                  </div>
+                }
               </div>
 
               @if (isSelfBilled()) {
@@ -352,48 +403,163 @@
                   <span class="material-icons">swap_horiz</span>
                   <span>
                     On a self-billed document the parties invert: the party below is
-                    the <strong>supplier</strong> and your company is the buyer. Use this
-                    for foreign suppliers, agents and dealers, profit distributions,
-                    e-commerce payouts, or individuals not conducting a business.
-                  </span>
-                </div>
-              }
-
-              @if (isConsolidated()) {
-                <div class="scenario-note scenario-note-info">
-                  <span class="material-icons">receipt_long</span>
-                  <span>
-                    One document covering a month of sales that were never individually
-                    invoiced. The buyer is recorded as <strong>General Public</strong>
-                    (TIN EI00000000010) and a billing period is required. Submit within
-                    7 days of month end.
-                  </span>
-                </div>
-              }
-
-              @if (consolidatedSelfBilledWarning()) {
-                <div class="scenario-note scenario-note-warn">
-                  <span class="material-icons">warning_amber</span>
-                  <span>
-                    LHDN allows consolidated <strong>self-billed</strong> documents only for
-                    individuals not conducting a business, interest paid to the public,
-                    insurance payouts to individuals, and overseas branches. Outside those
-                    cases, issue them individually.
+                    the <strong>supplier</strong> and your company is the buyer. You submit
+                    it to MyInvois on the seller's behalf.
                   </span>
                 </div>
               }
             </div>
+
+            @if (companyMissing().length) {
+              <div class="scenario-note scenario-note-warn">
+                <span class="material-icons">warning_amber</span>
+                <span>Your company profile is missing: {{ companyMissing().join(', ') }}. MyInvois will reject the document until you
+                  <a class="inline-link" [routerLink]="['/profile']">complete it</a>.</span>
+              </div>
+            }
 
             <div class="field-group">
               <label class="field-label">{{ partyLabel() }} <span class="req">*</span></label>
               <select formControlName="clientId" class="field-input field-select" (change)="onClientChange($event)">
-                <option value="">Select a client…</option>
-                @for (c of clients(); track c.id) {
+                <option value="">{{ isSelfBilled() ? 'Select the seller…' : 'Select a client…' }}</option>
+                @for (c of clientOptions(); track c.id) {
                   <option [value]="c.id">{{ c.name }}</option>
                 }
-                <option value="__add__">+ Add new client</option>
+                <option value="__add__">{{ isSelfBilled() ? '+ Add new supplier' : '+ Add new customer' }}</option>
               </select>
+              @if (isSelfBilled()) {
+                <span class="field-hint">General Public is not allowed here: a self-billed invoice names the real seller.</span>
+              }
             </div>
+
+            @if (newPartyOpen()) {
+              <div class="sub-section new-supplier" [formGroup]="partyForm">
+                <div class="new-supplier-hdr">
+                  <strong>{{ isSelfBilled() ? 'New supplier' : 'New customer' }}</strong>
+                  @if (extraction()) { <span class="field-hint">Prefilled from the receipt. Check every value.</span> }
+                </div>
+                @if (unmatchedName()) {
+                  <div class="scenario-note">
+                    <span class="material-icons">person_search</span>
+                    <span>No saved client matches “{{ unmatchedName() }}”. Create the {{ partyWord() }} profile below: it is saved to Clients and linked to this invoice.</span>
+                  </div>
+                }
+
+                <div class="field-group">
+                  <label class="field-label">{{ isSelfBilled() ? 'Seller' : 'Buyer' }} has no TIN?</label>
+                  <div class="radio-row">
+                    <label class="toggle-check"><input type="radio" formControlName="noTin" value="none" (change)="onNoTinChange()"> <span class="toggle-check-label">They have a TIN</span></label>
+                    <label class="toggle-check"><input type="radio" formControlName="noTin" value="foreign" (change)="onNoTinChange()"> <span class="toggle-check-label">{{ isSelfBilled() ? 'Foreign seller (EI00000000030)' : 'Foreign buyer (EI00000000020)' }}</span></label>
+                    <label class="toggle-check"><input type="radio" formControlName="noTin" value="malaysian_individual" (change)="onNoTinChange()"> <span class="toggle-check-label">Malaysian individual, MyKad only (EI00000000010)</span></label>
+                  </div>
+                </div>
+
+                <div class="field-row-2">
+                  <div class="field-group">
+                    <label class="field-label">Name <span class="req">*</span></label>
+                    <input formControlName="name" type="text" class="field-input">
+                  </div>
+                  @if (partyForm.value.noTin === 'none') {
+                    <div class="field-group">
+                      <label class="field-label">Category</label>
+                      <select formControlName="category" class="field-input field-select">
+                        <option value="company">Company / business</option>
+                        <option value="individual">Individual</option>
+                      </select>
+                    </div>
+                  }
+                </div>
+
+                @switch (partyForm.value.noTin) {
+                  @case ('malaysian_individual') {
+                    <div class="field-group">
+                      <label class="field-label">MyKad number <span class="req">*</span></label>
+                      <input formControlName="myKad" type="text" class="field-input" placeholder="12 digits">
+                      <span class="field-hint">Recorded as the NRIC with the general TIN EI00000000010.</span>
+                    </div>
+                  }
+                  @case ('foreign') {
+                    <div class="field-row-2">
+                      <div class="field-group">
+                        <label class="field-label">Registration / passport no. <span class="field-opt">(if known)</span></label>
+                        <input formControlName="registrationNo" type="text" class="field-input" placeholder="Leave blank for NA">
+                      </div>
+                      <div class="field-group">
+                        <label class="field-label">Country <span class="req">*</span></label>
+                        <select formControlName="country" class="field-input field-select">
+                          <option value="">Choose…</option>
+                          @for (c of lhdn.countryCodes; track c.Code) {
+                            @if (c.Code !== 'MYS') { <option [value]="c.Code">{{ c.Code }} — {{ c.Description }}</option> }
+                          }
+                        </select>
+                      </div>
+                    </div>
+                  }
+                  @default {
+                    <div class="field-row-3">
+                      <div class="field-group">
+                        <label class="field-label">TIN <span class="req">*</span></label>
+                        <input formControlName="tin" type="text" class="field-input">
+                      </div>
+                      <div class="field-group">
+                        <label class="field-label">ID type</label>
+                        <select formControlName="registrationType" class="field-input field-select">
+                          <option value="BRN">BRN</option>
+                          <option value="NRIC">NRIC (MyKad)</option>
+                          <option value="PASSPORT">Passport</option>
+                          <option value="ARMY">Army</option>
+                        </select>
+                      </div>
+                      <div class="field-group">
+                        <label class="field-label">ID number <span class="req">*</span></label>
+                        <input formControlName="registrationNo" type="text" class="field-input">
+                      </div>
+                    </div>
+                  }
+                }
+
+                <div class="field-row-2">
+                  <div class="field-group">
+                    <label class="field-label">Phone <span class="req">*</span></label>
+                    <input formControlName="phone" type="text" class="field-input">
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">SST no.</label>
+                    <input formControlName="sst" type="text" class="field-input" placeholder="NA">
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Address <span class="req">*</span></label>
+                  <input formControlName="addLine1" type="text" class="field-input">
+                </div>
+                <div class="field-row-3">
+                  <div class="field-group">
+                    <label class="field-label">City <span class="req">*</span></label>
+                    <input formControlName="city" type="text" class="field-input">
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">State <span class="req">*</span></label>
+                    <select formControlName="state" class="field-input field-select">
+                      <option value="">Select state…</option>
+                      @for (st of lhdn.stateCodes; track st.Code) {
+                        <option [value]="st.Code">{{ st.Description }}</option>
+                      }
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label">Postcode <span class="req">*</span></label>
+                    <input formControlName="postcode" type="text" class="field-input">
+                  </div>
+                </div>
+                @if (partyError()) { <div class="field-error">{{ partyError() }}</div> }
+                <div class="review-actions">
+                  <button type="button" class="btn-back" (click)="newPartyOpen.set(false); unmatchedName.set('')">Cancel</button>
+                  <button type="button" class="btn-continue" [disabled]="savingParty()" (click)="saveNewParty()">
+                    {{ savingParty() ? 'Saving…' : (isSelfBilled() ? 'Save supplier' : 'Save customer') }}
+                  </button>
+                </div>
+              </div>
+            }
 
             <!-- Auto-filled read-only client fields -->
             <div class="field-row-3">
@@ -613,7 +779,7 @@
                 <!--
                   From lhdn.currencyCodes — saves Code "MYR", displays "MYR — Malaysian Ringgit"
                 -->
-                <select formControlName="currency" class="field-input field-select">
+                <select formControlName="currency" class="field-input field-select" (change)="refreshRate()">
                   @for (c of currencyCodes; track c.Code) {
                     <option [value]="c.Code">{{ c.Code }} — {{ c.Description }}</option>
                   }
@@ -621,9 +787,21 @@
               </div>
               <div class="field-group">
                 <label class="field-label">Exchange Rate</label>
-                <input formControlName="exchangeRate" type="number" min="0" step="0.0001"
-                       class="field-input" placeholder="1.0000">
-                <span class="field-hint">Set to 1 when currency is MYR</span>
+                <div class="rate-row">
+                  <input formControlName="exchangeRate" type="number" min="0" step="0.000001"
+                         class="field-input" placeholder="1.0000">
+                  @if (form.value.currency !== 'MYR') {
+                    <button type="button" class="rate-btn" (click)="refreshRate()" [disabled]="rateLoading()"
+                            title="Get today's Bank Negara rate">
+                      <span class="material-icons" [class.spin]="rateLoading()">sync</span>
+                    </button>
+                  }
+                </div>
+                @if (rateNote()) {
+                  <span class="field-hint" [class.rate-err]="rateError()">{{ rateNote() }}</span>
+                } @else {
+                  <span class="field-hint">RM per 1 unit of the currency; 1 for MYR</span>
+                }
               </div>
             </div>
             <div class="field-group">

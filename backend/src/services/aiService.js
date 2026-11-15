@@ -243,3 +243,50 @@ export const toInvoiceDraft = (ai) => {
     },
   };
 };
+
+/**
+ * Maps an /extract result onto one consolidated-batch row. A consolidated
+ * e-Invoice line is a receipt, not its products, so only the receipt number,
+ * date, amount before tax and the tax are kept (Specific Guideline §3.6.3).
+ */
+export const toConsolidationRow = (ai) => {
+  const fields = ai.fields || {};
+  const value = (key) => fields[key]?.value ?? null;
+  const conf = (key) => Math.round(num(fields[key]?.confidence));
+  const summary = ai.summary || {};
+
+  // The tax line that actually carried money wins over a 0.00 line above it.
+  const taxLines = summary.tax_lines || [];
+  const charged = taxLines.find((t) => num(t.amount) > 0) || taxLines[0] || null;
+  const tax = round2(num(summary.total_tax_amount ?? charged?.amount));
+  const rate = num(charged?.rate ?? value('tax_rate'));
+
+  let excl = summary.total_excluding_tax ?? value('total_excluding_tax');
+  if (excl == null && summary.total_payable != null) {
+    excl = num(summary.total_payable) - tax - num(summary.rounding_amount);
+  }
+  const date = value('issue_date');
+
+  return {
+    accepted: ai.accepted !== false,
+    quality: ai.quality || null,
+    row: {
+      entryDate: /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : null,
+      refFrom: value('invoice_number') || '',
+      refTo: null,
+      amountExcl: excl == null ? null : round2(num(excl)),
+      taxType: tax > 0 ? charged?.type_code || '01' : '06',
+      taxRate: tax > 0 ? rate : 0,
+      taxAmount: tax,
+      source: 'photo',
+    },
+    confidence: {
+      refFrom: conf('invoice_number'),
+      entryDate: conf('issue_date'),
+      amountExcl: conf('total_excluding_tax'),
+      taxAmount: conf('total_tax_amount'),
+    },
+    supplierName: value('supplier_name'),
+    totalPayable: summary.total_payable ?? null,
+  };
+};

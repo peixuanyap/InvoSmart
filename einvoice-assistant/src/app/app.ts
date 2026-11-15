@@ -10,6 +10,29 @@ import { InvoiceService, SearchResult } from './core/services/invoice.service';
 import { NotificationService, AppNotification } from './core/services/notification.service';
 import { documentRoute, typeLabel as docTypeLabel } from './core/services/document-route';
 
+/** One link in the sidebar. `show` hides it from users without the permission. */
+interface NavLink {
+  kind: 'link';
+  path: string;
+  label: string;
+  icon: string;
+  badge?: () => number;
+  amber?: boolean;
+}
+
+/** A collapsible section of the sidebar with indented links under it. */
+interface NavGroup {
+  kind: 'group';
+  id: string;
+  label: string;
+  icon: string;
+  children: NavLink[];
+}
+
+type NavEntry = NavLink | NavGroup;
+
+const NAV_GROUPS_KEY = 'nav.openGroups';
+
 const SHELL_ROUTES = [
   '/dashboard',
   '/invoices',
@@ -21,7 +44,8 @@ const SHELL_ROUTES = [
   '/clients',
   '/profile',
   '/user-management',
-  '/ai-assistant',
+  '/consolidated',
+  '/received',
 ];
 
 @Component({
@@ -34,6 +58,18 @@ const SHELL_ROUTES = [
 export class App implements OnInit, OnDestroy {
   // Plain boolean — HTML uses [class.sidebar-collapsed]="sidebarCollapsed" (no call needed)
   sidebarCollapsed = false;
+  /** Phones and small tablets: the sidebar slides in over the page. */
+  mobileNavOpen = signal(false);
+
+  /** The menu button: slide-in sidebar on small screens, collapse on desktop. */
+  toggleNav() {
+    if (window.matchMedia('(max-width: 900px)').matches) {
+      this.sidebarCollapsed = false;
+      this.mobileNavOpen.update((v) => !v);
+    } else {
+      this.sidebarCollapsed = !this.sidebarCollapsed;
+    }
+  }
 
   logoutConfirm = signal(false);
   processingLogout = signal(false);
@@ -161,11 +197,14 @@ export class App implements OnInit, OnDestroy {
         error: () => {},
       });
 
-    fetch({ typeCode: '01' }, this.invoiceCount);
-    fetch({ typeCode: '02' }, this.creditNoteCount);
-    fetch({ typeCode: '03' }, this.debitNoteCount);
-    fetch({ typeCode: '04' }, this.refundCount);
-    fetch({ status: 'pending' }, this.pendingCount);
+    // Company-wide counts need history access; everyone gets My Documents.
+    if (this.showInvoices()) {
+      fetch({ typeCode: '01', includeSelfBilled: true }, this.invoiceCount);
+      fetch({ typeCode: '02', includeSelfBilled: true }, this.creditNoteCount);
+      fetch({ typeCode: '03', includeSelfBilled: true }, this.debitNoteCount);
+      fetch({ typeCode: '04', includeSelfBilled: true }, this.refundCount);
+      fetch({ status: 'pending' }, this.pendingCount);
+    }
     fetch({ createdByMe: true }, this.myInvoiceCount);
   }
 
@@ -185,6 +224,91 @@ export class App implements OnInit, OnDestroy {
         .toUpperCase() || '?'
     );
   });
+
+  // ── Sidebar tree ─────────────────────────────────────────────
+  // Top level keeps what people open every day; the document lists and the
+  // account pages fold into sections, so the bar stays short. Links the user
+  // has no permission for are left out, and an empty section is dropped.
+  navTree = computed<NavEntry[]>(() => {
+    const docs = this.showInvoices();
+    const link = (path: string, label: string, icon: string, extra: Partial<NavLink> = {}): NavLink => ({
+      kind: 'link', path, label, icon, ...extra,
+    });
+    const entries: (NavEntry | false)[] = [
+      link('/dashboard', 'Dashboard', 'dashboard'),
+      link('/my-invoices', 'My Documents', 'assignment_ind', { badge: this.myInvoiceCount }),
+      this.showApprovals() &&
+        link('/pending-approvals', 'Pending Approvals', 'pending_actions', { badge: this.pendingCount, amber: true }),
+      docs && {
+        kind: 'group', id: 'documents', label: 'e-Invoices', icon: 'receipt_long',
+        children: [
+          link('/invoices', 'Invoices', 'receipt_long', { badge: this.invoiceCount }),
+          link('/credit-notes', 'Credit Notes', 'note_alt', { badge: this.creditNoteCount }),
+          link('/debit-notes', 'Debit Notes', 'request_quote', { badge: this.debitNoteCount }),
+          link('/refunds', 'Refunds', 'currency_exchange', { badge: this.refundCount }),
+          link('/consolidated', 'Consolidated', 'point_of_sale'),
+          link('/received', 'Received', 'move_to_inbox'),
+        ],
+      },
+      docs && link('/clients', 'Clients', 'people'),
+      {
+        kind: 'group', id: 'settings', label: 'Settings', icon: 'settings',
+        children: [
+          link('/profile', 'Profile', 'person'),
+          ...(this.showAdmin() ? [link('/user-management', 'Admin Panel', 'manage_accounts')] : []),
+        ],
+      },
+    ];
+    return entries.filter((e): e is NavEntry => !!e && (e.kind === 'link' || e.children.length > 0));
+  });
+
+  /** Which sections are expanded. Remembered per browser. */
+  openGroups = signal<Record<string, boolean>>(this.readOpenGroups());
+
+  isGroupOpen(id: string): boolean {
+    return !!this.openGroups()[id];
+  }
+
+  groupActive(g: NavGroup): boolean {
+    return g.children.some((c) => this.isActive(c.path));
+  }
+
+  toggleGroup(g: NavGroup) {
+    // In the icon-only bar there is no room for the links, so a click on a
+    // section widens the bar and opens it.
+    if (this.sidebarCollapsed) {
+      this.sidebarCollapsed = false;
+      this.setGroupOpen(g.id, true);
+      return;
+    }
+    this.setGroupOpen(g.id, !this.isGroupOpen(g.id));
+  }
+
+  private setGroupOpen(id: string, open: boolean) {
+    this.openGroups.update((m) => ({ ...m, [id]: open }));
+    try {
+      localStorage.setItem(NAV_GROUPS_KEY, JSON.stringify(this.openGroups()));
+    } catch {
+      /* private mode: the state just isn't remembered */
+    }
+  }
+
+  private readOpenGroups(): Record<string, boolean> {
+    try {
+      return JSON.parse(localStorage.getItem(NAV_GROUPS_KEY) || '') || { documents: true };
+    } catch {
+      return { documents: true };
+    }
+  }
+
+  /** Opens the section holding the current page, so its link is visible. */
+  private openGroupForRoute() {
+    for (const e of this.navTree()) {
+      if (e.kind === 'group' && this.groupActive(e) && !this.isGroupOpen(e.id)) {
+        this.setGroupOpen(e.id, true);
+      }
+    }
+  }
 
   // ── Shell visibility ─────────────────────────────────────────
   showShell = computed(() => {
@@ -214,6 +338,8 @@ export class App implements OnInit, OnDestroy {
 
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe((e: any) => {
       this.currentRoute.set(e.urlAfterRedirects);
+      this.mobileNavOpen.set(false);
+      this.openGroupForRoute();
       if (this.currentUser()) this.refreshBadges();
     });
   }

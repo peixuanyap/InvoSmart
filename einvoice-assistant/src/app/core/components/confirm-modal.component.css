@@ -6,14 +6,9 @@
    ───────────────────────────────────────────────────────────────────────────── */
 
 .modal-backdrop {
-  position: fixed;
-  inset: 0;
   background: rgba(15, 23, 42, 0.5);
-  display: flex;
   align-items: center;
-  justify-content: center;
   padding: 24px;
-  z-index: 1000;
   animation: fadeIn 0.15s ease;
 }
 
@@ -40,12 +35,8 @@
 
 .confirm-icon {
   width: 60px;
-  height: 60px;
   border-radius: 50%;
-  display: flex;
   align-items: center;
-  justify-content: center;
-  margin: 0 auto 16px;
 }
 
 .confirm-icon .material-icons { font-size: 28px; }
@@ -104,21 +95,16 @@
 .confirm-footer {
   display: flex;
   gap: 10px;
-  justify-content: center;
 }
 
 .btn-cancel-modal {
   padding: 0 22px;
-  height: 44px;
   background: var(--white, #fff);
   color: var(--slate-600, #475569);
   border: 1.5px solid var(--slate-200, #E2E8F0);
   border-radius: 22px;
   font-size: 0.875rem;
   font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  transition: background 0.15s;
 }
 
 .btn-cancel-modal:hover { background: var(--slate-50, #F8FAFC); }

@@ -1,3 +1,4 @@
+import { checkCompanyTaxProfile } from './authController.js';
 import pool from '../config/db.js';
 
 const handleResponse = (res, code, msg, data = null) =>
@@ -49,7 +50,11 @@ export const updateCompany = async (req, res, next) => {
             sst, tourismTaxRegNo, msicCode, businessDescription, certexNo,
             phone, email,
             addLine1, addLine2, addLine3, city, state, postcode, country,
+            sstRegistered,
         } = req.body;
+
+        const taxProfileError = checkCompanyTaxProfile({ msicCode, businessDescription, sst, sstRegistered });
+        if (taxProfileError) return handleResponse(res, 400, taxProfileError);
 
         // Get current company
         const companyRes = await pool.query(
@@ -74,16 +79,19 @@ export const updateCompany = async (req, res, next) => {
              name=$1, tin=$2, registration_type=$3, registration_no=$4,
              sst=$5, tourism_tax_registration_no=$6, msic_code=$7,
              business_description=$8, phone=$9, email=$10,
-             certex_no=$11, updated_at=NOW()
+             certex_no=$11, sst_registered=$13, updated_at=NOW()
              WHERE id=$12`,
             [
                 name, tin, registrationType, registrationNo,
-                sst||'', tourismTaxRegNo||'', msicCode||'',
+                // NULL, not '': companies.sst is UNIQUE, and two unregistered
+                // companies would otherwise collide on the empty string.
+                sstRegistered === false ? null : (sst || null), tourismTaxRegNo||'', msicCode||'',
                 businessDescription||'', phone||'', email||'',
                 // NULL rather than '' so the UBL builder omits the element
                 // entirely for companies that are not certified exporters.
                 certexNo || null,
                 req.user.company_id,
+                sstRegistered !== false,
             ]
         );
 

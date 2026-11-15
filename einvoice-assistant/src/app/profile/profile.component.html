@@ -168,6 +168,11 @@
                      class="field-input" [attr.readonly]="!canEditCompany() || null"
                      [class.field-input-err]="inv2('sst')" [class.field-input-ok]="ok2('sst')">
               @if (inv2('sst')) { <span class="field-hint-err">{{ err2('sst') }}</span> }
+              <label class="field-label" style="display:flex;gap:6px;align-items:center;font-weight:500;margin-top:4px">
+                <input type="checkbox" [checked]="!f2('sstRegistered')?.value" [disabled]="!canEditCompany()"
+                       (change)="f2('sstRegistered')?.setValue(!$any($event.target).checked); !$any($event.target).checked || f2('sst')?.setValue('')">
+                Not SST-registered (e-Invoices show NA)
+              </label>
             </div>
           </div>
 
@@ -180,7 +185,7 @@
               @if (inv2('tourismTaxRegNo')) { <span class="field-hint-err">{{ err2('tourismTaxRegNo') }}</span> }
             </div>
             <div class="field-group">
-              <label class="field-label">Business Description</label>
+              <label class="field-label">Business Activity <span class="req">*</span></label>
               <input formControlName="businessDescription" type="text" placeholder="e.g. IT services"
                      class="field-input" [attr.readonly]="!canEditCompany() || null">
             </div>

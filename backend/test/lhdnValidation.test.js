@@ -275,9 +275,14 @@ describe("validateInvoiceForSubmission", () => {
       ["Malaysian company using 010", { client_tin: "EI00000000010" }, false],
       ["Foreign buyer with 020", { ...foreign, client_category: "foreign_company", client_tin: "EI00000000020" }, true],
       ["Foreign buyer with 010", { ...foreign, client_category: "foreign_company", client_tin: "EI00000000010" }, false],
-      ["Foreign buyer with 030", { ...foreign, client_category: "foreign_company", client_tin: "EI00000000030" }, false],
+      // A foreign party's general TIN follows its side of the document, so a
+      // record holding the other side's code is corrected, not rejected.
+      ["Foreign buyer stored with 030 (sent as 020)", { ...foreign, client_category: "foreign_company", client_tin: "EI00000000030" }, true],
       ["Self-billed, foreign supplier with 030", { ...foreign, type_code: "11", client_category: "foreign_company", client_tin: "EI00000000030", client_msic_code: "46510" }, true],
-      ["Self-billed, foreign supplier with 020", { ...foreign, type_code: "11", client_category: "foreign_company", client_tin: "EI00000000020", client_msic_code: "46510" }, false],
+      ["Self-billed, foreign supplier stored with 020 (sent as 030)", { ...foreign, type_code: "11", client_category: "foreign_company", client_tin: "EI00000000020", client_msic_code: "46510" }, true],
+      ["Malaysian individual, MyKad only, 010", { client_category: "individual", client_tin: "EI00000000010", client_reg_type: "NRIC", client_reg_no: "900101145678" }, true],
+      ["Self-billed, Malaysian individual seller, MyKad only, 010", { type_code: "11", client_category: "individual", client_tin: "EI00000000010", client_reg_type: "NRIC", client_reg_no: "900101145678", client_msic_code: "00000" }, true],
+      ["Malaysian individual, TIN only, twelve zeros", { client_category: "individual", client_tin: "IG12345678901", client_reg_type: "NRIC", client_reg_no: "000000000000" }, true],
       ["Government body with 040", { client_category: "government", client_tin: "EI00000000040" }, true],
       ["Government body with 010", { client_category: "government", client_tin: "EI00000000010" }, false],
       ["General public with 010", { client_category: "general_public", client_tin: "EI00000000010", client_reg_type: "NA" }, true],
@@ -293,6 +298,11 @@ describe("validateInvoiceForSubmission", () => {
         }
       });
     }
+
+    it("needs the MyKad when a Malaysian individual has no TIN", () => {
+      const res = validate({ client_category: "individual", client_tin: "EI00000000010", client_reg_type: "NRIC", client_reg_no: "000000000000" });
+      assert.deepEqual(errorFields(res), ["client_reg_no"]);
+    });
 
     it("still checks the real identifier when a general TIN is used", () => {
       const res = validate({
@@ -318,28 +328,46 @@ describe("validateInvoiceForSubmission", () => {
       client_name: "General Public",
       billing_period_start: "2026-09-01",
       billing_period_end: "2026-09-30",
+      self_billed_reason: "individual_not_in_business",
+    };
+    const withCode = (overrides, code = "004") => {
+      const inv = makeInvoice({ ...consolidated, ...overrides });
+      for (const l of inv.lines) l.classification_code = code;
+      return validateInvoiceForSubmission(inv);
     };
 
     it("accepts a General Public buyer with a billing period", () => {
-      assert.deepEqual(validate(consolidated).errors, []);
+      assert.deepEqual(withCode({}).errors, []);
     });
 
     it("requires the General Public TIN on the buyer", () => {
-      const res = validate({ ...consolidated, client_tin: "C20880050010" });
+      const res = withCode({ client_tin: "C20880050010" });
       assert.deepEqual(errorFields(res), ["client_tin"]);
     });
 
     it("requires a billing period that ends after it starts", () => {
-      assert.deepEqual(errorFields(validate({ ...consolidated, billing_period_end: null })), ["billing_period_start"]);
+      assert.deepEqual(errorFields(withCode({ billing_period_end: null })), ["billing_period_start"]);
       assert.deepEqual(
-        errorFields(validate({ ...consolidated, billing_period_end: "2026-08-01" })),
+        errorFields(withCode({ billing_period_end: "2026-08-01" })),
         ["billing_period_end"],
       );
     });
 
     it("checks the supplier side on a consolidated self-billed document", () => {
-      const res = validate({ ...consolidated, type_code: "11", client_tin: "C20880050010" });
+      const res = withCode({ type_code: "11", client_tin: "C20880050010" });
       assert.deepEqual(errorFields(res), ["client_tin"]);
+    });
+
+    it("requires classification 004 on every consolidated sales line", () => {
+      assert.deepEqual(errorFields(withCode({}, "022")), [
+        "lines[0].classification_code",
+        "lines[1].classification_code",
+      ]);
+    });
+
+    it("requires a reason on a consolidated self-billed document", () => {
+      const res = withCode({ type_code: "11", self_billed_reason: null });
+      assert.deepEqual(errorFields(res), ["self_billed_reason"]);
     });
 
     it("warns about state 17 only outside consolidated documents", () => {

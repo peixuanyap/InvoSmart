@@ -29,6 +29,10 @@ export const NOTIFY = {
   LHDN_REJECTED: "lhdn_rejected",
   LHDN_PENDING: "lhdn_pending",
   LHDN_CANCELLED: "lhdn_cancelled",
+  LHDN_REJECTION_REQUESTED: "lhdn_rejection_requested",
+
+  // Consolidated e-Invoices
+  CONSOLIDATION_DUE: "consolidation_due",
 
   // Documents
   ADJUSTMENT_CREATED: "adjustment_created",
@@ -49,6 +53,8 @@ const SEVERITY = {
   [NOTIFY.LHDN_REJECTED]: "error",
   [NOTIFY.LHDN_PENDING]: "info",
   [NOTIFY.LHDN_CANCELLED]: "warning",
+  [NOTIFY.LHDN_REJECTION_REQUESTED]: "warning",
+  [NOTIFY.CONSOLIDATION_DUE]: "warning",
   [NOTIFY.ADJUSTMENT_CREATED]: "info",
   [NOTIFY.USER_JOINED]: "info",
   [NOTIFY.USER_INVITED]: "info",

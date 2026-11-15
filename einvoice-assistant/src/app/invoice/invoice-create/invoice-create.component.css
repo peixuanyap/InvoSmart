@@ -9,7 +9,6 @@
   --gray-500: #6b7280;
   --gray-700: #374151;
   --gray-900: #111827;
-  --white:    #ffffff;
   --green:    #16a34a;
   --red:      #dc2626;
   --amber:    #d97706;
@@ -97,10 +96,7 @@ select option[value="__add__"] {
 .step-num {
   width: 30px;
   height: 30px;
-  border-radius: 50%;
   display: flex;
-  align-items: center;
-  justify-content: center;
   font-size: 0.82rem;
   font-weight: 700;
   background: #f3f4f6;
@@ -264,74 +260,44 @@ select option[value="__add__"] {
 }
 
 .form-page-header {
-  display: flex; align-items: flex-start; justify-content: space-between;
-  gap: 12px; margin-bottom: 16px; flex-wrap: wrap;
+  display: flex;
 }
 .form-header-actions {
-  display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex-shrink: 0;
+  display: flex;
 }
 
 /* ── Invoice layout — sticky nav + scrollable content ── */
 .invoice-layout {
-  display: grid;
-  grid-template-columns: 180px minmax(0, 1fr); /* minmax(0,1fr) prevents content blowout */
-  gap: 20px;
-  align-items: flex-start;
+  display: grid; /* minmax(0,1fr) prevents content blowout */
   width: 100%;
   box-sizing: border-box;
 }
 
-.invoice-nav {
-  position: sticky;
-  top: 0px;
-  background: var(--white);
-  border: 1px solid var(--gray-200);
-  border-radius: 14px;
-  padding: 10px 8px;
-  overflow: hidden;
-}
-
 .inv-nav-item {
-  width: 100%; display: flex; align-items: center; gap: 7px;
-  padding: 10px 12px; border-radius: 9px;
-  background: none; border: none; cursor: pointer;
-  font-family: inherit; font-size: 0.875rem; font-weight: 500;
-  color: var(--gray-500);
-  text-align: left; transition: background 0.15s, color 0.15s;
-  white-space: nowrap;
+  width: 100%; display: flex;
 }
-.inv-nav-item:hover  { background: var(--gray-100); }
 .inv-nav-item.active { background: var(--purple-light); color: var(--purple); font-weight: 600; }
-.inv-nav-icon { font-size: 18px !important; flex-shrink: 0; }
+.inv-nav-icon { font-size: 18px !important; }
 
 /* ── Invoice cards ── */
 .invoice-content {
-  display: flex; flex-direction: column; gap: 16px;
-  min-width: 0; /* critical — prevents grid column expansion */
+  display: flex; /* critical — prevents grid column expansion */
   width: 100%;
 }
 
 .inv-card {
-  background: var(--white);
-  border: 1px solid var(--gray-200);
-  border-radius: 12px;
-  padding: 20px;
   width: 100%;
   box-sizing: border-box;
-  min-width: 0;
 }
 
 .inv-card-title {
-  font-size: 0.95rem; font-weight: 700; color: var(--gray-900);
-  margin-bottom: 16px;
-  display: flex; align-items: center; gap: 8px;
-  flex-wrap: wrap;
+  display: flex;
 }
 
 /* ── Shared field styles ── */
 .field-group   { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; min-width: 0; }
-.field-label   { font-size: 0.75rem; font-weight: 600; color: var(--gray-700); }
-.req           { color: var(--red); margin-left: 2px; }
+.field-label   { font-size: 0.75rem; color: var(--gray-700); }
+.req           { color: var(--red); }
 .field-hint    { font-size: 0.7rem; color: var(--gray-400); }
 
 .field-input {
@@ -339,16 +305,15 @@ select option[value="__add__"] {
   border: 1.5px solid var(--gray-200);
   border-radius: 8px; font-size: 0.82rem;
   font-family: inherit; color: var(--gray-900);
-  background: var(--white); outline: none;
+  background: var(--white);
   transition: border-color 0.2s;
   box-sizing: border-box;
   min-width: 0;
 }
 .field-input:focus { border-color: var(--purple); }
-.field-textarea { resize: vertical; min-height: 68px; padding-top: 7px; height: auto; }
+.field-textarea { min-height: 68px; padding-top: 7px; height: auto; }
 
-.field-select {
-  appearance: none; cursor: pointer;
+.field-select { cursor: pointer;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M0 0l6 8 6-8z' fill='%236b7280'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 10px center;
   padding-right: 28px;
@@ -362,17 +327,13 @@ select option[value="__add__"] {
 .field-row-4 { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
 
 .readonly-note {
-  display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
-  font-size: 0.72rem; color: var(--gray-400);
-  margin-bottom: 12px;
+  display: flex;
 }
 .inline-link { color: var(--purple); text-decoration: none; font-weight: 500; }
 
 /* ── Toggle checkboxes ── */
-.toggle-check-row { margin: 10px 0 4px; }
 .toggle-check {
-  display: flex; align-items: center; gap: 7px;
-  cursor: pointer; font-size: 0.82rem; font-weight: 500; color: var(--gray-700);
+  display: flex;
 }
 .toggle-check input[type="checkbox"] {
   width: 15px; height: 15px; accent-color: var(--purple); cursor: pointer; flex-shrink: 0;
@@ -380,47 +341,28 @@ select option[value="__add__"] {
 
 /* ── Sub-section ── */
 .sub-section {
-  background: var(--gray-50);
-  border: 1px solid var(--gray-200);
-  border-radius: 8px;
-  padding: 14px;
-  margin: 6px 0 8px;
   box-sizing: border-box;
 }
 
 /* ── Invoice number regen ── */
-.field-with-btn { display: flex; gap: 6px; min-width: 0; }
+.field-with-btn { display: flex; }
 .field-with-btn .field-input { flex: 1; min-width: 0; }
 .btn-regen {
-  background: var(--white); border: 1.5px solid var(--gray-200);
-  border-radius: 8px; padding: 0 10px; cursor: pointer; color: var(--gray-500);
-  display: flex; align-items: center; flex-shrink: 0;
-  transition: border-color 0.15s;
+  display: flex;
 }
-.btn-regen:hover { border-color: var(--purple); color: var(--purple); }
 
 /* ── Tax option inline title ── */
 .tax-option-row {
-  display: flex; align-items: center; gap: 8px;
-  margin-left: auto; flex-wrap: wrap;
-  font-size: 0.78rem;
+  display: flex;
 }
 
 /* ═══════════════════════════════════════════════════════════
    ITEMS TABLE — horizontal scroll only, page stays contained
 ═══════════════════════════════════════════════════════════ */
-.items-table-wrap {
-  overflow-x: auto;           /* table scrolls horizontally */
-  overflow-y: visible;
-  margin: 0 -20px 12px;      /* bleed to card edges */
-  padding: 0 20px 4px;
-  -webkit-overflow-scrolling: touch;
-}
 
 .items-table {
   width: max-content;         /* table takes its natural width */
   min-width: 100%;            /* but at least as wide as the card */
-  border-collapse: collapse;
   font-size: 0.78rem;
 }
 
@@ -440,62 +382,31 @@ select option[value="__add__"] {
 }
 .items-table tr:last-child td { border-bottom: none; }
 
-.tbl-input {
-  padding: 5px 7px;
-  border: 1.5px solid var(--gray-200);
-  border-radius: 6px; font-size: 0.78rem;
-  font-family: inherit; color: var(--gray-900);
-  outline: none; background: var(--white);
+.tbl-input { font-size: 0.78rem; color: var(--gray-900);
   box-sizing: border-box;
 }
-.tbl-input:focus  { border-color: var(--purple); }
-.tbl-num          { text-align: right; width: 90px; }
+.tbl-num          { width: 90px; }
 .tbl-wide         { width: 150px; }
 .tbl-mid          { width: 110px; }
 .tbl-sm           { width: 72px; }
-.tbl-select       {
-  appearance: none; cursor: pointer; width: 110px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7'%3E%3Cpath d='M0 0l5 7 5-7z' fill='%236b7280'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right 6px center;
-  padding-right: 22px;
+.tbl-select       { width: 110px;
 }
-.tbl-computed { background: var(--gray-50); color: var(--gray-500); cursor: default; }
+.tbl-computed { color: var(--gray-500); }
 
 .btn-del-row {
-  background: none; border: none; cursor: pointer;
-  color: var(--gray-300); padding: 3px; border-radius: 5px;
-  display: flex; align-items: center;
-  transition: color 0.15s, background 0.15s;
+  display: flex;
 }
 .btn-del-row:hover:not(:disabled) { color: var(--red); background: #fee2e2; }
-.btn-del-row:disabled { opacity: 0.3; cursor: not-allowed; }
 
 .btn-add-line {
-  display: flex; align-items: center; gap: 5px;
-  background: none; border: 1.5px dashed var(--gray-300);
-  border-radius: 8px; padding: 7px 14px;
-  font-size: 0.78rem; font-weight: 600;
-  color: var(--gray-500); cursor: pointer; font-family: inherit;
-  transition: border-color 0.2s, color 0.2s;
+  display: flex;
 }
-.btn-add-line:hover { border-color: var(--purple); color: var(--purple); }
 
 /* ── Totals ── */
-.totals-box {
-  margin-top: 14px;
-  border: 1px solid var(--gray-200);
-  border-radius: 10px;
-  overflow: hidden;
-}
 .total-row {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 9px 14px;
-  font-size: 0.82rem; color: var(--gray-700);
-  border-bottom: 1px solid var(--gray-100);
+  display: flex;
 }
-.total-row:last-child { border-bottom: none; }
 .total-discount { color: var(--red); }
-.total-grand    { font-size: 0.95rem; font-weight: 700; color: var(--gray-900); background: var(--gray-50); }
 .rounding-right { display: flex; align-items: center; gap: 8px; }
 
 /* ── Rounding switch ── */
@@ -574,33 +485,16 @@ select option[value="__add__"] {
   padding: 0 18px; height: 40px;
   background: var(--white); color: var(--gray-700);
   border: 1.5px solid var(--gray-200); border-radius: 9px;
-  font-size: 0.82rem; font-weight: 600; font-family: inherit;
-  cursor: pointer; transition: background 0.15s; white-space: nowrap;
+  font-size: 0.82rem; font-weight: 600; font-family: inherit; transition: background 0.15s; white-space: nowrap;
 }
 .btn-back:hover { background: var(--gray-50); }
 .btn-cancel {
   padding: 0 16px; height: 38px;
-  background: var(--white); color: var(--gray-700);
-  border: 1.5px solid var(--gray-200); border-radius: 8px;
-  font-size: 0.82rem; font-weight: 600; font-family: inherit;
-  cursor: pointer; white-space: nowrap;
+  background: var(--white); border-radius: 8px;
+  font-size: 0.82rem; white-space: nowrap;
 }
-.btn-save-draft {
-  padding: 0 16px; height: 38px;
-  background: var(--white); color: var(--purple);
-  border: 1.5px solid var(--purple); border-radius: 8px;
-  font-size: 0.82rem; font-weight: 600; font-family: inherit;
-  cursor: pointer; white-space: nowrap;
+.btn-submit { display: flex;
 }
-.btn-submit {
-  padding: 0 20px; height: 38px;
-  background: linear-gradient(135deg, var(--purple), #6d28d9);
-  color: var(--white); border: none; border-radius: 8px;
-  font-size: 0.82rem; font-weight: 600; font-family: inherit;
-  cursor: pointer; display: flex; align-items: center; gap: 6px;
-  transition: opacity 0.15s; white-space: nowrap;
-}
-.btn-submit:disabled { opacity: 0.6; cursor: not-allowed; }
 .btn-spinner {
   width: 13px; height: 13px;
   border: 2px solid rgba(255,255,255,0.35);
@@ -611,13 +505,11 @@ select option[value="__add__"] {
 
 .subsection-label {
   font-size: 0.72rem; font-weight: 700; color: var(--gray-500);
-  text-transform: uppercase; letter-spacing: 0.06em;
   margin: 16px 0 8px;
 }
 
 .bottom-actions {
-  display: flex; gap: 8px; justify-content: flex-end;
-  padding: 14px 0; flex-wrap: wrap;
+  display: flex;
 }
 
 /* ══ RESPONSIVE BREAKPOINTS ═══════════════════════════════════ */
@@ -625,12 +517,10 @@ select option[value="__add__"] {
 /* Tablet: collapse to single column */
 @media (max-width: 860px) {
   .page-wrap         { padding: 16px 16px; }
-  .invoice-layout    { grid-template-columns: 1fr; }
-  .invoice-nav       { position: static; width: 100%; display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; }
-  .inv-nav-item      { width: auto; flex: 1 1 120px; font-size: 0.72rem; padding: 7px 8px; }
+  .invoice-nav       { width: 100%; display: flex; }
+  .inv-nav-item      { width: auto; }
   .upload-layout     { grid-template-columns: 1fr; }
   .choose-grid       { grid-template-columns: repeat(3, 1fr); width: 100%; }
-  .form-page-header  { flex-direction: column; align-items: flex-start; }
   .field-row-3,
   .field-row-4       { grid-template-columns: repeat(2, minmax(0,1fr)); }
 }
@@ -643,9 +533,8 @@ select option[value="__add__"] {
   .field-row-4   { grid-template-columns: 1fr; }
   .stepper       { font-size: 0.68rem; }
   .step-label    { display: none; } /* hide labels, keep numbers on mobile */
-  .form-header-actions { width: 100%; justify-content: flex-end; }
-  .tax-option-row { margin-left: 0; width: 100%; margin-top: 8px; }
-  .inv-card-title { flex-wrap: wrap; }
+  .form-header-actions { width: 100%; }
+  .tax-option-row { width: 100%; }
 }
 /* ── Edit mode loading ── */
 .loading-inv {
@@ -660,14 +549,14 @@ select option[value="__add__"] {
 
 /* ── Invoice number conflict highlight ── */
 .field-conflict { border-color: #dc2626 !important; background: #fef2f2 !important; }
-.field-error { font-size: 0.7rem; color: #dc2626; margin-top: 2px; }
+.field-error { color: #dc2626; margin-top: 2px; }
 /* ── Rejection banner ── */
 .rejection-banner {
-  display: flex; gap: 12px; align-items: flex-start;
+  display: flex; gap: 12px;
   background: #fef3c7; border: 1px solid #f59e0b; color: #92400e;
   border-left: 4px solid #f59e0b;
   padding: 14px 18px; border-radius: 8px;
-  margin-bottom: 18px; font-size: 0.875rem; line-height: 1.5;
+  margin-bottom: 18px; font-size: 0.875rem;
 }
 .rejection-banner .material-icons { font-size: 20px; flex-shrink: 0; margin-top: 1px; }
 /* ── Document scenario selector ───────────────────────────────────────────── */
@@ -727,16 +616,10 @@ select option[value="__add__"] {
 
 /* Toggle switch — matches the one on the company profile. */
 .toggle-btn {
-  width: 42px; height: 24px; border-radius: 12px;
-  background: var(--gray-200, #E5E7EB); border: none; cursor: pointer;
-  position: relative; flex-shrink: 0;
-  transition: background 0.2s;
+  width: 42px;
+  background: var(--gray-200, #E5E7EB);
 }
 .toggle-btn::after {
-  content: ''; position: absolute;
-  width: 20px; height: 20px; background: white;
-  border-radius: 50%; top: 2px; left: 2px;
-  transition: left 0.2s;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 .toggle-btn.on { background: var(--purple, #6366F1); }
@@ -782,3 +665,25 @@ select option[value="__add__"] {
 }
 .btn-suggest:disabled { opacity: 0.6; cursor: default; }
 .suggest-hint { font-size: 11px; color: #6b7280; margin-top: 2px; max-width: 220px; white-space: normal; }
+
+/* ── Company profile block (our side of the invoice) ── */
+
+/* ── Inline new-supplier form (self-billed) ── */
+.new-supplier { border: 1px solid #ede9fe; }
+.new-supplier-hdr { display: flex; gap: 10px; align-items: baseline; margin-bottom: 10px; color: #1f2937; }
+.radio-row { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.field-invalid { border-color: #dc2626 !important; }
+.extracted-ignored { opacity: 0.55; }
+
+/* Exchange rate with a "fetch today's rate" button */
+.rate-row { display: flex; gap: 6px; }
+.rate-row .field-input { flex: 1; min-width: 0; }
+.rate-btn {
+  flex-shrink: 0; width: 38px; border: 1.5px solid var(--gray-200, #e5e7eb); border-radius: 8px;
+  background: #fff; color: var(--gray-500, #6b7280); cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.rate-btn:hover:not(:disabled) { color: #7c3aed; border-color: #c4b5fd; }
+.rate-btn .material-icons { font-size: 18px; }
+.rate-btn .spin { animation: rate-spin 0.8s linear infinite; }
+@keyframes rate-spin { to { transform: rotate(360deg); } }
+.rate-err { color: #dc2626; }

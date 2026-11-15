@@ -1,6 +1,6 @@
 import express from 'express';
 import { requireAuth } from '../middlewares/authMiddleware.js';
-import { can } from '../middlewares/permissionMiddleware.js';
+import { can, canAny } from '../middlewares/permissionMiddleware.js';
 import { attachPermissions } from '../middlewares/permissionMiddleware.js';
 import {
     getInvoiceById,
@@ -24,6 +24,8 @@ import {
     searchInvoices,
     getSigningStatus,
     previewSignature,
+    getLhdnWindow,
+    cancelInvoiceInLhdn,
 } from '../controllers/invoiceController.js';
 import { extractReceiptDraft } from '../controllers/receiptController.js';
 import { ALLOWED_RECEIPT_TYPES } from '../services/aiService.js';
@@ -49,8 +51,13 @@ router.post(
   express.raw({ type: ALLOWED_RECEIPT_TYPES, limit: '11mb' }),
   extractReceiptDraft,
 );
-router.get('/', can('can_view_history'), getInvoices);
-router.get('/:id', can('can_view_history'), getInvoiceById);
+// My Documents (createdByMe=true) lists the caller's own documents, so anyone
+// who can create documents may load it; the company-wide list needs history.
+router.get('/', (req, res, next) =>
+  (req.query.createdByMe === 'true' ? canAny(['can_view_history', 'can_upload']) : can('can_view_history'))(req, res, next),
+  getInvoices);
+// A creator may always open their own document; anything else needs history.
+router.get('/:id', canAny(['can_view_history', 'can_upload']), getInvoiceById);
 router.post('/', can('can_upload'), createInvoice);
 router.put('/:id', can('can_upload'), updateInvoice);
 router.patch('/:id/lhdn', updateLhdnStatus);
@@ -63,6 +70,8 @@ router.patch('/:id/resubmit', can('can_upload'), resubmitInvoice);
 // ── LHDN MyInvois ──────────────────────────────────────────────────────────────
 router.post('/:id/submit-lhdn', can('can_approve_invoices'), submitInvoiceToLhdn);
 router.get ('/:id/lhdn-details', can('can_view_history'), getLhdnDocumentDetails);
+router.get ('/:id/lhdn-window',  can('can_view_history'), getLhdnWindow);
+router.post('/:id/lhdn-cancel',  can('can_approve_invoices'), cancelInvoiceInLhdn);
 router.get ('/:id/preview-ubl',  can('can_view_history'), previewUbl);
 
 // ── UBL document download (format = json | xml) ──────────────────────────
