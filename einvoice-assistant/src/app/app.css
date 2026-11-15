@@ -107,14 +107,6 @@
   color: #6b5ce7;
 }
 
-.nav-item-admin.active {
-  background: linear-gradient(135deg, #6b5ce7, #8b5cf6);
-  color: white;
-}
-.nav-item-admin.active .nav-icon {
-  color: white;
-}
-
 .nav-icon {
   font-size: 20px;
   color: #9ca3af;
@@ -178,6 +170,64 @@
 
 .nav-item-pending.active .nav-icon {
   color: #92400e;
+}
+
+/* ── Collapsible sections ──────────────────────────────────────── */
+.nav-group {
+  display: flex;
+  flex-direction: column;
+}
+.nav-group-head {
+  width: 100%;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+.nav-group-head.child-active,
+.nav-group-head.child-active .nav-icon {
+  color: #6b5ce7;
+}
+/* Closed (or icon-only) section holding the current page: tint it like an
+   active link so you can still see where you are. */
+.nav-group:not(.open) .nav-group-head.child-active {
+  background: #f5f3ff;
+}
+.nav-chevron {
+  font-size: 18px;
+  color: #9ca3af;
+  transition: transform 0.2s ease;
+}
+.nav-group.open .nav-chevron {
+  transform: rotate(180deg);
+}
+
+/* Links under a section hang off a thin tree line, indented under the icon. */
+.nav-children {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 2px 19px;
+  padding-left: 10px;
+  border-left: 1px solid #ebebf0;
+}
+.nav-item.nav-child {
+  padding: 7px 10px;
+}
+.nav-item.nav-child.active::before {
+  content: '';
+  position: absolute;
+  left: -11px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: #6b5ce7;
+}
+a.nav-item {
+  text-decoration: none;
 }
 
 /* Bottom user card */
