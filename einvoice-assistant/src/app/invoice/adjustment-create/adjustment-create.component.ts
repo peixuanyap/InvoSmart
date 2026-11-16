@@ -156,7 +156,7 @@ export class AdjustmentCreateComponent implements OnInit {
   private invoiceSvc = inject(InvoiceService);
   private auth = inject(AuthService);
 
-  private readonly api = 'http://localhost:5001/api';
+  private readonly api = '/api';
 
   // ── Doc type — resolved from route data ──────────────────────────
   adjType = signal<AdjType>('credit_note');

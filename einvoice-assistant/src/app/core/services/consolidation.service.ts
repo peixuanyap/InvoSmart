@@ -133,7 +133,7 @@ const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
 @Injectable({ providedIn: 'root' })
 export class ConsolidationService {
   private http = inject(HttpClient);
-  private readonly api = 'http://localhost:5001/api/consolidations';
+  private readonly api = '/api/consolidations';
 
   rules(): Observable<ConsolidationRules> {
     return this.http.get<ApiResponse<ConsolidationRules>>(`${this.api}/rules`).pipe(map((r) => r.data));

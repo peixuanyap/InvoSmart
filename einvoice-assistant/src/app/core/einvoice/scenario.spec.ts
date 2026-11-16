@@ -94,6 +94,11 @@ describe('matchByName', () => {
 });
 
 describe('buyerDraftFromReceipt', () => {
+  it('fills the phone printed in the buyer block, and none when there is none', () => {
+    expect(buyerDraftFromReceipt({ ...parties(), buyerPhone: '+123-456-7891' }).phone).toBe('+123-456-7891');
+    expect(buyerDraftFromReceipt(parties()).phone).toBe('');
+  });
+
   it('prefills only the buyer name', () => {
     expect(buyerDraftFromReceipt(parties()).name).toBe('Sample Customer Sdn Bhd');
     expect(buyerDraftFromReceipt(parties()).tin).toBe('');

@@ -1,0 +1,102 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { toInvoiceDraft, toConsolidationRow, classifyItems } from '../src/services/aiService.js';
+
+// A trimmed /extract?page=true response from the ai-service. Names and
+// numbers are placeholders.
+const ai = () => ({
+  accepted: true,
+  extraction_id: 'abc123',
+  fields: {
+    supplier_name: { value: 'Kedai Maju Sdn Bhd', confidence: 92, source: 'position', candidates: [] },
+    supplier_address: { value: '12 Jalan Contoh, 47300 Petaling Jaya, Selangor', confidence: 80, source: 'anchor', candidates: [] },
+    buyer_name: { value: 'Pelanggan Satu', confidence: 80, source: 'anchor', candidates: [] },
+    buyer_phone: { value: '0123456789', confidence: 82, source: 'anchor', candidates: [] },
+    buyer_address: { value: '8 Jalan Lain, 50450 Kuala Lumpur', confidence: 82, source: 'anchor', candidates: [] },
+    shipping_name: { value: 'Gudang Pelanggan', confidence: 80, source: 'anchor', candidates: [] },
+    shipping_address: { value: 'Lot 7, Jalan Industri 2, 81100 Johor Bahru, Johor', confidence: 82, source: 'anchor', candidates: [] },
+    invoice_number: { value: 'INV-77', confidence: 90, source: 'anchor', candidates: [] },
+    issue_date: { value: '2026-11-14', confidence: 90, source: 'anchor', candidates: [] },
+    total_payable: { value: '5.00', confidence: 96, source: 'printed', candidates: [] },
+  },
+  items: [{ description: 'MILO', quantity: 1, unit_price: 5, classification_code: '022', confidence: 92 }],
+  summary: { total_payable: 5, subtotal: 5 },
+  addresses: {
+    supplier: { lines: ['12 Jalan Contoh', '47300 Petaling Jaya', 'Selangor'], postcode: '47300', city: 'Petaling Jaya',
+                state: 'Selangor', state_code: '10', state_from: 'printed', country: 'Malaysia', country_code: 'MYS' },
+    buyer: { lines: ['8 Jalan Lain', '50450 Kuala Lumpur'], postcode: '50450', city: 'Kuala Lumpur',
+             state: 'Wilayah Persekutuan Kuala Lumpur', state_code: '14', state_from: 'printed', country: 'Malaysia', country_code: 'MYS' },
+    shipping: { lines: ['Lot 7', 'Jalan Industri 2', '81100 Johor Bahru', 'Johor'], postcode: '81100', city: 'Johor Bahru',
+                state: 'Johor', state_code: '01', state_from: 'printed', country: 'Malaysia', country_code: 'MYS' },
+  },
+  page: {
+    image: 'data:image/jpeg;base64,AAAA', image_scale: 1, width: 800, height: 600,
+    words: [['INV-77', 500, 40, 560, 52], ['MILO', 40, 300, 80, 312], ['1', 430, 300, 436, 312]],
+    field_words: { invoice_number: [0] },
+    item_words: [{ description: [1], quantity: [2] }],
+  },
+});
+
+test('the draft carries the page, the word ids and the extraction id for the review screen', () => {
+  const d = toInvoiceDraft(ai());
+  assert.equal(d.extractionId, 'abc123');
+  assert.equal(d.page.words.length, 3);
+  assert.equal(d.page.imageScale, 1);
+  const inv = d.review.find((r) => r.key === 'invoice_number');
+  assert.deepEqual(inv.words, [0]);
+  assert.deepEqual(d.review.find((r) => r.key === 'supplier_name').words, []);   // read, but no box sent
+  assert.deepEqual(d.draft.items[0].words, { description: [1], quantity: [2] });
+});
+
+test('new review fields: phones, addresses and the shipping block', () => {
+  const keys = toInvoiceDraft(ai()).review.map((r) => r.key);
+  for (const k of ['supplier_phone', 'supplier_address', 'buyer_phone', 'buyer_address', 'shipping_name', 'shipping_address'])
+    assert.ok(keys.includes(k), k);
+});
+
+test('addresses are split into what the client and shipping forms hold', () => {
+  const d = toInvoiceDraft(ai());
+  assert.deepEqual(d.parties.buyerAddress,
+    { line1: '8 Jalan Lain', line2: '', line3: '', postcode: '50450', city: 'Kuala Lumpur', stateCode: '14',
+      stateFrom: 'printed', countryCode: 'MYS' });
+  assert.equal(d.parties.buyerPhone, '0123456789');
+  assert.equal(d.parties.supplierAddress.stateCode, '10');
+  assert.deepEqual(d.draft.shipping.address,
+    { line1: 'Lot 7', line2: 'Jalan Industri 2', line3: '', postcode: '81100', city: 'Johor Bahru', stateCode: '01',
+      stateFrom: 'printed', countryCode: 'MYS' });
+  assert.equal(d.draft.shipping.name, 'Gudang Pelanggan');
+});
+
+test('an older ai-service response without page or addresses still maps', () => {
+  const old = ai();
+  delete old.page; delete old.addresses; delete old.extraction_id;
+  const d = toInvoiceDraft(old);
+  assert.equal(d.page, null);
+  assert.equal(d.extractionId, null);
+  assert.equal(d.parties.buyerAddress, null);
+  assert.equal(d.draft.shipping.address, null);
+  assert.deepEqual(d.review.find((r) => r.key === 'invoice_number').words, []);
+});
+
+test('consolidation rows are unchanged', () => {
+  const r = toConsolidationRow(ai());
+  assert.equal(r.row.refFrom, 'INV-77');
+  assert.equal(r.row.entryDate, '2026-11-14');
+});
+
+test('classify-batch sends every line once and passes the LLM report through', async () => {
+  const realFetch = globalThis.fetch;
+  let sent;
+  globalThis.fetch = async (url, init) => {
+    sent = { url: String(url), body: JSON.parse(init.body) };
+    return new Response(JSON.stringify({ items: [{ code: '022', source: 'llm' }], llm: { used: true, asked: 1 } }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  try {
+    const out = await classifyItems({ items: [{ description: 'Prototype', extra: 'x' }], supplierName: 'Saldo Apps' });
+    assert.ok(sent.url.endsWith('/classify/batch'));
+    assert.deepEqual(sent.body, { items: [{ description: 'Prototype' }], supplier_name: 'Saldo Apps', context: null, use_llm: true });
+    assert.equal(out.items[0].source, 'llm');
+    assert.equal(out.llm.used, true);
+  } finally { globalThis.fetch = realFetch; }
+});

@@ -75,12 +75,18 @@ const callAi = async (path, { method = 'GET', form, json, query, timeoutMs = AI_
  * @param {string} mimeType  one of ALLOWED_RECEIPT_TYPES
  * @param {string} fileName  original name, only used for the multipart part
  * @param {object} options   { force } — read the photo even if the quality gate rejects it
+ *                           { page }  — also return the page picture with every word's box
+ *                                       and the words each value was read from (the review
+ *                                       screen draws them and lets the user point to correct)
  */
-export const extractReceipt = async (buffer, mimeType, fileName = 'receipt', { force = false } = {}) => {
+export const extractReceipt = async (buffer, mimeType, fileName = 'receipt', { force = false, page = false } = {}) => {
+  const query = {};
+  if (force) query.force = 'true';
+  if (page) query.page = 'true';
   const res = await callAi('/extract', {
     method: 'POST',
     form: fileForm(buffer, mimeType, fileName),
-    query: force ? { force: 'true' } : undefined,
+    query: Object.keys(query).length ? query : undefined,
   });
   return res.json();
 };
@@ -105,6 +111,24 @@ export const compareReceipt = async (buffer, mimeType, fileName = 'receipt') => 
   const res = await callAi('/debug/compare', { method: 'POST', form: fileForm(buffer, mimeType, fileName) });
   return Buffer.from(await res.arrayBuffer());
 };
+
+/**
+ * POST /classify/batch: codes for all the item lines of one document. Lines the
+ * classifier was unsure about are settled by the local LLM, in one call, from
+ * a short list of codes (the ai-service's code_llm.py). The wait allows for a
+ * local model: past it the ai-service keeps the classifier's codes itself.
+ */
+export const classifyItems = async ({ items, supplierName, context, useLlm = true } = {}) =>
+  (await callAi('/classify/batch', {
+    method: 'POST',
+    json: {
+      items: (items || []).map((it) => ({ description: String(it?.description ?? '') })),
+      supplier_name: supplierName || null,
+      context: context || null,
+      use_llm: useLlm !== false,
+    },
+    timeoutMs: 90000,
+  })).json();
 
 /** POST /classify: LHDN classification code suggestion for one item description. */
 export const classifyItem = async ({ description, supplierName, context } = {}) =>
@@ -132,17 +156,47 @@ export const getRetrainStatus = async () => (await callAi('/retrain/status', { t
 
 // ── Extraction → invoice draft ──────────────────────────────────────────────
 
+// The values the review screen lists, in its order. Each can be corrected by
+// typing or by pointing at the words on the receipt.
 const REVIEW_FIELDS = [
-  ['supplier_name',  'Supplier name'],
-  ['tin',            'Supplier TIN'],
-  ['registration_no','Supplier registration no.'],
-  ['sst',            'Supplier SST no.'],
-  ['buyer_name',     'Buyer name'],
-  ['invoice_number', 'Receipt / invoice no.'],
-  ['issue_date',     'Date'],
-  ['currency',       'Currency'],
-  ['total_payable',  'Total payable'],
+  ['supplier_name',    'Supplier name'],
+  ['tin',              'Supplier TIN'],
+  ['registration_no',  'Supplier registration no.'],
+  ['sst',              'Supplier SST no.'],
+  ['supplier_phone',   'Supplier phone'],
+  ['supplier_address', 'Supplier address'],
+  ['buyer_name',       'Buyer name'],
+  ['buyer_phone',      'Buyer phone'],
+  ['buyer_address',    'Buyer address'],
+  ['shipping_name',    'Ship to'],
+  ['shipping_address', 'Shipping address'],
+  ['invoice_number',   'Receipt / invoice no.'],
+  ['issue_date',       'Date'],
+  ['currency',         'Currency'],
+  ['total_payable',    'Total payable'],
 ];
+
+/** An address split into what the client and shipping forms hold (ai-service `addresses`). */
+const addressParts = (a) => {
+  if (!a || !Array.isArray(a.lines) || !a.lines.length) return null;
+  // Street lines: everything but the postcode / city / state / country part.
+  const tail = [a.postcode, a.city, a.state].filter(Boolean).map((s) => String(s).toLowerCase());
+  const street = a.lines.filter((l) => {
+    const t = String(l).toLowerCase();
+    return !tail.some((p) => t.includes(p)) && !(a.country && t === String(a.country).toLowerCase());
+  });
+  return {
+    line1: street[0] || a.lines[0] || '',
+    line2: street[1] || '',
+    line3: street.slice(2).join(', '),
+    postcode: a.postcode || '',
+    city: a.city || '',
+    stateCode: a.state_code || '',
+    // "postcode" when the state was not printed but worked out from the postcode: ask the user.
+    stateFrom: a.state_from || null,
+    countryCode: a.country_code || '',
+  };
+};
 
 const num = (v) => {
   const n = Number(v);
@@ -161,7 +215,8 @@ export const toInvoiceDraft = (ai) => {
   const summary = ai.summary || {};
   const taxInclusive = !!summary.tax_inclusive;
 
-  const items = (ai.items || []).map((it) => {
+  const page = ai.page || null;
+  const items = (ai.items || []).map((it, i) => {
     const rate = it.tax_rate ?? 0;
     return {
       itemName:    it.description,
@@ -179,6 +234,8 @@ export const toInvoiceDraft = (ai) => {
       classificationReason:     it.classification_reason || null,
       extractedDescription:     it.description,
       extractedCode:            it.classification_code || null,
+      // Word ids per part ({description, quantity, unit_price, …}) on page.words.
+      words:                    page?.item_words?.[i] || null,
     };
   });
 
@@ -192,8 +249,11 @@ export const toInvoiceDraft = (ai) => {
       // What the ai-service read, kept so the corrections sent on save can
       // tell "the user changed this" from "the user confirmed this".
       extracted: f.value ?? null,
+      // The words it was read from (ids into page.words): drawn on the receipt.
+      words: page?.field_words?.[key] || [],
     };
   });
+  const addresses = ai.addresses || {};
 
   return {
     // false when the quality gate turned the photo away before reading it;
@@ -214,6 +274,11 @@ export const toInvoiceDraft = (ai) => {
       chargeAmount:    summary.charge_amount ? round2(summary.charge_amount) : 0,
       roundingEnabled: !!summary.rounding_amount,
       items,
+      // "Ship to" block, when the document prints one.
+      shipping: (value('shipping_name') || value('shipping_address')) ? {
+        name: value('shipping_name'),
+        address: addressParts(addresses.shipping),
+      } : null,
     },
     parties: {
       supplierName:  value('supplier_name'),
@@ -221,7 +286,10 @@ export const toInvoiceDraft = (ai) => {
       supplierRegNo: value('registration_no'),
       supplierSst:   value('sst'),
       supplierPhone: value('supplier_phone'),
+      supplierAddress: addressParts(addresses.supplier),
       buyerName:     value('buyer_name'),
+      buyerPhone:    value('buyer_phone'),
+      buyerAddress:  addressParts(addresses.buyer),
     },
     totals: {
       subtotal:          summary.subtotal ?? null,
@@ -231,6 +299,18 @@ export const toInvoiceDraft = (ai) => {
     },
     context:            ai.context || {},
     documentCodeHint:   ai.document_code_hint || null,
+    // Send back with the corrections: the ai-service learns this LAYOUT from it.
+    extractionId:       ai.extraction_id || null,
+    // The page the words were read from, for the review screen (only when
+    // extractReceipt was asked for it). Word i = [text, x0, y0, x1, y1] in page
+    // units; multiply by imageScale for image pixels.
+    page: page ? {
+      image:      page.image,
+      imageScale: page.image_scale || 1,
+      width:      page.width,
+      height:     page.height,
+      words:      page.words || [],
+    } : null,
     review,
     needsReview:        ai.needs_review || [],
     checks:             ai.checks || [],

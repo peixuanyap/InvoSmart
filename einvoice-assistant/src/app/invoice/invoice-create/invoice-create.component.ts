@@ -1,16 +1,19 @@
-import { Component, OnInit, signal, computed, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, signal, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule, FormBuilder, FormArray, Validators, FormGroup } from '@angular/forms';
 import { positiveNumber } from '../../core/validators/lhdn.validators';
 import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
-import { InvoiceService, ReceiptExtraction, ReceiptQuality, ReceiptReviewField } from '../../core/services/invoice.service';
-import { AiService, AiCorrections } from '../../core/services/ai.service';
+import { InvoiceService, ReceiptAddress, ReceiptExtraction, ReceiptQuality, ReceiptReviewField } from '../../core/services/invoice.service';
+import { AiService, AiCorrections, ClassificationBatch, ClassificationSuggestion } from '../../core/services/ai.service';
+import { CaptureService, isPhoneLike } from '../../core/services/capture.service';
 import {
-  Scenario, NoTinMode, ExtractedParties, typeCodeFor, scenarioFor, counterpartyOptions,
-  matchCounterparty, supplierDraftFromReceipt, buyerDraftFromReceipt, applyNoTin, isMyKad, SUPPLIER_FIELD_KEYS,
+  Scenario, ExtractedParties, typeCodeFor, scenarioFor, counterpartyOptions,
+  matchCounterparty, supplierDraftFromReceipt, buyerDraftFromReceipt, SUPPLIER_FIELD_KEYS,
 } from '../../core/einvoice/scenario';
+import { parseAddress } from '../../core/einvoice/address';
+import { AddClientComponent, ClientPrefill } from '../../clients/add-client.component';
 import SELF_BILLED_REASONS from '../../core/lhdn/self-billed-reasons.json';
 
 // ── Types ──────────────────────────────────────────────────────────
@@ -40,23 +43,88 @@ const PAYMENT_TERMS = [
   { value: 'custom', label: 'Custom' },
 ];
 
+/** Which review fields go in which group of the review list. */
+const REVIEW_GROUP_KEYS = {
+  document: ['invoice_number', 'issue_date', 'currency', 'total_payable'],
+  buyer: ['buyer_name', 'buyer_phone', 'buyer_address'],
+  shipping: ['shipping_name', 'shipping_address'],
+  seller: ['supplier_name', 'tin', 'registration_no', 'sst', 'supplier_phone', 'supplier_address'],
+};
+
+/** Inside a group the label needs no prefix ("Name" under Seller). */
+const SHORT_LABEL: Record<string, string> = {
+  supplier_name: 'Name', tin: 'TIN', registration_no: 'Registration no.', sst: 'SST no.', supplier_phone: 'Phone',
+  supplier_address: 'Address', buyer_name: 'Name', buyer_phone: 'Phone', buyer_address: 'Address',
+  shipping_name: 'Name', shipping_address: 'Address',
+};
+
+/** The parts of an item line that can be corrected on the review step. */
+type ItemPart = 'description' | 'quantity' | 'unit_price' | 'discount_amount';
+type ItemField = 'itemName' | 'quantity' | 'unitPrice' | 'discount';
+const ITEM_PARTS: { part: ItemPart; field: ItemField; label: string; numeric: boolean }[] = [
+  { part: 'description',     field: 'itemName',  label: 'Description', numeric: false },
+  { part: 'quantity',        field: 'quantity',  label: 'Qty',         numeric: true },
+  { part: 'unit_price',      field: 'unitPrice', label: 'Unit price',  numeric: true },
+  { part: 'discount_amount', field: 'discount',  label: 'Discount',    numeric: true },
+];
+const partOf = (part: ItemPart) => ITEM_PARTS.find((p) => p.part === part)!;
+
+/** "item:2:quantity" → { idx: 2, part: 'quantity' } */
+const parseItemKey = (key: string): { idx: number; part: ItemPart } | null => {
+  const m = /^item:(\d+):(\w+)$/.exec(key);
+  return m && ITEM_PARTS.some((p) => p.part === m[2]) ? { idx: Number(m[1]), part: m[2] as ItemPart } : null;
+};
+
+/** "RM 1,234.50" / "20.50%" → 1234.5 / 20.5; nothing numeric → 0. */
+const toNumber = (v: string | number): number => {
+  if (typeof v === 'number') return v;
+  const n = parseFloat(String(v).replace(/[^\d.-]/g, ''));
+  return Number.isFinite(n) ? n : 0;
+};
+
+interface ReviewRow {
+  idx: number;              // index into the extraction's items; added lines come after them
+  itemName: string;
+  quantity: number;
+  unitPrice: number;
+  discount: number;
+  removed: boolean;
+  /** A line the ai-service missed, added by the user on the review step. */
+  added?: boolean;
+}
+
 @Component({
   selector: 'app-new-invoice',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterModule],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterModule, AddClientComponent],
   templateUrl: './invoice-create.component.html',
   styleUrls: ['./invoice-create.component.css'],
 })
-export class InvoiceCreateComponent implements OnInit {
+export class InvoiceCreateComponent implements OnInit, OnDestroy {
   private fb = inject(FormBuilder);
   private http = inject(HttpClient);
   private router = inject(Router);
   readonly lhdn = inject(LhdnLookupService); 
 
-  private readonly api = 'http://localhost:5001/api';
+  private readonly api = '/api';
   private route      = inject(ActivatedRoute);
   private invoiceSvc = inject(InvoiceService);
   private ai         = inject(AiService);
+  private captureSvc = inject(CaptureService);
+
+  // ── Camera capture ────────────────────────────────────────────────
+  // On a phone the camera opens straight away. On a computer a QR code links
+  // the phone, which sends one photo back here.
+  readonly onPhone = isPhoneLike();
+  qrOpen = signal(false);
+  qrState = signal<'creating' | 'waiting' | 'receiving' | 'expired' | 'error'>('creating');
+  qrImage = signal('');
+  qrLink = signal('');
+  qrError = signal('');
+  /** A phone cannot open "localhost", so the code only works through a tunnel or a real address. */
+  qrLocalOnly = signal(false);
+  private qrToken = '';
+  private qrTimer: ReturnType<typeof setInterval> | null = null;
 
   // ── Edit mode ────────────────────────────────────────────────────
   editMode       = signal(false);
@@ -92,16 +160,37 @@ export class InvoiceCreateComponent implements OnInit {
   /** Set when the ai-service's quality gate turned the photo away unread. */
   rejected = signal<ReceiptExtraction | null>(null);
 
-  // ── Review step: what the AI saw ────────────────────────────────
-  previewMode   = signal<'original' | 'annotated' | 'compare'>('original');
-  annotatedUrl  = signal('');
-  compareUrl    = signal('');
-  overlayLoading = signal(false);
-  overlayError  = signal('');
+  // ── Review step: the receipt, every value boxed where it was read ──
+  /** The field whose box is highlighted (hovered on the receipt or in the list). */
+  activeField   = signal<string | null>(null);
+  /** The field being corrected by clicking its words on the receipt, if any. */
+  pointingField = signal<string | null>(null);
+  /** Words the user pointed at, per field; sent with the corrections so the layout is learned. */
+  pointedWords  = signal<Record<string, number[]>>({});
+  /** The picture's real size, once loaded (the boxes are drawn in page units). */
+  private pageImageSize = signal<{ w: number; h: number } | null>(null);
+  /** The value before pointing started, put back on Cancel. */
+  private pointingBefore: { key: string; value: string; words: number[] | undefined } | null = null;
+  /** The item line highlighted on the receipt and in the list. */
+  activeItem = signal<number | null>(null);
+  /**
+   * The item lines as the user leaves them on the review step: edited, pointed
+   * at, or removed (a total or a note read as an item). Continue carries these
+   * into the form.
+   */
+  reviewRows = signal<ReviewRow[]>([]);
+  /** The extraction whose corrections were already sent (once per receipt). */
+  private learnedFrom: ReceiptExtraction | null = null;
+  readonly itemParts = ITEM_PARTS;
 
   // ── Form step: classification suggestions per item row ──────────
   suggesting  = signal<number | null>(null);
   suggestions = signal<Record<number, string>>({});
+  /** The LLM check of the item codes that runs after Continue. */
+  codeCheck = signal<{ state: 'idle' | 'checking' | 'done' | 'error'; asked?: number; changed?: number; message?: string }>({ state: 'idle' });
+  private codeCheckRun = 0;
+  /** The lines last checked (receipt + descriptions): Back and Continue again does not ask twice. */
+  private codeCheckedFor: { ext: ReceiptExtraction; key: string } | null = null;
  
   // ── Form step nav ───────────────────────────────────────────────
   activeSection = signal<string>('billing');
@@ -420,106 +509,62 @@ export class InvoiceCreateComponent implements OnInit {
     });
   }
  
-  /** Adds the customer (or, when buying, the seller) here without leaving the invoice. */
-  goAddClient() {
-    this.unmatchedName.set('');
-    this.openNewParty();
+  /** The saved client chosen on this invoice, for the summary card. */
+  selectedClient(): Client | undefined {
+    const id = Number(this.form.get('clientId')?.value);
+    return id ? this.clients().find((c) => c.id === id) : undefined;
   }
 
   // ── New counterparty (customer, or seller when self-billed) ──────
+  // The full Add Client form opens in a side panel over the invoice,
+  // prefilled from the receipt. Saving adds the client and selects it here;
+  // the invoice being written is untouched.
   /** "customer" when selling, "seller" when buying. */
   partyWord = computed(() => (this.isSelfBilled() ? 'seller' : 'customer'));
   /** The receipt's counterparty name that matched no saved client. */
   unmatchedName = signal('');
-  newPartyOpen = signal(false);
-  savingParty = signal(false);
-  partyError = signal('');
+  clientPanelOpen = signal(false);
+  clientPrefill = signal<ClientPrefill | null>(null);
 
-  partyForm = this.fb.group({
-    noTin:            ['none' as NoTinMode],
-    myKad:            [''],
-    category:         ['company'],
-    name:             ['', Validators.required],
-    tin:              [''],
-    registrationType: ['BRN'],
-    registrationNo:   [''],
-    sst:              ['NA'],
-    phone:            ['', Validators.required],
-    email:            [''],
-    addLine1:         ['', Validators.required],
-    city:             ['', Validators.required],
-    state:            ['', Validators.required],
-    postcode:         ['', Validators.required],
-    country:          ['MYS'],
-  });
+  goAddClient() { this.openClientPanel(); }
 
-  /** Opens the inline form, prefilled from the receipt when there is one. */
-  openNewParty() {
+  /** Opens the Add Client panel, prefilled from the receipt when there is one. */
+  openClientPanel() {
+    this.clientPrefill.set(this.extraction() ? this.prefillFromReceipt() : null);
+    this.clientPanelOpen.set(true);
+  }
+
+  closeClientPanel() { this.clientPanelOpen.set(false); }
+
+  onClientSaved(c: { id: number; name: string }) {
+    this.clientPanelOpen.set(false);
+    this.unmatchedName.set('');
+    // Reload the list and link the new client to this invoice.
+    this.loadClients(c.id);
+  }
+
+  /** What the receipt says about the counterparty, in the Add Client form's terms. */
+  private prefillFromReceipt(): ClientPrefill {
     const p = this.receiptParties();
     const d = this.isSelfBilled() ? supplierDraftFromReceipt(p) : buyerDraftFromReceipt(p);
-    this.partyForm.reset({
-      noTin: 'none', myKad: '', category: d.category, name: d.name, tin: d.tin,
-      registrationType: d.registrationType, registrationNo: d.registrationNo, sst: d.sst,
-      phone: d.phone, email: d.email, addLine1: '', city: '', state: '', postcode: '', country: 'MYS',
-    });
-    this.partyError.set('');
-    this.newPartyOpen.set(true);
+    const a = this.receiptAddress();
+    return {
+      category: d.category,
+      name: d.name,
+      tin: d.tin,
+      registrationType: d.registrationType,
+      registrationNo: d.registrationNo,
+      sst: d.sst === 'NA' ? '' : d.sst,
+      // LHDN rejects spaces and hyphens in phone numbers.
+      phone: d.phone.replace(/[\s-]/g, ''),
+      email: d.email,
+      addLine1: a?.line1 ?? '', addLine2: a?.line2 ?? '', addLine3: a?.line3 ?? '',
+      city: a?.city ?? '', state: a?.stateCode ?? '', postcode: a?.postcode ?? '',
+      country: a?.countryCode || 'MYS',
+      notes: this.isSelfBilled() ? 'Added as a self-billed supplier from a receipt' : 'Added as a customer from a receipt',
+    };
   }
 
-  /** Foreign parties get the "not applicable" state and must pick their country. */
-  onNoTinChange() {
-    const mode = this.partyForm.value.noTin as NoTinMode;
-    if (mode === 'foreign') {
-      this.partyForm.patchValue({ state: '17', country: this.partyForm.value.country === 'MYS' ? '' : this.partyForm.value.country });
-    } else if (this.partyForm.value.state === '17') {
-      this.partyForm.patchValue({ state: '', country: 'MYS' });
-    }
-  }
-
-  saveNewParty() {
-    this.partyForm.markAllAsTouched();
-    const v = this.partyForm.getRawValue();
-    const mode = (v.noTin || 'none') as NoTinMode;
-    if (this.partyForm.invalid) { this.partyError.set('Fill in the name, phone and address.'); return; }
-    const who = this.partyWord();
-    if (mode === 'none' && !String(v.tin || '').trim()) {
-      this.partyError.set(`Enter the ${who}'s TIN, or choose a "no TIN" option.`); return;
-    }
-    if (mode === 'malaysian_individual' && !isMyKad(v.myKad || '')) {
-      this.partyError.set(`Enter the ${who}'s 12-digit MyKad number.`); return;
-    }
-    if (mode === 'foreign' && (!v.country || v.country === 'MYS')) {
-      this.partyError.set(`Choose the ${who}'s country.`); return;
-    }
-    const draft = applyNoTin({
-      category: v.category as any, name: v.name || '', tin: String(v.tin || '').trim().toUpperCase(),
-      registrationType: v.registrationType as any, registrationNo: String(v.registrationNo || '').trim(),
-      sst: v.sst || 'NA', phone: v.phone || '', email: v.email || '',
-    }, mode, v.myKad || '', this.isSelfBilled() ? 'seller' : 'buyer');
-    if (!draft.registrationNo) { this.partyError.set(`Enter the ${who}'s registration or ID number.`); return; }
-
-    this.savingParty.set(true);
-    this.partyError.set('');
-    this.http.post<any>(`${this.api}/clients`, {
-      ...draft,
-      addLine1: v.addLine1, city: v.city, state: v.state, postcode: v.postcode,
-      country: mode === 'foreign' ? v.country : 'MYS',
-      notes: this.isSelfBilled() ? 'Added as a self-billed supplier' : 'Added as a customer from an invoice',
-    }).subscribe({
-      next: (res) => {
-        this.savingParty.set(false);
-        this.newPartyOpen.set(false);
-        this.unmatchedName.set('');
-        // Reload the list and link the new client to this invoice.
-        this.loadClients(res.data?.id);
-      },
-      error: (e: any) => {
-        this.savingParty.set(false);
-        this.partyError.set(e.error?.message || `Could not save the ${this.partyWord()}.`);
-      },
-    });
-  }
- 
   // ── Exchange rate (Bank Negara, via the backend) ─────────────────
   rateLoading = signal(false);
   /** Where the current rate came from, or why it could not be fetched. */
@@ -678,12 +723,14 @@ export class InvoiceCreateComponent implements OnInit {
     const ext = this.extraction();
     const supplier = this.extractedFields().find(f => f.key === 'supplier_name')?.value || null;
     this.suggesting.set(i);
-    this.ai.classify(description, supplier, ext?.context).subscribe({
-      next: (res) => {
+    // The batch route, so an unsure line is settled by the LLM here too.
+    this.ai.classifyBatch([{ description }], supplier, ext?.context).subscribe({
+      next: (out) => {
         this.suggesting.set(null);
+        const res = out.items[0];
+        if (!res) return;
         if (res.code) item.patchValue({ classifCode: res.code });
-        const why = res.reason ? ` (${res.reason})` : '';
-        this.suggestions.update(s => ({ ...s, [i]: `Suggested ${res.code}, ${Math.round(res.confidence)}% confident${why}` }));
+        this.suggestions.update(s => ({ ...s, [i]: this.codeHint(res) }));
       },
       error: (e: any) => {
         this.suggesting.set(null);
@@ -692,6 +739,71 @@ export class InvoiceCreateComponent implements OnInit {
     });
   }
  
+  /** How a suggested code came about, in a few words. */
+  private codeHint(res: ClassificationSuggestion): string {
+    if (res.source === 'llm') {
+      const was = res.classifier && res.classifier.code !== res.code ? ` The classifier said ${res.classifier.code}.` : '';
+      return `AI (LLM) chose ${res.code}: ${res.reason.replace(/^LLM:\s*/, '')}.${was}`;
+    }
+    const why = res.reason ? ` (${res.reason})` : '';
+    return `Suggested ${res.code}, ${Math.round(res.confidence)}% confident${why}`;
+  }
+
+  /**
+   * After Continue: one call checks every line's code; lines the classifier was
+   * unsure about are settled by the LLM. A code the user already changed in
+   * the meantime is left alone.
+   */
+  private checkCodes() {
+    const ext = this.extraction();
+    if (!ext || this.editMode()) return;
+    const rows = this.items.controls
+      .map((c, i) => ({
+        i,
+        description: String(c.get('itemName')?.value || '').trim(),
+        code: c.get('classifCode')?.value,
+        // A line added on the review step has no code from the AI yet (only the form's default).
+        noAiCode: c.get('aiIndex')?.value == null,
+      }))
+      .filter((r) => r.description);
+    if (!rows.length) return;
+    const key = rows.map((r) => r.description).join('\n');
+    if (this.codeCheckedFor?.ext === ext && this.codeCheckedFor.key === key) return;
+    this.codeCheckedFor = { ext, key };
+    const run = ++this.codeCheckRun;
+    const supplier = this.extractedFields().find(f => f.key === 'supplier_name')?.value || null;
+    this.codeCheck.set({ state: 'checking' });
+    this.ai.classifyBatch(rows.map((r) => ({ description: r.description })), supplier, ext.context).subscribe({
+      next: (out) => {
+        if (run !== this.codeCheckRun || this.extraction() !== ext) return;   // a newer receipt or check
+        let changed = 0;
+        out.items.forEach((res, k) => {
+          const r = rows[k];
+          const ctrl = this.items.at(r.i);
+          if (!res || !ctrl) return;
+          // The LLM's answer, or any answer for a line that had no AI code.
+          if (res.source !== 'llm' && !r.noAiCode) return;
+          if (ctrl.get('itemName')?.value?.trim() !== r.description) return;   // line edited meanwhile
+          if (ctrl.get('classifCode')?.value === r.code && res.code && res.code !== r.code) {
+            ctrl.patchValue({ classifCode: res.code });
+            if (res.source === 'llm') changed++;
+          }
+          this.suggestions.update((s) => ({ ...s, [r.i]: this.codeHint(res) }));
+        });
+        const llm = out.llm || ({} as ClassificationBatch['llm']);
+        if (run === this.codeCheckRun && llm.error) this.codeCheckedFor = null;   // allow a retry
+        if (llm.error) this.codeCheck.set({ state: 'error', message: llm.error });
+        else if (!llm.used) this.codeCheck.set({ state: 'idle' });           // nothing unsure, or the LLM is off
+        else this.codeCheck.set({ state: 'done', asked: llm.asked, changed });
+      },
+      error: (e: any) => {
+        if (run !== this.codeCheckRun) return;
+        this.codeCheckedFor = null;                                         // allow a retry
+        this.codeCheck.set({ state: 'error', message: e?.error?.message || 'The AI could not check the codes.' });
+      },
+    });
+  }
+
   lineTotal(i: number): number {
     const item = this.items.at(i);
     return +(item.get('lineTotal')?.value || 0);
@@ -744,6 +856,98 @@ export class InvoiceCreateComponent implements OnInit {
     if (method === 'manual') { this.pageStep.set('form'); return; }
     this.pageStep.set('upload');
   }
+
+  /** Camera Capture: the phone's camera opens directly; a computer shows a QR code for the phone. */
+  chooseCamera(cameraInput: HTMLInputElement) {
+    this.uploadMethod.set('camera');
+    if (this.onPhone) cameraInput.click();
+    else this.openQr();
+  }
+
+  onCameraPhoto(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.pageStep.set('upload');
+    this.acceptFile(file);
+  }
+
+  openQr() {
+    this.stopQr(true);
+    this.qrOpen.set(true);
+    this.qrState.set('creating');
+    this.qrImage.set('');
+    this.qrError.set('');
+    this.qrLocalOnly.set(['localhost', '127.0.0.1', '::1', '[::1]'].includes(window.location.hostname));
+    this.captureSvc.createSession().subscribe({
+      next: async (s) => {
+        this.qrToken = s.token;
+        const link = this.captureSvc.phoneUrl(s.token);
+        this.qrLink.set(link);
+        try {
+          const { toDataURL } = await import('qrcode');
+          this.qrImage.set(await toDataURL(link, { margin: 1, width: 240, errorCorrectionLevel: 'M' }));
+        } catch { /* the link below the code still works */ }
+        this.qrState.set('waiting');
+        this.qrTimer = setInterval(() => this.pollQr(), 2000);
+      },
+      error: (e) => {
+        this.qrState.set('error');
+        this.qrError.set(e?.error?.message || 'Could not create a phone link. Is the backend running?');
+      },
+    });
+  }
+
+  private pollQr() {
+    const token = this.qrToken;
+    if (!token || this.qrState() !== 'waiting') return;
+    this.captureSvc.status(token).subscribe({
+      next: (st) => {
+        if (token !== this.qrToken) return;
+        if (st.state === 'expired') { this.clearQrTimer(); this.qrState.set('expired'); return; }
+        if (st.state !== 'uploaded') return;
+        this.clearQrTimer();
+        this.qrState.set('receiving');
+        this.captureSvc.takePhoto(token).subscribe({
+          next: (file) => {
+            this.qrToken = '';
+            this.closeQr();
+            this.pageStep.set('upload');
+            this.acceptFile(file);
+          },
+          error: () => { this.qrState.set('error'); this.qrError.set('The photo arrived but could not be loaded. Please try again.'); },
+        });
+      },
+      error: () => { /* a dropped request is retried on the next tick */ },
+    });
+  }
+
+  /** Closes the QR dialog and the phone link (the link is cancelled unless its photo was collected). */
+  closeQr() {
+    this.stopQr(true);
+    this.qrOpen.set(false);
+  }
+
+  /** From the QR dialog: upload a file from this computer instead. */
+  qrUseFile() {
+    this.closeQr();
+    this.uploadMethod.set('file');
+    this.pageStep.set('upload');
+  }
+
+  private clearQrTimer() {
+    if (this.qrTimer) clearInterval(this.qrTimer);
+    this.qrTimer = null;
+  }
+
+  private stopQr(cancel: boolean) {
+    this.clearQrTimer();
+    if (cancel && this.qrToken) this.captureSvc.cancel(this.qrToken).subscribe({ error: () => {} });
+    this.qrToken = '';
+  }
+
+  ngOnDestroy() { this.stopQr(true); }
  
   onFileSelected(event: Event) {
     const input = event.target as HTMLInputElement;
@@ -795,8 +999,13 @@ export class InvoiceCreateComponent implements OnInit {
           return;
         }
         if (res.quality) this.quality.set(res.quality);
+        this.resetAiViews();
         this.extraction.set(res);
         this.extractedFields.set(res.review);
+        this.reviewRows.set(res.draft.items.map((it, idx) => ({
+          idx, itemName: it.itemName, quantity: it.quantity, unitPrice: it.unitPrice,
+          discount: it.discount, removed: false,
+        })));
         this.extracting.set(false);
         this.pageStep.set('review');
       },
@@ -812,6 +1021,13 @@ export class InvoiceCreateComponent implements OnInit {
     const fields = [...this.extractedFields()];
     fields[idx] = { ...fields[idx], value };
     this.extractedFields.set(fields);
+    // Typed or picked: the words pointed at earlier no longer spell the value.
+    const key = fields[idx].key;
+    if (this.pointedWords()[key] && this.pointingField() !== key) {
+      const pw = { ...this.pointedWords() };
+      delete pw[key];
+      this.pointedWords.set(pw);
+    }
   }
 
   /** Reads a photo the quality check rejected, at the user's request. */
@@ -820,42 +1036,320 @@ export class InvoiceCreateComponent implements OnInit {
     if (file) this.runExtraction(file, true);
   }
 
-  // ── What the AI saw (review step) ─────────────────────────────────
-  /** Overlays only work on images; a PDF has no photo to draw on. */
-  canShowOverlay = computed(() => !!this.uploadedFile()?.type.startsWith('image/'));
+  // ── Review step: the receipt with every value boxed ──────────────
+  // The page comes with the extraction (one request): its picture, every OCR
+  // word's box, and the words each value was read from. Boxes show where each
+  // value came from; to correct one, the user clicks "Point" on the field and
+  // then the words on the receipt. Those words are sent with the corrections,
+  // so the ai-service learns where this layout prints that value.
 
-  showPreview(mode: 'original' | 'annotated' | 'compare') {
-    this.previewMode.set(mode);
-    this.overlayError.set('');
-    const file = this.uploadedFile();
-    if (mode === 'original' || !file) return;
-    const have = mode === 'annotated' ? this.annotatedUrl() : this.compareUrl();
-    if (have) return;
-    // Fetched on demand: the annotated view re-reads the whole page.
-    this.overlayLoading.set(true);
-    const req$ = mode === 'annotated' ? this.ai.annotate(file) : this.ai.compare(file);
-    req$.subscribe({
-      next: (blob) => {
-        const url = URL.createObjectURL(blob);
-        (mode === 'annotated' ? this.annotatedUrl : this.compareUrl).set(url);
-        this.overlayLoading.set(false);
-      },
-      error: async (e: any) => {
-        this.overlayLoading.set(false);
-        // Error bodies arrive as a Blob because the request asked for one.
-        let msg = '';
-        try { msg = JSON.parse(await (e.error as Blob).text()).message; } catch { /* not JSON */ }
-        this.overlayError.set(msg || 'Could not draw this view.');
-      },
-    });
+  reviewPage = computed(() => this.extraction()?.page ?? null);
+
+  /** The SVG drawing area in page units, matching the picture exactly. */
+  viewBox = computed(() => {
+    const p = this.reviewPage();
+    if (!p) return '0 0 1 1';
+    const size = this.pageImageSize();
+    const w = size ? size.w / (p.imageScale || 1) : p.width;
+    const h = size ? size.h / (p.imageScale || 1) : p.height;
+    return `0 0 ${w} ${h}`;
+  });
+
+  onPageImageLoad(ev: Event) {
+    const img = ev.target as HTMLImageElement;
+    if (img.naturalWidth) this.pageImageSize.set({ w: img.naturalWidth, h: img.naturalHeight });
+  }
+
+  /** [x, y, w, h] around these words, or null when none is on the page. */
+  private boxOf(ids: number[] | null | undefined): { x: number; y: number; w: number; h: number } | null {
+    const words = this.reviewPage()?.words ?? [];
+    const ws = (ids ?? []).map((i) => words[i]).filter(Boolean);
+    if (!ws.length) return null;
+    const x0 = Math.min(...ws.map((w) => w[1])), y0 = Math.min(...ws.map((w) => w[2]));
+    const x1 = Math.max(...ws.map((w) => w[3])), y1 = Math.max(...ws.map((w) => w[4]));
+    const pad = 3;
+    return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad };
+  }
+
+  /** One box per field: where it was read, or where the user pointed. */
+  fieldBoxes = computed(() => {
+    if (!this.reviewPage()) return [];
+    const pointed = this.pointedWords();
+    const out: { key: string; label: string; value: string; conf: number; pointed: boolean;
+                 ignored: boolean; box: { x: number; y: number; w: number; h: number } }[] = [];
+    for (const f of this.extractedFields()) {
+      const box = this.boxOf(pointed[f.key] ?? f.words);
+      if (box) out.push({ key: f.key, label: f.label, value: f.value, conf: f.confidence, pointed: !!pointed[f.key],
+                          ignored: this.isIgnoredReviewField(f.key), box });
+    }
+    return out;
+  });
+
+  /**
+   * Item lines on the receipt, one box per column (description, qty, price,
+   * amount) rather than one frame per line: the row being looked at is shown,
+   * and the cell being edited stands out on its own. Pointed words replace
+   * the ones read.
+   */
+  itemBoxes = computed(() => {
+    if (!this.reviewPage()) return [];
+    const items = this.extraction()?.draft.items ?? [];
+    const pointed = this.pointedWords();
+    const parts = [...ITEM_PARTS.map((p) => p.part as string), 'total_excluding_tax'];
+    const cells: { idx: number; part: string; name: string; pointed: boolean; box: { x: number; y: number; w: number; h: number } }[] = [];
+    for (const r of this.reviewRows()) {
+      if (r.removed) continue;
+      for (const part of parts) {
+        const mine = pointed[`item:${r.idx}:${part}`];
+        const ids = mine ?? (items[r.idx]?.words?.[part] as number[] | undefined) ?? [];
+        const box = this.boxOf(ids);
+        if (box) cells.push({ idx: r.idx, part, name: r.itemName, pointed: !!mine, box });
+      }
+    }
+    return cells;
+  });
+
+  itemCellClass(c: { idx: number; part: string; pointed: boolean }): string {
+    const ap = this.activeItemPart();
+    const row = this.activeItem() === c.idx;
+    const cell = !!ap && ap.idx === c.idx && ap.part === c.part;
+    return 'rx-cell' + (c.pointed ? ' rx-cell-pointed' : '') + (row ? ' rx-cell-row' : '') + (cell ? ' rx-cell-on' : '');
+  }
+
+  /** Every OCR word, clickable while pointing. */
+  pageWords = computed(() => (this.reviewPage()?.words ?? []).map((w, i) => ({
+    i, text: w[0], x: w[1], y: w[2], w: Math.max(1, w[3] - w[1]), h: Math.max(1, w[4] - w[2]),
+  })));
+
+  /** Words chosen so far for the field being pointed at. */
+  pointingIds = computed(() => new Set(this.pointedWords()[this.pointingField() ?? ''] ?? []));
+
+  boxClass(b: { conf: number; pointed: boolean; ignored: boolean; key: string }): string {
+    const tone = b.pointed ? 'rx-pointed' : b.ignored ? 'rx-ignored'
+      : b.conf >= 90 ? 'rx-high' : b.conf >= 75 ? 'rx-mid' : 'rx-low';
+    return `rx-field ${tone}${this.activeField() === b.key ? ' rx-active' : ''}`;
+  }
+
+  fieldLabel(key: string | null): string {
+    const item = key ? parseItemKey(key) : null;
+    if (item) return `item ${item.idx + 1} — ${partOf(item.part).label.toLowerCase()}`;
+    return this.extractedFields().find((f) => f.key === key)?.label ?? '';
+  }
+
+  /** A box on the receipt was clicked: bring its field into view (opening the seller group if folded). */
+  onBoxClick(key: string) {
+    this.activeField.set(key);
+    if (REVIEW_GROUP_KEYS.seller.includes(key) && !this.sellerOpen()) this.sellerOpen.set(true);
+    if (REVIEW_GROUP_KEYS.shipping.includes(key) && !this.shipOpen()) this.shipOpen.set(true);
+    setTimeout(() => document.getElementById(`rf-${key}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  }
+
+  startPointing(key: string) {
+    if (!this.reviewPage()) return;
+    const item = parseItemKey(key);
+    let value: string;
+    if (item) {
+      const row = this.reviewRows().find((r) => r.idx === item.idx);
+      if (!row || row.removed) return;
+      value = String(row[partOf(item.part).field] ?? '');
+      this.activeItem.set(item.idx);
+    } else {
+      const f = this.extractedFields().find((x) => x.key === key);
+      if (!f) return;
+      value = f.value;
+      this.activeField.set(key);
+    }
+    this.pointingBefore = { key, value, words: this.pointedWords()[key] };
+    this.pointingField.set(key);
+  }
+
+  /** Point button: starts pointing, or finishes when already pointing at this value. */
+  togglePointing(key: string) {
+    if (this.pointingField() === key) this.finishPointing();
+    else { if (this.pointingField()) this.finishPointing(); this.startPointing(key); }
+  }
+
+  itemKey(idx: number, part: ItemPart): string { return `item:${idx}:${part}`; }
+
+  /** An item value typed in the review list (the words pointed at for it no longer apply). */
+  updateReviewItem(idx: number, part: ItemPart, value: string) {
+    this.setItemValue(idx, part, value);
+    const key = this.itemKey(idx, part);
+    if (this.pointedWords()[key] && this.pointingField() !== key) {
+      const pw = { ...this.pointedWords() };
+      delete pw[key];
+      this.pointedWords.set(pw);
+    }
+  }
+
+  /** Not an item (a total, a note…): left out of the invoice, or put back. A line the user added is simply deleted. */
+  toggleRemoveItem(idx: number) {
+    if (this.pointingField()?.startsWith(`item:${idx}:`)) this.cancelPointing();
+    const row = this.reviewRows().find((r) => r.idx === idx);
+    if (row?.added) {
+      this.reviewRows.set(this.reviewRows().filter((r) => r.idx !== idx));
+      const pw = { ...this.pointedWords() };
+      for (const k of Object.keys(pw)) if (k.startsWith(`item:${idx}:`)) delete pw[k];
+      this.pointedWords.set(pw);
+      return;
+    }
+    this.reviewRows.set(this.reviewRows().map((r) => (r.idx === idx ? { ...r, removed: !r.removed } : r)));
+  }
+
+  /** A line the ai-service missed: added empty, and pointing at its description starts straight away. */
+  addReviewItem() {
+    const rows = this.reviewRows();
+    const n = this.extraction()?.draft.items.length ?? 0;
+    const idx = Math.max(n - 1, ...rows.map((r) => r.idx)) + 1;
+    this.reviewRows.set([...rows, { idx, itemName: '', quantity: 1, unitPrice: 0, discount: 0, removed: false, added: true }]);
+    if (this.reviewPage()) {
+      if (this.pointingField()) this.finishPointing();
+      this.startPointing(this.itemKey(idx, 'description'));
+    }
+    setTimeout(() => document.getElementById(`ri-${idx}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  }
+
+  keptItemCount = computed(() => this.reviewRows().filter((r) => !r.removed).length);
+
+  // ── Review list layout: fields in groups ─────────────────────────
+  /** The seller's values are folded away when selling (your company profile is the supplier). */
+  sellerOpen = signal(false);
+  /** Ship to is folded while the receipt has no ship-to block. */
+  shipOpen = signal(false);
+  /** Item columns shown on the review step (discount and code are set in the form). */
+  readonly reviewItemParts = ITEM_PARTS.filter((p) => p.part !== 'discount_amount');
+
+  /** Is this group folded right now? */
+  groupFolded(g: { id: string; foldable: boolean }): boolean {
+    if (!g.foldable) return false;
+    return g.id === 'seller' ? !this.sellerOpen() : !this.shipOpen();
+  }
+
+  toggleGroup(id: string) {
+    if (id === 'seller') this.sellerOpen.set(!this.sellerOpen());
+    else this.shipOpen.set(!this.shipOpen());
+  }
+
+  /**
+   * The review fields in groups, in the order they matter for this scenario:
+   * selling — the document, the customer, shipping, then the (unused) seller;
+   * buying  — the seller first, since it becomes the supplier on the invoice.
+   */
+  reviewGroups = computed(() => {
+    const fields = this.extractedFields();
+    const pick = (keys: string[]) => keys.map((k) => fields.find((f) => f.key === k)).filter((f): f is ReceiptReviewField => !!f);
+    const known = new Set([...REVIEW_GROUP_KEYS.document, ...REVIEW_GROUP_KEYS.buyer, ...REVIEW_GROUP_KEYS.shipping, ...REVIEW_GROUP_KEYS.seller]);
+    const other = fields.filter((f) => !known.has(f.key));
+    const selling = !this.isSelfBilled();
+    const doc = { id: 'document', title: 'Document', note: '', fields: [...pick(REVIEW_GROUP_KEYS.document), ...other], foldable: false };
+    const buyer = { id: 'buyer', title: selling ? 'Customer (Bill to)' : 'Buyer on the receipt', note: '', fields: pick(REVIEW_GROUP_KEYS.buyer), foldable: false };
+    const shipFields = pick(REVIEW_GROUP_KEYS.shipping);
+    const noShip = shipFields.every((f) => !String(f.value ?? '').trim());
+    const ship = { id: 'shipping', title: 'Ship to', note: noShip ? 'Not on this receipt — open to add one.' : '', fields: shipFields, foldable: noShip };
+    const seller = {
+      id: 'seller',
+      title: selling ? 'Seller on the receipt' : 'Seller — the supplier on this invoice',
+      note: selling ? 'Not used: when selling, the supplier is your company profile.' : '',
+      fields: pick(REVIEW_GROUP_KEYS.seller),
+      foldable: selling,
+    };
+    return (selling ? [doc, buyer, ship, seller] : [seller, doc, buyer, ship]).filter((g) => g.fields.length);
+  });
+
+  /** How many values in a group still need a look (below 75%, not pointed at). */
+  toCheck(fields: ReceiptReviewField[]): number {
+    const pw = this.pointedWords();
+    return fields.filter((f) => !pw[f.key] && f.confidence < 75 && !this.isIgnoredReviewField(f.key)).length;
+  }
+
+  /** Other values the AI read for a field, offered as one-click chips. */
+  otherReadings(f: ReceiptReviewField): string[] {
+    return (f.options || []).filter((o) => o && o !== f.value).slice(0, 3);
+  }
+
+  shortLabel(f: ReceiptReviewField): string { return SHORT_LABEL[f.key] ?? f.label; }
+
+  /** A field typed into, or a chip picked (by key, as the list is grouped). */
+  setReviewValue(key: string, value: string) {
+    const i = this.extractedFields().findIndex((f) => f.key === key);
+    if (i >= 0) this.updateExtracted(i, value);
+  }
+
+  /** The item cell being edited in the list: only that cell is highlighted on the receipt. */
+  activeItemPart = signal<{ idx: number; part: string } | null>(null);
+
+  /** An item box on the receipt was clicked: bring its row into view. */
+  onItemBoxClick(idx: number) {
+    this.activeItem.set(idx);
+    document.getElementById(`ri-${idx}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  private setItemValue(idx: number, part: ItemPart, value: string) {
+    const { field, numeric } = partOf(part);
+    const v = numeric ? toNumber(value) : value;
+    this.reviewRows.set(this.reviewRows().map((r) => (r.idx === idx ? { ...r, [field]: v } : r)));
+  }
+
+  finishPointing() {
+    this.pointingField.set(null);
+    this.pointingBefore = null;
+  }
+
+  cancelPointing() {
+    const b = this.pointingBefore;
+    if (b) {
+      this.setFieldValue(b.key, b.value);
+      const pw = { ...this.pointedWords() };
+      if (b.words) pw[b.key] = b.words; else delete pw[b.key];
+      this.pointedWords.set(pw);
+    }
+    this.finishPointing();
+  }
+
+  /** While pointing: a click adds the word to the value, a second click removes it. */
+  onWordClick(i: number) {
+    const key = this.pointingField();
+    if (!key) return;
+    const pw = { ...this.pointedWords() };
+    const ids = new Set(pw[key] ?? []);
+    if (ids.has(i)) ids.delete(i); else ids.add(i);
+    const sorted = [...ids].sort((a, b) => a - b);
+    if (sorted.length) pw[key] = sorted; else delete pw[key];
+    this.pointedWords.set(pw);
+    this.setFieldValue(key, this.wordsText(sorted, key));
+  }
+
+  /** The value the chosen words spell: joined with spaces; an address line by line with ", ". */
+  private wordsText(ids: number[], key: string): string {
+    const words = this.reviewPage()?.words ?? [];
+    const ws = ids.map((i) => words[i]).filter(Boolean);
+    // A number split by the OCR ("20,230" "450.00") is one number.
+    const item = parseItemKey(key);
+    if (item && partOf(item.part).numeric) return ws.map((w) => w[0]).join('');
+    if (!key.endsWith('_address')) return ws.map((w) => w[0]).join(' ');
+    const lines: { y: number; t: string[] }[] = [];
+    for (const w of ws) {
+      const last = lines[lines.length - 1];
+      if (last && Math.abs(w[2] - last.y) < 0.6 * (w[4] - w[2])) last.t.push(w[0]);
+      else lines.push({ y: w[2], t: [w[0]] });
+    }
+    return lines.map((l) => l.t.join(' ').replace(/,\s*$/, '')).join(', ');
+  }
+
+  private setFieldValue(key: string, value: string) {
+    const item = parseItemKey(key);
+    if (item) { this.setItemValue(item.idx, item.part, value); return; }
+    this.extractedFields.set(this.extractedFields().map((f) => (f.key === key ? { ...f, value } : f)));
   }
 
   private resetAiViews() {
-    for (const url of [this.annotatedUrl(), this.compareUrl()]) if (url) URL.revokeObjectURL(url);
-    this.annotatedUrl.set('');
-    this.compareUrl.set('');
-    this.previewMode.set('original');
-    this.overlayError.set('');
+    this.activeField.set(null);
+    this.activeItem.set(null);
+    this.reviewRows.set([]);
+    this.pointingField.set(null);
+    this.pointedWords.set({});
+    this.pageImageSize.set(null);
+    this.pointingBefore = null;
     this.rejected.set(null);
   }
 
@@ -904,38 +1398,66 @@ export class InvoiceCreateComponent implements OnInit {
     });
     if (this.form.get('currency')?.value !== 'MYR') this.refreshRate();
 
-    if (d.items.length) {
+    // A "Ship to" block on the document fills the shipping section, with the
+    // values as the user left them on the review step.
+    const shipName = this.reviewedValue('shipping_name', d.shipping?.name ?? '');
+    const shipAddr = this.reviewedAddress('shipping_address', d.shipping?.address ?? null);
+    if (shipName || shipAddr) {
+      const a = shipAddr;
+      this.form.patchValue({
+        showShipping: true,
+        recipientName: shipName,
+        ...(a ? {
+          shippingAddLine1: a.line1, shippingAddLine2: a.line2, shippingAddLine3: a.line3,
+          shippingCity: a.city, shippingState: a.stateCode, shippingPostcode: a.postcode,
+          shippingCountry: a.countryCode || 'MYS',
+        } : {}),
+      });
+    }
+
+    // Item lines as left on the review step; removed ones are not items.
+    const rows = this.reviewRows().filter((r) => !r.removed);
+    if (rows.length) {
       while (this.items.length) this.items.removeAt(0);
-      for (const [idx, it] of d.items.entries()) {
+      for (const r of rows) {
+        const it = d.items[r.idx] as (typeof d.items)[number] | undefined;   // undefined: a line the user added
         this.addItem();
         this.items.at(this.items.length - 1).patchValue({
-          itemName:    it.itemName,
-          classifCode: it.classifCode || '006',
-          uom:         it.uom,
-          quantity:    it.quantity,
-          unitPrice:   it.unitPrice,
-          discount:    it.discount,
-          taxType:     it.taxType,
-          taxPercent:  it.taxPercent,
-          aiIndex:     idx,
+          itemName:    r.itemName,
+          quantity:    r.quantity,
+          unitPrice:   r.unitPrice,
+          discount:    r.discount,
+          ...(it ? {
+            classifCode: it.classifCode || '006',
+            uom:         it.uom,
+            taxType:     it.taxType,
+            taxPercent:  it.taxPercent,
+            aiIndex:     r.idx,
+          } : {}),
         });
       }
     }
 
+    // The review step is where the read is checked, so that is what teaches
+    // the ai-service — once per receipt (going Back and on again does not
+    // send it twice).
+    this.learnFromReview();
+
+    // Then the item codes the classifier was unsure about are checked by the
+    // LLM in the background; the form is usable meanwhile.
+    this.checkCodes();
+
     // Pre-select the counterparty if it is already a saved client: the
     // receipt's buyer when selling, its seller when buying. When nobody
-    // matches, open the new-client form prefilled so the user can save the
-    // profile and have it linked to this invoice.
+    // matches, a banner offers to add it (Add Client panel, prefilled).
     const parties = this.receiptParties();
     const match = matchCounterparty(this.clients(), this.scenario(), parties);
     const counterpartyName = String((this.isSelfBilled() ? parties?.supplierName : parties?.buyerName) ?? '').trim();
     if (match) {
-      this.newPartyOpen.set(false);
       this.unmatchedName.set('');
       this.selectClient(match.id);
-    } else if (counterpartyName) {
+    } else {
       this.unmatchedName.set(counterpartyName);
-      this.openNewParty();
     }
 
     this.syncFormValues();
@@ -959,7 +1481,40 @@ export class InvoiceCreateComponent implements OnInit {
       supplierSst:   get('sst', p?.supplierSst ?? null),
       supplierPhone: get('supplier_phone', p?.supplierPhone ?? null),
       buyerName:     get('buyer_name', p?.buyerName ?? null),
+      buyerPhone:    get('buyer_phone', p?.buyerPhone ?? null),
     };
+  }
+
+  /**
+   * The counterparty's address — the buyer's when selling, the seller's when
+   * buying — as the user left it on the review step (read, pointed at or typed).
+   */
+  private receiptAddress(): ReceiptAddress | null {
+    const p = this.extraction()?.parties;
+    return this.isSelfBilled()
+      ? this.reviewedAddress('supplier_address', p?.supplierAddress ?? null)
+      : this.reviewedAddress('buyer_address', p?.buyerAddress ?? null);
+  }
+
+  /** A review field's value as the user left it; `fallback` when the field is not on the review step. */
+  private reviewedValue(key: string, fallback: string): string {
+    const f = this.extractedFields().find((x) => x.key === key);
+    return String(f ? f.value ?? '' : fallback).trim();
+  }
+
+  /**
+   * A reviewed address split into its parts. The ai-service's own split is
+   * kept while the value is the one it read; a value the user pointed at or
+   * typed is split here with the same rules.
+   */
+  private reviewedAddress(key: string, readByAi: ReceiptAddress | null): ReceiptAddress | null {
+    const f = this.extractedFields().find((x) => x.key === key);
+    if (!f) return readByAi;
+    const value = String(f.value ?? '').trim();
+    if (!value) return null;
+    const original = String(this.extraction()?.review.find((r) => r.key === key)?.value ?? '').trim();
+    if (readByAi && value === original) return readByAi;
+    return parseAddress(value);
   }
 
   /** When selling, the seller printed on the receipt is us: the profile wins. */
@@ -1118,7 +1673,7 @@ export class InvoiceCreateComponent implements OnInit {
     request$.subscribe({
       next: (saved: any) => {
         this.saving.set(false);
-        this.sendCorrections(saved);
+        this.sendCodeCorrections(saved);
         this.router.navigate(['/invoices']);
       },
       error: (e: any) => {
@@ -1141,40 +1696,106 @@ export class InvoiceCreateComponent implements OnInit {
    * invoice built from a receipt, so it remembers supplier details and item
    * codes next time. Best effort: a failure here never blocks the save.
    */
-  private sendCorrections(saved: any) {
+  /**
+   * Sends what the user checked on the review step to the ai-service, which
+   * learns this layout from it: each field as confirmed or corrected (with the
+   * words pointed at), and each kept item line with the words of its parts.
+   * Classification codes are chosen on the form, so they are sent on save
+   * (sendCodeCorrections).
+   */
+  private learnFromReview() {
     const ext = this.extraction();
-    if (!ext || this.editMode()) return;
-    const f = this.form.getRawValue();
-    const reviewed = Object.fromEntries(this.extractedFields().map(r => [r.key, r.value]));
-    // Fields the form owns after Continue: what was saved wins over the review step.
-    const finalValue: Record<string, string> = {
-      ...reviewed,
-      invoice_number: f.referenceNo || '',
-      issue_date:     f.invoiceDate || '',
-      currency:       f.currency || '',
-    };
+    if (!ext || this.editMode() || this.learnedFrom === ext) return;
+    this.learnedFrom = ext;
+    const reviewed = Object.fromEntries(this.extractedFields().map((r) => [r.key, r.value]));
+    const pointed = this.pointedWords();
+
     const fields: AiCorrections['fields'] = {};
     for (const r of ext.review) {
-      fields[r.key] = { extracted: r.extracted, corrected: finalValue[r.key] || null };
+      const corrected = String(reviewed[r.key] ?? '').trim() || null;
+      const changed = corrected !== null && corrected !== r.extracted;
+      // A value marked "not used" (the seller when selling) was never checked:
+      // confirming it would teach the layout something nobody looked at.
+      if (this.isIgnoredReviewField(r.key) && !changed && !pointed[r.key]) continue;
+      fields[r.key] = {
+        extracted: r.extracted,
+        corrected: changed ? corrected : null,
+        ...(pointed[r.key] ? { words: pointed[r.key] } : {}),
+      };
     }
+
     const items: AiCorrections['items'] = [];
-    for (const row of f.items as any[]) {
-      const src = row.aiIndex == null ? undefined : ext.draft.items[row.aiIndex];
-      if (!src) continue;
+    for (const row of this.reviewRows()) {
+      if (row.removed) continue;                       // not an item: nothing to learn from it
+      const src = ext.draft.items[row.idx] as (typeof ext.draft.items)[number] | undefined;
+      if (!src) {
+        // A line the ai-service missed: its pointed words still teach where
+        // this layout prints each column.
+        const words: Record<string, number[]> = {};
+        for (const p of ITEM_PARTS) {
+          const mine = pointed[this.itemKey(row.idx, p.part)];
+          if (mine?.length) words[p.part] = mine;
+        }
+        if (Object.keys(words).length) {
+          items.push({ description: row.itemName, corrected_description: null, extracted_code: null, corrected_code: null, words });
+        }
+        continue;
+      }
+      // Per part: the words pointed at, else the words it was read from while
+      // the value is unchanged.
+      const words: Record<string, number[]> = {};
+      for (const p of ITEM_PARTS) {
+        const mine = pointed[this.itemKey(row.idx, p.part)];
+        const asRead = String(row[p.field]) === String((src as any)[p.field]);
+        if (mine?.length) words[p.part] = mine;
+        else if (asRead && src.words?.[p.part]?.length) words[p.part] = src.words[p.part];
+      }
       items.push({
         description:           src.extractedDescription,
         corrected_description: row.itemName !== src.extractedDescription ? row.itemName : null,
         extracted_code:        src.extractedCode,
-        corrected_code:        row.classifCode || null,
+        corrected_code:        null,                   // codes are learned on save
+        ...(Object.keys(words).length ? { words } : {}),
       });
     }
-    const id = saved?.id ?? saved?.data?.id ?? saved?.invoice?.id;
+
     this.ai.sendCorrections({
-      document_id:   id ? `inv_${id}` : undefined,
+      extraction_id: ext.extractionId ?? null,
       supplier_name: reviewed['supplier_name'] || null,
       fields,
       items,
     }).subscribe({ error: (e) => console.warn('AI corrections not recorded:', e?.error?.message || e?.message) });
+  }
+
+  /**
+   * On save: the classification code each item ended up with, so the code is
+   * remembered for that description (and supplier). Fields and layout were
+   * already sent at Continue, so this carries items only.
+   */
+  private sendCodeCorrections(saved: any) {
+    const ext = this.extraction();
+    if (!ext || this.editMode()) return;
+    const f = this.form.getRawValue();
+    const items: AiCorrections['items'] = [];
+    for (const row of f.items as any[]) {
+      const src = row.aiIndex == null ? undefined : ext.draft.items[row.aiIndex];
+      if (!src || !row.classifCode) continue;
+      items.push({
+        description:           src.extractedDescription,
+        corrected_description: row.itemName !== src.extractedDescription ? row.itemName : null,
+        extracted_code:        src.extractedCode,
+        corrected_code:        row.classifCode,
+      });
+    }
+    if (!items.length) return;
+    const id = saved?.id ?? saved?.data?.id ?? saved?.invoice?.id;
+    const supplier = this.extractedFields().find((r) => r.key === 'supplier_name')?.value || null;
+    this.ai.sendCorrections({
+      document_id:   id ? `inv_${id}` : undefined,
+      supplier_name: supplier,
+      fields:        {},
+      items,
+    }).subscribe({ error: (e) => console.warn('AI code corrections not recorded:', e?.error?.message || e?.message) });
   }
 
   cancel() { this.router.navigate(['/invoices']); }

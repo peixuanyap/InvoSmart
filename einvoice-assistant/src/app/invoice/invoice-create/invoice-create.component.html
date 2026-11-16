@@ -35,10 +35,10 @@
       </p>
     </div>
     <div class="choose-grid">
-      <div class="choose-card" (click)="chooseMethod('camera')">
-        <div class="choose-icon choose-icon-purple"><span class="material-icons">photo_camera</span></div>
+      <div class="choose-card" (click)="chooseCamera(cameraInput)">
+        <div class="choose-icon choose-icon-purple"><span class="material-icons">{{ onPhone ? 'photo_camera' : 'qr_code_2' }}</span></div>
         <div class="choose-label">Camera Capture</div>
-        <div class="choose-desc">Take a photo of your invoice</div>
+        <div class="choose-desc">{{ onPhone ? 'Take a photo of your invoice' : 'Scan a QR code and take the photo with your phone' }}</div>
       </div>
       <div class="choose-card" (click)="chooseMethod('file')">
         <div class="choose-icon choose-icon-pink"><span class="material-icons">upload_file</span></div>
@@ -53,6 +53,68 @@
     </div>
     <div class="step-actions">
       <button type="button" class="btn-back" (click)="backFromChoose()">Back</button>
+    </div>
+    <input #cameraInput type="file" accept="image/*" capture="environment" hidden (change)="onCameraPhoto($event)">
+  </div>
+}
+
+<!-- ══ CAMERA CAPTURE — QR code for the phone (computers only) ═══ -->
+@if (qrOpen()) {
+  <div class="qr-backdrop" (click)="closeQr()">
+    <div class="qr-dialog" role="dialog" aria-modal="true" aria-labelledby="qr-title" (click)="$event.stopPropagation()">
+      <button type="button" class="qr-close" aria-label="Close" (click)="closeQr()">
+        <span class="material-icons">close</span>
+      </button>
+      <h2 id="qr-title" class="qr-title">Take the photo with your phone</h2>
+
+      @switch (qrState()) {
+        @case ('creating') {
+          <div class="qr-wait"><span class="material-icons spin">autorenew</span> Creating a code…</div>
+        }
+        @case ('waiting') {
+          <ol class="qr-steps">
+            <li>Open your phone's camera and point it at the code</li>
+            <li>Tap the link, then take a photo of the receipt</li>
+            <li>Tap <strong>Send to computer</strong> — it opens here automatically</li>
+          </ol>
+          <div class="qr-code">
+            @if (qrImage()) { <img [src]="qrImage()" alt="QR code linking your phone to this page" width="240" height="240"> }
+          </div>
+          <div class="qr-live"><span class="qr-dot"></span> Waiting for the photo…</div>
+          @if (qrLocalOnly()) {
+            <div class="qr-note">
+              <span class="material-icons">info</span>
+              <div>
+                This page is open on <strong>localhost</strong>, which your phone can't reach. To test with a phone,
+                open the app through a tunnel address (e.g. cloudflared) and scan again.
+                To try it on this computer, open the <a [href]="qrLink()" target="_blank" rel="noopener">phone page</a> in a new tab.
+              </div>
+            </div>
+          }
+          <p class="qr-small">The code works once and expires after 10 minutes.</p>
+        }
+        @case ('receiving') {
+          <div class="qr-wait"><span class="material-icons spin">autorenew</span> Photo received — opening it…</div>
+        }
+        @case ('expired') {
+          <div class="qr-wait qr-wait-col">
+            <span class="material-icons" style="color:#d97706;font-size:32px">timer_off</span>
+            This code has expired.
+            <button type="button" class="btn-choose-file" (click)="openQr()">Show a new code</button>
+          </div>
+        }
+        @default {
+          <div class="qr-wait qr-wait-col">
+            <span class="material-icons" style="color:#dc2626;font-size:32px">error_outline</span>
+            {{ qrError() }}
+            <button type="button" class="btn-choose-file" (click)="openQr()">Try again</button>
+          </div>
+        }
+      }
+
+      <div class="qr-actions">
+        <button type="button" class="btn-back" (click)="qrUseFile()">Upload a file from this computer instead</button>
+      </div>
     </div>
   </div>
 }
@@ -174,32 +236,59 @@
       <div class="step step-inactive"><span class="step-num">4</span><span class="step-label">Complete</span></div>
     </div>
     <div class="upload-layout">
-      <div class="upload-preview-card">
+      <div class="upload-preview-card rx-card">
         <div class="upload-card-hdr">
-          <div class="upload-card-title">Document preview</div>
+          <div class="upload-card-title">{{ pointingField() ? 'Point at the value' : 'Where each value was read' }}</div>
           <button type="button" class="btn-change" (click)="changeFile()">Change</button>
         </div>
-        @if (canShowOverlay()) {
-          <div class="preview-tabs">
-            <button type="button" class="preview-tab" [class.active]="previewMode() === 'original'" (click)="showPreview('original')">Original</button>
-            <button type="button" class="preview-tab" [class.active]="previewMode() === 'annotated'" (click)="showPreview('annotated')"
-                    title="Every value the AI read, boxed where it found it">Where values came from</button>
-            <button type="button" class="preview-tab" [class.active]="previewMode() === 'compare'" (click)="showPreview('compare')"
-                    title="The photo next to the cleaned-up image the OCR engine read">What the OCR saw</button>
+        @if (reviewPage(); as page) {
+          @if (pointingField(); as pk) {
+            <div class="rx-point-bar">
+              <span class="material-icons" style="font-size:18px">ads_click</span>
+              <span class="rx-point-text">Click the words of <strong>{{ fieldLabel(pk) }}</strong> on the receipt. Click a word again to remove it.</span>
+              <button type="button" class="rx-btn" (click)="cancelPointing()">Cancel</button>
+              <button type="button" class="rx-btn rx-btn-primary" (click)="finishPointing()">Done</button>
+            </div>
+          } @else {
+            <div class="rx-legend">
+              <span><i class="rx-dot rx-high"></i>Confident</span>
+              <span><i class="rx-dot rx-mid"></i>Check</span>
+              <span><i class="rx-dot rx-low"></i>Unsure</span>
+              <span><i class="rx-dot rx-pointed"></i>You pointed</span>
+              <span class="rx-legend-tip">Click a box to find its field. Wrong? Use <span class="material-icons" style="font-size:14px;vertical-align:-3px">ads_click</span> Point.</span>
+            </div>
+          }
+          <div class="rx-scroll">
+            <div class="rx-stage" [class.rx-pointing]="!!pointingField()">
+              <img [src]="page.image" (load)="onPageImageLoad($event)" alt="Receipt with each read value boxed" draggable="false">
+              <svg class="rx-overlay" [attr.viewBox]="viewBox()" preserveAspectRatio="none">
+                @if (pointingField()) {
+                  @for (w of pageWords(); track w.i) {
+                    <rect class="rx-word" [class.rx-word-on]="pointingIds().has(w.i)"
+                          [attr.x]="w.x" [attr.y]="w.y" [attr.width]="w.w" [attr.height]="w.h"
+                          vector-effect="non-scaling-stroke" (click)="onWordClick(w.i)"><title>{{ w.text }}</title></rect>
+                  }
+                } @else {
+                  @for (c of itemBoxes(); track c.idx + ':' + c.part) {
+                    <rect [attr.class]="itemCellClass(c)"
+                          [attr.x]="c.box.x" [attr.y]="c.box.y" [attr.width]="c.box.w" [attr.height]="c.box.h"
+                          vector-effect="non-scaling-stroke"
+                          (click)="onItemBoxClick(c.idx)" (mouseenter)="activeItem.set(c.idx)" (mouseleave)="activeItem.set(null)">
+                      <title>Item {{ c.idx + 1 }}: {{ c.name }}</title></rect>
+                  }
+                  @for (b of fieldBoxes(); track b.key) {
+                    <rect [attr.class]="boxClass(b)" [attr.x]="b.box.x" [attr.y]="b.box.y" [attr.width]="b.box.w" [attr.height]="b.box.h"
+                          vector-effect="non-scaling-stroke"
+                          (click)="onBoxClick(b.key)" (mouseenter)="activeField.set(b.key)" (mouseleave)="activeField.set(null)">
+                      <title>{{ b.label }}: {{ b.value || '—' }}{{ b.pointed ? ' (you pointed)' : ' (' + b.conf + '%)' }}</title>
+                    </rect>
+                  }
+                }
+              </svg>
+            </div>
           </div>
-        }
-        @if (previewMode() !== 'original' && overlayLoading()) {
-          <div class="extract-waiting">
-            <span class="material-icons spin" style="font-size:28px;color:#7c3aed">autorenew</span>
-            <div class="extract-wait-sub">{{ previewMode() === 'annotated' ? 'Marking where each value came from…' : 'Preparing comparison…' }}</div>
-          </div>
-        } @else if (previewMode() !== 'original' && overlayError()) {
-          <div class="review-note">{{ overlayError() }}</div>
-        } @else if (previewMode() === 'annotated' && annotatedUrl()) {
-          <a [href]="annotatedUrl()" target="_blank" rel="noopener" title="Open full size"><img [src]="annotatedUrl()" class="preview-img" alt="Receipt with extracted values marked" style="border-radius:8px"></a>
-        } @else if (previewMode() === 'compare' && compareUrl()) {
-          <a [href]="compareUrl()" target="_blank" rel="noopener" title="Open full size"><img [src]="compareUrl()" class="preview-img" alt="Original and preprocessed receipt" style="border-radius:8px"></a>
         } @else if (uploadedPreview()) {
+          <!-- An ai-service without page support: the plain picture. -->
           <img [src]="uploadedPreview()" class="preview-img" alt="Uploaded document" style="border-radius:8px">
         } @else if (uploadedFile()) {
           <div class="dropzone-text">{{ uploadedFile()!.name }}</div>
@@ -216,63 +305,133 @@
             </div>
           </div>
         }
-        @if (!isSelfBilled()) {
+        @if (needsReviewCount() && !extraction()?.readiness) {
           <div class="review-note">
             <span class="material-icons" style="font-size:16px">info</span>
-            You are selling, so the supplier is your company profile. The supplier values read from this document are not used.
-          </div>
-        } @else {
-          <div class="review-note">
-            <span class="material-icons" style="font-size:16px">info</span>
-            Self-billed: the supplier read from this document becomes the seller on the e-Invoice. Your company is the buyer.
+            {{ needsReviewCount() }} value{{ needsReviewCount() === 1 ? '' : 's' }} could not be read confidently. Please check them.
           </div>
         }
-        @if (needsReviewCount()) {
-          <div class="review-note">
-            <span class="material-icons" style="font-size:16px">info</span>
-            {{ needsReviewCount() }} value{{ needsReviewCount() === 1 ? '' : 's' }} could not be read confidently. Please check them here and in the invoice form.
-          </div>
-        }
-        @for (field of extractedFields(); track field.key; let i = $index) {
-          <div class="extracted-field" [class.extracted-ignored]="isIgnoredReviewField(field.key)">
-            <div class="field-header-row">
-              <label class="field-label">{{ field.label }}@if (isIgnoredReviewField(field.key)) { <span class="field-opt">(not used)</span> }</label>
-              <span class="confidence-badge" [class]="confidenceClass(field.confidence)"
-                    [title]="field.source ? 'Found by: ' + field.source : ''">
-                {{ confidenceLabel(field.confidence) }}
-              </span>
-            </div>
-            <select class="field-input extract-select" [class]="confidenceClass(field.confidence) + '-border'"
-                    [value]="field.value"
-                    (change)="updateExtracted(i, $any($event.target).value)">
-              @for (opt of field.options; track opt) {
-                <option [value]="opt" [selected]="opt === field.value">{{ opt }}</option>
+
+        @for (g of reviewGroups(); track g.id) {
+          <section class="rg" [class.rg-folded]="groupFolded(g)">
+            @if (g.foldable) {
+              <button type="button" class="rg-head rg-head-btn" (click)="toggleGroup(g.id)" [attr.aria-expanded]="!groupFolded(g)">
+                <span class="material-icons rg-chev">{{ groupFolded(g) ? 'expand_more' : 'expand_less' }}</span>
+                <span class="rg-title">{{ g.title }}</span>
+                <span class="rg-note">{{ g.note }}</span>
+              </button>
+            } @else {
+              <div class="rg-head">
+                <span class="rg-title">{{ g.title }}</span>
+                @if (toCheck(g.fields); as n) { <span class="rg-check">{{ n }} to check</span> }
+              </div>
+            }
+
+            @if (!groupFolded(g)) {
+              @for (field of g.fields; track field.key) {
+                @let ignored = isIgnoredReviewField(field.key);
+                <div class="rf" [id]="'rf-' + field.key" [class.rf-ignored]="ignored"
+                     (mouseenter)="activeField.set(field.key)" (mouseleave)="activeField.set(null)">
+                  <div class="rf-top">
+                    <label class="rf-label" [attr.for]="'rfi-' + field.key">{{ shortLabel(field) }}</label>
+                    @if (pointedWords()[field.key]) {
+                      <span class="confidence-badge rf-pointed-badge">You pointed</span>
+                    } @else if (!ignored) {
+                      <span class="confidence-badge" [class]="confidenceClass(field.confidence)"
+                            [title]="field.source ? 'Found by: ' + field.source : ''">{{ confidenceLabel(field.confidence) }}</span>
+                    }
+                  </div>
+                  <div class="rf-control" [class]="ignored ? '' : confidenceClass(field.confidence) + '-ring'"
+                       [class.rf-control-active]="activeField() === field.key"
+                       [class.rf-control-pointing]="pointingField() === field.key"
+                       [class.rf-control-pointed]="!!pointedWords()[field.key]">
+                    <input class="rf-input" type="text" [id]="'rfi-' + field.key" [value]="field.value"
+                           [placeholder]="field.value ? '' : 'Not found — type it or point at it'"
+                           (focus)="activeField.set(field.key)"
+                           (input)="setReviewValue(field.key, $any($event.target).value)">
+                    @if (reviewPage()) {
+                      <button type="button" class="rf-pt" [class.rf-pt-on]="pointingField() === field.key"
+                              (click)="togglePointing(field.key)"
+                              [title]="pointingField() === field.key ? 'Done' : 'Point at ' + field.label.toLowerCase() + ' on the receipt'">
+                        <span class="material-icons">{{ pointingField() === field.key ? 'check' : 'ads_click' }}</span>
+                        <span class="rf-pt-text">{{ pointingField() === field.key ? 'Done' : 'Point' }}</span>
+                      </button>
+                    }
+                  </div>
+                  @if (pointingField() === field.key) {
+                    <div class="rf-sub rf-sub-pointing">Click its words on the receipt</div>
+                  } @else if (otherReadings(field).length) {
+                    <div class="rf-sub">
+                      Also read:
+                      @for (o of otherReadings(field); track o) {
+                        <button type="button" class="rf-chip" (click)="setReviewValue(field.key, o)" [title]="'Use ' + o">{{ o }}</button>
+                      }
+                    </div>
+                  }
+                </div>
               }
-              <option value="__custom__">Enter manually…</option>
-            </select>
-            <input class="field-input extract-input" type="text"
-                   [value]="field.value"
-                   (input)="updateExtracted(i, $any($event.target).value)"
-                   placeholder="Correct value if needed">
-          </div>
+            }
+          </section>
         }
-        @if (reviewItems().length) {
+
+        @if (reviewRows().length) {
           <div class="review-items">
-            <div class="field-label">Items found ({{ reviewItems().length }}) — editable in the next step</div>
-            <table class="review-items-tbl">
-              <thead><tr><th>Description</th><th>Qty</th><th>Price</th><th>Disc.</th><th>Code</th></tr></thead>
+            <div class="ri-head">
+              <span class="rg-title">Items ({{ keptItemCount() }})</span>
+              <span class="ri-hint">Type to fix, or <span class="material-icons" style="font-size:13px;vertical-align:-2px">ads_click</span> point at it. Not an item? Remove it.</span>
+            </div>
+            <table class="review-items-tbl ri-tbl">
+              <thead><tr><th>Description</th><th class="ri-num">Qty</th><th class="ri-num">Unit price</th><th></th></tr></thead>
               <tbody>
-                @for (it of reviewItems(); track $index) {
-                  <tr [class.review-item-low]="it.confidence < 75 || it.classificationConfidence < 60">
-                    <td>{{ it.itemName }}</td>
-                    <td>{{ it.quantity }}</td>
-                    <td>{{ it.unitPrice | number:'1.2-2' }}</td>
-                    <td>{{ it.discount ? (it.discount | number:'1.2-2') : '' }}</td>
-                    <td [title]="classificationConfidenceTitle(it.classificationConfidence) + (it.classificationReason ? ' — ' + it.classificationReason : '')">{{ it.classifCode || '—' }}</td>
+                @for (r of reviewRows(); track r.idx) {
+                  @let src = reviewItems()[r.idx];
+                  <tr [id]="'ri-' + r.idx" [class.ri-removed]="r.removed" [class.ri-active]="activeItem() === r.idx" [class.ri-added]="r.added"
+                      [class.review-item-low]="!r.removed && !!src && (src.confidence < 75 || src.classificationConfidence < 60)"
+                      (mouseenter)="activeItem.set(r.idx)" (mouseleave)="activeItem.set(null)">
+                    @for (p of reviewItemParts; track p.part) {
+                      @let key = itemKey(r.idx, p.part);
+                      <td [class.ri-num]="p.numeric">
+                        <div class="ri-cell" [class.ri-cell-pointing]="pointingField() === key" [class.ri-cell-pointed]="!!pointedWords()[key]">
+                          <input class="ri-in" [type]="p.numeric ? 'number' : 'text'" [disabled]="r.removed"
+                                 [value]="$any(r)[p.field]" [attr.aria-label]="p.label + ' of item ' + (r.idx + 1)"
+                                 (focus)="activeItem.set(r.idx); activeItemPart.set({ idx: r.idx, part: p.part })"
+                                 (blur)="activeItemPart.set(null)"
+                                 (input)="updateReviewItem(r.idx, p.part, $any($event.target).value)">
+                          @if (reviewPage() && !r.removed) {
+                            <button type="button" class="ri-pt" [class.ri-pt-on]="pointingField() === key"
+                                    [title]="pointingField() === key ? 'Done' : 'Point at the ' + p.label.toLowerCase() + ' on the receipt'"
+                                    (click)="togglePointing(key)">
+                              <span class="material-icons">{{ pointingField() === key ? 'check' : 'ads_click' }}</span>
+                            </button>
+                          }
+                        </div>
+                      </td>
+                    }
+                    <td>
+                      <button type="button" class="ri-del" (click)="toggleRemoveItem(r.idx)"
+                              [title]="r.added ? 'Delete this line' : r.removed ? 'Put this line back' : 'Not an item — leave it out'">
+                        <span class="material-icons">{{ r.removed ? 'undo' : 'close' }}</span>
+                      </button>
+                    </td>
                   </tr>
                 }
               </tbody>
             </table>
+            <div class="ri-actions">
+              <button type="button" class="ri-add" (click)="addReviewItem()">
+                <span class="material-icons">add</span> Add a line the AI missed
+              </button>
+              <span class="ri-foot">Discount and classification code are set in the next step.</span>
+            </div>
+          </div>
+        } @else if (extraction()) {
+          <div class="review-items">
+            <div class="ri-head"><span class="field-label" style="margin:0">Items (0)</span></div>
+            <div class="ri-actions">
+              <button type="button" class="ri-add" (click)="addReviewItem()">
+                <span class="material-icons">add</span> Add a line from the receipt
+              </button>
+            </div>
           </div>
         }
         <div class="review-actions">
@@ -371,44 +530,27 @@
               Billing &amp; Shipping
             </div>
 
-            <!-- ── Document scenario ──────────────────────────────────────
-                 Chosen on the first step. Selling = type 01 with our company
-                 as supplier. Buying = self-billed type 11: the seller below is
-                 the supplier and our company is the buyer. -->
-            <div class="scenario-box">
-              <div class="scenario-row">
-                <div class="field-group scenario-type">
-                  <label class="field-label">Document Type <span class="req">*</span></label>
-                  <select formControlName="typeCode" class="field-input field-select">
-                    <option value="01">Invoice: I'm selling</option>
-                    <option value="11">Self-Billed Invoice: I'm buying</option>
+            <!-- The document type is chosen on the first step (selling / buying).
+                 Buying = self-billed type 11: the seller below is the supplier
+                 and our company is the buyer, so it also needs a reason. -->
+            @if (isSelfBilled()) {
+              <div class="sb-box">
+                <div class="sb-head">
+                  <span class="material-icons">swap_horiz</span>
+                  <span><strong>Self-billed invoice.</strong> The seller below is the supplier; your company is the buyer and submits it to MyInvois.</span>
+                </div>
+                <div class="field-group" style="margin:0">
+                  <label class="field-label">Why can't the seller issue it? <span class="req">*</span></label>
+                  <select formControlName="selfBilledReason" class="field-input field-select"
+                          [class.field-invalid]="f('selfBilledReason')?.invalid && f('selfBilledReason')?.touched">
+                    <option value="">Choose a reason…</option>
+                    @for (r of selfBilledReasons; track r.Code) {
+                      <option [value]="r.Code">{{ r.Description }}</option>
+                    }
                   </select>
                 </div>
-                @if (isSelfBilled()) {
-                  <div class="field-group scenario-type">
-                    <label class="field-label">Why can't the seller issue it? <span class="req">*</span></label>
-                    <select formControlName="selfBilledReason" class="field-input field-select"
-                            [class.field-invalid]="f('selfBilledReason')?.invalid && f('selfBilledReason')?.touched">
-                      <option value="">Choose a reason…</option>
-                      @for (r of selfBilledReasons; track r.Code) {
-                        <option [value]="r.Code">{{ r.Description }}</option>
-                      }
-                    </select>
-                  </div>
-                }
               </div>
-
-              @if (isSelfBilled()) {
-                <div class="scenario-note scenario-note-info">
-                  <span class="material-icons">swap_horiz</span>
-                  <span>
-                    On a self-billed document the parties invert: the party below is
-                    the <strong>supplier</strong> and your company is the buyer. You submit
-                    it to MyInvois on the seller's behalf.
-                  </span>
-                </div>
-              }
-            </div>
+            }
 
             @if (companyMissing().length) {
               <div class="scenario-note scenario-note-warn">
@@ -427,178 +569,40 @@
                 }
                 <option value="__add__">{{ isSelfBilled() ? '+ Add new supplier' : '+ Add new customer' }}</option>
               </select>
-              @if (isSelfBilled()) {
-                <span class="field-hint">General Public is not allowed here: a self-billed invoice names the real seller.</span>
-              }
             </div>
 
-            @if (newPartyOpen()) {
-              <div class="sub-section new-supplier" [formGroup]="partyForm">
-                <div class="new-supplier-hdr">
-                  <strong>{{ isSelfBilled() ? 'New supplier' : 'New customer' }}</strong>
-                  @if (extraction()) { <span class="field-hint">Prefilled from the receipt. Check every value.</span> }
+            <!-- The receipt names someone who is not a saved client yet -->
+            @if (!form.value.clientId && unmatchedName()) {
+              <div class="cp-banner">
+                <span class="material-icons cp-banner-icon">person_add</span>
+                <div class="cp-banner-text">
+                  <strong>“{{ unmatchedName() }}”</strong> from the receipt isn't in your clients yet.
+                  <span class="cp-banner-sub">Add it once — the details read from the receipt are filled in for you.</span>
                 </div>
-                @if (unmatchedName()) {
-                  <div class="scenario-note">
-                    <span class="material-icons">person_search</span>
-                    <span>No saved client matches “{{ unmatchedName() }}”. Create the {{ partyWord() }} profile below: it is saved to Clients and linked to this invoice.</span>
-                  </div>
-                }
-
-                <div class="field-group">
-                  <label class="field-label">{{ isSelfBilled() ? 'Seller' : 'Buyer' }} has no TIN?</label>
-                  <div class="radio-row">
-                    <label class="toggle-check"><input type="radio" formControlName="noTin" value="none" (change)="onNoTinChange()"> <span class="toggle-check-label">They have a TIN</span></label>
-                    <label class="toggle-check"><input type="radio" formControlName="noTin" value="foreign" (change)="onNoTinChange()"> <span class="toggle-check-label">{{ isSelfBilled() ? 'Foreign seller (EI00000000030)' : 'Foreign buyer (EI00000000020)' }}</span></label>
-                    <label class="toggle-check"><input type="radio" formControlName="noTin" value="malaysian_individual" (change)="onNoTinChange()"> <span class="toggle-check-label">Malaysian individual, MyKad only (EI00000000010)</span></label>
-                  </div>
-                </div>
-
-                <div class="field-row-2">
-                  <div class="field-group">
-                    <label class="field-label">Name <span class="req">*</span></label>
-                    <input formControlName="name" type="text" class="field-input">
-                  </div>
-                  @if (partyForm.value.noTin === 'none') {
-                    <div class="field-group">
-                      <label class="field-label">Category</label>
-                      <select formControlName="category" class="field-input field-select">
-                        <option value="company">Company / business</option>
-                        <option value="individual">Individual</option>
-                      </select>
-                    </div>
-                  }
-                </div>
-
-                @switch (partyForm.value.noTin) {
-                  @case ('malaysian_individual') {
-                    <div class="field-group">
-                      <label class="field-label">MyKad number <span class="req">*</span></label>
-                      <input formControlName="myKad" type="text" class="field-input" placeholder="12 digits">
-                      <span class="field-hint">Recorded as the NRIC with the general TIN EI00000000010.</span>
-                    </div>
-                  }
-                  @case ('foreign') {
-                    <div class="field-row-2">
-                      <div class="field-group">
-                        <label class="field-label">Registration / passport no. <span class="field-opt">(if known)</span></label>
-                        <input formControlName="registrationNo" type="text" class="field-input" placeholder="Leave blank for NA">
-                      </div>
-                      <div class="field-group">
-                        <label class="field-label">Country <span class="req">*</span></label>
-                        <select formControlName="country" class="field-input field-select">
-                          <option value="">Choose…</option>
-                          @for (c of lhdn.countryCodes; track c.Code) {
-                            @if (c.Code !== 'MYS') { <option [value]="c.Code">{{ c.Code }} — {{ c.Description }}</option> }
-                          }
-                        </select>
-                      </div>
-                    </div>
-                  }
-                  @default {
-                    <div class="field-row-3">
-                      <div class="field-group">
-                        <label class="field-label">TIN <span class="req">*</span></label>
-                        <input formControlName="tin" type="text" class="field-input">
-                      </div>
-                      <div class="field-group">
-                        <label class="field-label">ID type</label>
-                        <select formControlName="registrationType" class="field-input field-select">
-                          <option value="BRN">BRN</option>
-                          <option value="NRIC">NRIC (MyKad)</option>
-                          <option value="PASSPORT">Passport</option>
-                          <option value="ARMY">Army</option>
-                        </select>
-                      </div>
-                      <div class="field-group">
-                        <label class="field-label">ID number <span class="req">*</span></label>
-                        <input formControlName="registrationNo" type="text" class="field-input">
-                      </div>
-                    </div>
-                  }
-                }
-
-                <div class="field-row-2">
-                  <div class="field-group">
-                    <label class="field-label">Phone <span class="req">*</span></label>
-                    <input formControlName="phone" type="text" class="field-input">
-                  </div>
-                  <div class="field-group">
-                    <label class="field-label">SST no.</label>
-                    <input formControlName="sst" type="text" class="field-input" placeholder="NA">
-                  </div>
-                </div>
-                <div class="field-group">
-                  <label class="field-label">Address <span class="req">*</span></label>
-                  <input formControlName="addLine1" type="text" class="field-input">
-                </div>
-                <div class="field-row-3">
-                  <div class="field-group">
-                    <label class="field-label">City <span class="req">*</span></label>
-                    <input formControlName="city" type="text" class="field-input">
-                  </div>
-                  <div class="field-group">
-                    <label class="field-label">State <span class="req">*</span></label>
-                    <select formControlName="state" class="field-input field-select">
-                      <option value="">Select state…</option>
-                      @for (st of lhdn.stateCodes; track st.Code) {
-                        <option [value]="st.Code">{{ st.Description }}</option>
-                      }
-                    </select>
-                  </div>
-                  <div class="field-group">
-                    <label class="field-label">Postcode <span class="req">*</span></label>
-                    <input formControlName="postcode" type="text" class="field-input">
-                  </div>
-                </div>
-                @if (partyError()) { <div class="field-error">{{ partyError() }}</div> }
-                <div class="review-actions">
-                  <button type="button" class="btn-back" (click)="newPartyOpen.set(false); unmatchedName.set('')">Cancel</button>
-                  <button type="button" class="btn-continue" [disabled]="savingParty()" (click)="saveNewParty()">
-                    {{ savingParty() ? 'Saving…' : (isSelfBilled() ? 'Save supplier' : 'Save customer') }}
-                  </button>
-                </div>
+                <button type="button" class="cp-banner-btn" (click)="openClientPanel()">Add as new {{ partyWord() }}</button>
               </div>
             }
 
-            <!-- Auto-filled read-only client fields -->
-            <div class="field-row-3">
-              <div class="field-group">
-                <label class="field-label">TIN</label>
-                <input formControlName="clientTin" type="text" class="field-input field-readonly" readonly>
+            <!-- The chosen client, read from Clients -->
+            @if (form.value.clientId) {
+              <div class="cp-card">
+                <div class="cp-card-head">
+                  <span class="material-icons cp-card-icon">{{ isSelfBilled() ? 'storefront' : 'business' }}</span>
+                  <strong class="cp-card-name">{{ selectedClient()?.name }}</strong>
+                  <a class="inline-link cp-card-edit" [routerLink]="['/clients', form.value.clientId, 'edit']" target="_blank" rel="noopener">
+                    Edit client <span class="material-icons" style="font-size:13px;vertical-align:-2px">open_in_new</span>
+                  </a>
+                </div>
+                <dl class="cp-grid">
+                  <div><dt>TIN</dt><dd>{{ form.value.clientTin || '—' }}</dd></div>
+                  <div><dt>{{ form.value.clientIdType || 'ID' }}</dt><dd>{{ form.value.clientIdNo || '—' }}</dd></div>
+                  <div><dt>SST</dt><dd>{{ form.value.clientSst || '—' }}</dd></div>
+                  <div><dt>Phone</dt><dd>{{ form.value.clientPhone || '—' }}</dd></div>
+                  <div><dt>Email</dt><dd>{{ form.value.clientEmail || '—' }}</dd></div>
+                  <div class="cp-wide"><dt>Address</dt><dd>{{ form.value.clientAddress || '—' }}</dd></div>
+                </dl>
               </div>
-              <div class="field-group">
-                <label class="field-label">ID Type</label>
-                <input formControlName="clientIdType" type="text" class="field-input field-readonly" readonly>
-              </div>
-              <div class="field-group">
-                <label class="field-label">ID Number</label>
-                <input formControlName="clientIdNo" type="text" class="field-input field-readonly" readonly>
-              </div>
-            </div>
-            <div class="field-row-3">
-              <div class="field-group">
-                <label class="field-label">SST</label>
-                <input formControlName="clientSst" type="text" class="field-input field-readonly" readonly>
-              </div>
-              <div class="field-group">
-                <label class="field-label">Phone</label>
-                <input formControlName="clientPhone" type="text" class="field-input field-readonly" readonly>
-              </div>
-              <div class="field-group">
-                <label class="field-label">Email</label>
-                <input formControlName="clientEmail" type="text" class="field-input field-readonly" readonly>
-              </div>
-            </div>
-            <div class="field-group">
-              <label class="field-label">Address</label>
-              <input formControlName="clientAddress" type="text" class="field-input field-readonly" readonly>
-            </div>
-            <div class="readonly-note">
-              <span class="material-icons" style="font-size:14px">info</span>
-              {{ partyLabel() }} details are auto-filled and cannot be edited here.
-              <a class="inline-link" [routerLink]="['/clients']">Manage clients</a>
-            </div>
+            }
 
             <!-- Shipping -->
             <div class="toggle-check-row">
@@ -861,6 +865,24 @@
                 </select>
               </div>
             </div>
+
+            @switch (codeCheck().state) {
+              @case ('checking') {
+                <div class="code-check"><span class="material-icons spin">autorenew</span>
+                  Checking the classification codes with the AI… You can carry on meanwhile.</div>
+              }
+              @case ('done') {
+                <div class="code-check code-check-done"><span class="material-icons">auto_awesome</span>
+                  The AI checked {{ codeCheck().asked }} unsure {{ codeCheck().asked === 1 ? 'code' : 'codes' }}
+                  @if (codeCheck().changed) { and changed {{ codeCheck().changed }} — see the “AI (LLM)” notes under the codes. }
+                  @else { and agreed with them. }
+                </div>
+              }
+              @case ('error') {
+                <div class="code-check code-check-warn"><span class="material-icons">info</span>
+                  The AI check of the codes didn't finish ({{ codeCheck().message }}). The codes shown are the classifier's — please check them.</div>
+              }
+            }
 
             <div class="items-table-wrap">
               <table class="items-table">
@@ -1139,4 +1161,17 @@
       </div><!-- /invoice-layout -->
     </form>
   </div>
+}
+
+<!-- ══ ADD CLIENT — side panel over the invoice ═════════════════ -->
+@if (clientPanelOpen()) {
+  <div class="cl-backdrop" (click)="closeClientPanel()"></div>
+  <aside class="cl-panel" role="dialog" aria-modal="true" [attr.aria-label]="isSelfBilled() ? 'New supplier' : 'New customer'">
+    <app-add-client
+      [embedded]="true"
+      [prefill]="clientPrefill()"
+      [side]="isSelfBilled() ? 'supplier' : 'buyer'"
+      (saved)="onClientSaved($event)"
+      (cancelled)="closeClientPanel()" />
+  </aside>
 }

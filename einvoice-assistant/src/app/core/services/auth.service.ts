@@ -17,8 +17,8 @@ export interface User {
   providedIn: "root",
 })
 export class AuthService {
-  private readonly apiUrl = "http://localhost:5001/api/auth";
-  private readonly adminUrl = "http://localhost:5001/api/admin";
+  private readonly apiUrl = "/api/auth";
+  private readonly adminUrl = "/api/admin";
 
   private readonly platformId = inject(PLATFORM_ID);
   private readonly isBrowser = isPlatformBrowser(this.platformId);

@@ -191,7 +191,7 @@ export interface InvoiceListParams {
 })
 export class InvoiceService {
   private readonly http = inject(HttpClient);
-  private readonly api = 'http://localhost:5001/api/invoices';
+  private readonly api = '/api/invoices';
 
   /** Get the next sequential document number based on company settings and doc type */
   getNextInvoiceNumber(typeCode = '01'): Observable<{
@@ -498,6 +498,35 @@ export interface ReceiptDraftItem {
   /** As read from the receipt, before the user edits anything. */
   extractedDescription: string;
   extractedCode: string | null;
+  /** Word ids (into ReceiptPage.words) per part: description, quantity, unit_price … */
+  words?: Record<string, number[]> | null;
+}
+
+/** The page a receipt was read from, with every OCR word's box. */
+export interface ReceiptPage {
+  /** data: URL of the page picture (a photo, a screenshot or a rendered PDF page). */
+  image: string;
+  /** Multiply a word box by this to get image pixels. */
+  imageScale: number;
+  width: number;
+  height: number;
+  /** Word i = [text, x0, y0, x1, y1] in page units; i is the word id used everywhere. */
+  words: [string, number, number, number, number][];
+}
+
+/** An address split into what the client and shipping forms hold. */
+export interface ReceiptAddress {
+  line1: string;
+  line2: string;
+  line3: string;
+  postcode: string;
+  city: string;
+  /** LHDN state code (01 Johor … 16 Putrajaya, 17 not applicable), '' when unknown. */
+  stateCode: string;
+  /** 'postcode' when the state was not printed but worked out from the postcode. */
+  stateFrom: 'printed' | 'postcode' | null;
+  /** ISO 3166 alpha-3 (MYS), '' when unknown. */
+  countryCode: string;
 }
 
 /** A header field the user should confirm, with the ai-service's confidence. */
@@ -511,6 +540,8 @@ export interface ReceiptReviewField {
   source: string | null;
   /** The value as read, before the user edits it. */
   extracted: string | null;
+  /** Word ids (into ReceiptPage.words) it was read from; [] when not found on the page. */
+  words?: number[];
 }
 
 /** Photo quality from the ai-service (blur, exposure, resolution). */
@@ -551,6 +582,8 @@ export interface ReceiptExtraction {
     chargeAmount: number;
     roundingEnabled: boolean;
     items: ReceiptDraftItem[];
+    /** The "Ship to" block, when the document prints one. */
+    shipping?: { name: string | null; address: ReceiptAddress | null } | null;
   };
   parties: {
     supplierName: string | null;
@@ -558,8 +591,15 @@ export interface ReceiptExtraction {
     supplierRegNo: string | null;
     supplierSst: string | null;
     supplierPhone: string | null;
+    supplierAddress?: ReceiptAddress | null;
     buyerName: string | null;
+    buyerPhone?: string | null;
+    buyerAddress?: ReceiptAddress | null;
   };
+  /** Sent back with the corrections so the ai-service learns this layout. */
+  extractionId?: string | null;
+  /** The page with every word's box; null if the ai-service did not return it. */
+  page?: ReceiptPage | null;
   totals: {
     subtotal: number | null;
     totalTaxAmount: number | null;

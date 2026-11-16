@@ -5,12 +5,35 @@ import {
   writeResponseToNodeResponse,
 } from '@angular/ssr/node';
 import express from 'express';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 import { join } from 'node:path';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
 
 const app = express();
 const angularApp = new AngularNodeAppEngine();
+
+/**
+ * The app calls the backend as /api/... on its own address, so the same build
+ * works on a laptop, on a phone and behind a tunnel. In development
+ * proxy.conf.json forwards /api; when this server runs the built app, it
+ * forwards /api to BACKEND_URL (default http://localhost:5001).
+ */
+const backendUrl = process.env['BACKEND_URL'] || 'http://localhost:5001';
+app.use('/api', (req, res) => {
+  const target = new URL(req.originalUrl, backendUrl);
+  const send = target.protocol === 'https:' ? httpsRequest : httpRequest;
+  const upstream = send(target, { method: req.method, headers: { ...req.headers, host: target.host } }, (r) => {
+    res.writeHead(r.statusCode ?? 502, r.headers);
+    r.pipe(res);
+  });
+  upstream.on('error', () => {
+    if (!res.headersSent) res.status(502).json({ message: 'The backend is unavailable.' });
+    else res.end();
+  });
+  req.pipe(upstream);
+});
 
 /**
  * Example Express Rest API endpoints can be defined here.

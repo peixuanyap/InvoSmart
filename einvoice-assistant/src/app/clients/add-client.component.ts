@@ -1,5 +1,5 @@
 // frontend/src/app/clients/add-client.component.ts
-import { Component, OnInit, signal, computed, inject } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, signal, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators, FormsModule } from '@angular/forms';
 import {
@@ -11,6 +11,16 @@ import { HttpClient } from '@angular/common/http';
 import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
 import { LhdnCodePipe } from '../core/services/lhdn-code.pipe';
 
+/** Values to start the form with, e.g. what was read off a receipt. */
+export interface ClientPrefill {
+    category?: string; name?: string; tin?: string;
+    registrationType?: string; registrationNo?: string; sst?: string;
+    phone?: string; email?: string;
+    addLine1?: string; addLine2?: string; addLine3?: string;
+    city?: string; state?: string; postcode?: string; country?: string;
+    notes?: string;
+}
+
 @Component({
     selector: 'app-add-client',
     standalone: true,
@@ -19,6 +29,18 @@ import { LhdnCodePipe } from '../core/services/lhdn-code.pipe';
     styleUrls: ['./add-client.component.css'],
 })
 export class AddClientComponent implements OnInit {
+    /**
+     * Embedded: shown in a panel on Create Invoice instead of as its own page.
+     * Saving or cancelling then reports back through `saved` / `cancelled`
+     * rather than navigating, so the invoice being written is kept.
+     */
+    @Input() embedded = false;
+    @Input() prefill: ClientPrefill | null = null;
+    /** 'supplier' for the seller on a self-billed invoice: foreign sellers use EI00000000030, and General Public is not allowed. */
+    @Input() side: 'buyer' | 'supplier' = 'buyer';
+    @Output() saved = new EventEmitter<{ id: number; name: string }>();
+    @Output() cancelled = new EventEmitter<void>();
+
     loading  = signal(false);
     error    = signal('');
     editMode = false;
@@ -27,7 +49,7 @@ export class AddClientComponent implements OnInit {
     msicSearch = '';
     msicOpen   = false;
 
-    private readonly api = 'http://localhost:5001/api/clients';
+    private readonly api = '/api/clients';
     readonly lhdn = inject(LhdnLookupService);
 
      get filteredMsic() {
@@ -115,10 +137,20 @@ export class AddClientComponent implements OnInit {
 
     form: any;
 
-    // Computed helpers
+    // Computed helpers. The category is mirrored into a signal so these
+    // update when it changes (a computed cannot see a form value by itself).
+    private category = signal('company');
     selectedCat = computed(() =>
-        this.categories.find(c => c.value === this.form.get('category')?.value) ?? this.categories[0]
+        this.categories.find(c => c.value === this.category()) ?? this.categories[0]
     );
+    /** General Public names nobody, so it cannot be the seller on a self-billed invoice. */
+    categoryOptions = computed(() =>
+        this.side === 'supplier' ? this.categories.filter(c => c.value !== 'general_public') : this.categories
+    );
+    /** The general TIN a category uses on this side of the invoice. */
+    generalTinOf(cat: { generalTin: string | null; supplierTin?: string }): string | null {
+        return this.side === 'supplier' && cat.supplierTin ? cat.supplierTin : cat.generalTin;
+    }
 
     showTIN = computed(() => this.selectedCat().tinRequired);
     showRegForm = computed(() => this.selectedCat().regRequired);
@@ -146,7 +178,9 @@ export class AddClientComponent implements OnInit {
             // LHDN rejects spaces and hyphens in phone numbers (CF401/CF403/CF410).
             // The previous pattern allowed both, so bad numbers reached submission.
             phone: ['', [Validators.required, phoneValidator]],
-            email: ['', [Validators.required, emailValidator]],
+            // Optional (the form shows no asterisk, and LHDN does not require it);
+            // when given it must be a valid address.
+            email: ['', emailValidator],
             notes: [''],
             addLine1: ['', Validators.required],
             addLine2: [''],
@@ -165,7 +199,7 @@ export class AddClientComponent implements OnInit {
     }
 
     ngOnInit() {
-        this.clientId = this.route.snapshot.params['id'] ? +this.route.snapshot.params['id'] : null;
+        this.clientId = !this.embedded && this.route.snapshot.params['id'] ? +this.route.snapshot.params['id'] : null;
         this.editMode = !!this.clientId;
 
         if (this.editMode) {
@@ -189,7 +223,8 @@ export class AddClientComponent implements OnInit {
             this.form.get('registrationNo')?.updateValueAndValidity();
         });
 
-        this.form.get('category')?.valueChanges.subscribe((cat: String) => {
+        this.form.get('category')?.valueChanges.subscribe((cat: string) => {
+            this.category.set(cat);
             const catDef = this.categories.find(c => c.value === cat);
             if (catDef?.idTypes.length) {
                 this.form.get('registrationType')?.setValue(catDef.idTypes[0]);
@@ -200,8 +235,9 @@ export class AddClientComponent implements OnInit {
             // The four codes are NOT interchangeable: 010 = general public,
             // 020 = foreign buyer, 030 = foreign supplier, 040 = government /
             // exempt body. Using the wrong one misstates the transaction.
-            if (catDef?.generalTin) {
-                tinCtrl?.setValue(catDef.generalTin);
+            const generalTin = catDef ? this.generalTinOf(catDef) : null;
+            if (generalTin) {
+                tinCtrl?.setValue(generalTin);
             } else if (AddClientComponent.GENERAL_TIN_SET.has(tinCtrl?.value)) {
                 // Leaving an auto-set category: clear the placeholder so the
                 // user supplies a real TIN rather than inheriting the last one.
@@ -227,6 +263,23 @@ export class AddClientComponent implements OnInit {
             );
             regCtrl?.updateValueAndValidity({ emitEvent: false });
         });
+
+        if (this.prefill) this.applyPrefill(this.prefill);
+    }
+
+    /**
+     * Starts the form from known values. The category goes first, since
+     * changing it resets the TIN; then the rest. Filled-in fields are marked
+     * touched so a value in the wrong format is flagged straight away.
+     */
+    private applyPrefill(p: ClientPrefill) {
+        const { category, ...rest } = p;
+        if (category && this.categoryOptions().some(c => c.value === category)) {
+            this.form.get('category')?.setValue(category);
+        }
+        const values = Object.fromEntries(Object.entries(rest).filter(([, v]) => v != null && String(v).trim() !== ''));
+        this.form.patchValue(values);
+        for (const k of Object.keys(values)) this.form.get(k)?.markAsTouched();
     }
 
     selectCategory(cat: string) {
@@ -247,9 +300,13 @@ export class AddClientComponent implements OnInit {
             : this.http.post<any>(this.api, payload);
 
         req.subscribe({
-            next: () => { 
-                this.loading.set(false); 
-                this.router.navigate(['/clients']); 
+            next: (res: any) => {
+                this.loading.set(false);
+                if (this.embedded) {
+                    this.saved.emit({ id: Number(res?.data?.id), name: payload.name });
+                    return;
+                }
+                this.router.navigate(['/clients']);
             },
             error: (err: any) => {
                 this.loading.set(false);
@@ -258,8 +315,9 @@ export class AddClientComponent implements OnInit {
         });
     }
 
-    cancel() { 
-        this.router.navigate(['/clients']); 
+    cancel() {
+        if (this.embedded) { this.cancelled.emit(); return; }
+        this.router.navigate(['/clients']);
     }
 
     f(n: string) { 

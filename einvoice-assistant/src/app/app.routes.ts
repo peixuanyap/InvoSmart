@@ -15,6 +15,8 @@ export const routes: Routes = [
     { path: 'verify-email', loadComponent: () => import('./auth/verify-email/verify-email.component').then(m => m.VerifyEmailComponent) },
     { path: 'forgot-password', loadComponent: () => import('./auth/forgot-password/forgot-password.component').then(m => m.ForgotPasswordComponent) },
     { path: 'reset-password', loadComponent: () => import('./auth/reset-password/reset-password.component').then(m => m.ResetPasswordComponent) },
+    // Opened on a phone from the QR code on Create Invoice; the link itself is the permission.
+    { path: 'capture/:token', loadComponent: () => import('./capture/phone-capture.component').then(m => m.PhoneCaptureComponent) },
     { path: 'accept-invite', loadComponent: () => import('./auth/accept-invite/accept-invite.component').then(m => m.AcceptInviteComponent) },
 
     // Private — login needed

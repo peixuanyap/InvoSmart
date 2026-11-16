@@ -12,7 +12,7 @@ import { ApiResponse, ReceiptQuality } from './invoice.service';
 @Injectable({ providedIn: 'root' })
 export class AiService {
   private http = inject(HttpClient);
-  private readonly api = 'http://localhost:5001/api/ai';
+  private readonly api = '/api/ai';
 
   /** Files go as the raw request body with their own Content-Type. */
   private fileHeaders(file: File) {
@@ -50,6 +50,16 @@ export class AiService {
       .pipe(map((r) => r.data));
   }
 
+  /**
+   * Codes for every line of one document. Lines the classifier was unsure
+   * about are settled by the local LLM from a short list of codes.
+   */
+  classifyBatch(items: { description: string }[], supplierName?: string | null, context?: unknown): Observable<ClassificationBatch> {
+    return this.http
+      .post<ApiResponse<ClassificationBatch>>(`${this.api}/classify-batch`, { items, supplierName, context })
+      .pipe(map((r) => r.data));
+  }
+
   /** Tells the ai-service what the user kept or changed, so it learns. */
   sendCorrections(payload: AiCorrections): Observable<unknown> {
     return this.http.post<ApiResponse<unknown>>(`${this.api}/corrections`, payload).pipe(map((r) => r.data));
@@ -68,19 +78,37 @@ export interface ClassificationSuggestion {
   code: string | null;
   confidence: number;
   alternatives: { code: string; confidence?: number }[];
+  /** memory | rule | context | model | gate | default | llm */
   source: string;
   reason: string;
+  /** When the LLM decided: what the classifier had said. */
+  classifier?: { code: string; confidence: number; source: string };
+}
+
+export interface ClassificationBatch {
+  items: ClassificationSuggestion[];
+  /** What the LLM tie-breaker did for this document. */
+  llm: { used: boolean; asked: number; changed: number; ms?: number; model?: string; skipped?: string; error?: string };
 }
 
 /** The ai-service's POST /corrections body. */
 export interface AiCorrections {
   document_id?: string;
+  /** From the extraction: lets the ai-service learn the document's LAYOUT. */
+  extraction_id?: string | null;
   supplier_name?: string | null;
-  fields: Record<string, { extracted: string | null; corrected: string | null }>;
+  /**
+   * `corrected` is null when the user kept the value. `words` are the word ids
+   * the user pointed at on the receipt; left out, the ai-service uses the words
+   * the value was read from (when it is unchanged).
+   */
+  fields: Record<string, { extracted: string | null; corrected: string | null; words?: number[] }>;
   items: {
     description: string;
     corrected_description: string | null;
     extracted_code: string | null;
     corrected_code: string | null;
+    /** Word ids per part, so the item columns of this layout are learned too. */
+    words?: Record<string, number[]>;
   }[];
 }

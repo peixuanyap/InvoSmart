@@ -73,7 +73,7 @@ export class ClientsComponent implements OnInit {
     confirmState = signal<ConfirmState | null>(null);
     confirmBusy  = signal(false);
 
-    private readonly api = 'http://localhost:5001/api/clients';
+    private readonly api = '/api/clients';
     readonly lhdn = inject(LhdnLookupService);
 
     private auth = inject(AuthService);

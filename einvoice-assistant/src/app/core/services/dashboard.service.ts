@@ -109,7 +109,7 @@ export interface DashboardData {
 @Injectable({ providedIn: 'root' })
 export class DashboardService {
   private readonly http = inject(HttpClient);
-  private readonly api = 'http://localhost:5001/api/invoices';
+  private readonly api = '/api/invoices';
 
   /**
    * Every figure the dashboard renders, in one request.

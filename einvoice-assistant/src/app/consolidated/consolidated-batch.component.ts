@@ -392,7 +392,7 @@ export class ConsolidatedBatchComponent implements OnInit {
     this.moveClientId = '';
     this.moveError.set('');
     this.drawer.set('moveout');
-    this.http.get<any>('http://localhost:5001/api/clients').subscribe({
+    this.http.get<any>('/api/clients').subscribe({
       next: (res) => this.moveClients.set((res.data?.clients ?? []).filter((c: any) => c.category !== 'general_public')),
       error: () => {},
     });

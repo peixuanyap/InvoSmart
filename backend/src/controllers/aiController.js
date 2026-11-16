@@ -7,6 +7,7 @@ import {
   annotateReceipt,
   compareReceipt,
   classifyItem,
+  classifyItems,
   sendCorrections,
   getLearningStats,
   exportCorrections,
@@ -102,6 +103,21 @@ export const classify = async (req, res, next) => {
     const data = await classifyItem({ description: String(description), supplierName, context });
     return handleResponse(res, 200, "Classification suggested", data);
   } catch (err) { handleAiError("ai classify", err, res, next); }
+};
+
+// ── POST /api/ai/classify-batch ───────────────────────────────────────────────
+// Body: { items: [{ description }], supplierName?, context?, useLlm? }
+// Codes for every line of one document; unsure lines are settled by the LLM.
+export const classifyBatch = async (req, res, next) => {
+  try {
+    const { items, supplierName, context, useLlm } = req.body || {};
+    if (!Array.isArray(items) || !items.length)
+      return handleResponse(res, 400, "At least one item is required.");
+    if (items.length > 40)
+      return handleResponse(res, 400, "At most 40 items at a time.");
+    const data = await classifyItems({ items, supplierName, context, useLlm });
+    return handleResponse(res, 200, "Classification suggested", data);
+  } catch (err) { handleAiError("ai classify-batch", err, res, next); }
 };
 
 // ── POST /api/ai/corrections ──────────────────────────────────────────────────

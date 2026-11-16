@@ -208,3 +208,19 @@
   line-height: 1.4;
   color: var(--red, #DC2626);
 }
+/* ── Embedded in Create Invoice (side panel) ── */
+.page-wrap.embedded { padding: 0; }
+.embed-header {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  padding: 18px 22px 14px; margin-bottom: 4px;
+  background: var(--gray-50, #f9fafb); border-bottom: 1px solid var(--gray-200);
+}
+.embed-title { font-size: 1.15rem; font-weight: 700; color: var(--gray-900); margin: 0 0 3px; }
+.page-wrap.embedded form { padding: 14px 22px 22px; }
+.page-wrap.embedded .banner-error { margin: 12px 22px 0; }
+.page-wrap.embedded .action-row {
+  position: sticky; bottom: 0; z-index: 2;
+  margin: 0 -22px -22px; padding: 14px 22px;
+  background: rgba(249, 250, 251, 0.96); border-top: 1px solid var(--gray-200);
+}

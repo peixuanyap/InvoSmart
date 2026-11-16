@@ -32,6 +32,8 @@ export interface ExtractedParties {
   supplierSst: string | null;
   supplierPhone: string | null;
   buyerName: string | null;
+  /** Read off the document too (newer ai-service); absent when not printed. */
+  buyerPhone?: string | null;
 }
 
 export interface CounterpartyClient {
@@ -158,7 +160,7 @@ export const buyerDraftFromReceipt = (p: ExtractedParties | null | undefined): P
   registrationType: 'BRN',
   registrationNo: '',
   sst: 'NA',
-  phone: '',
+  phone: String(p?.buyerPhone ?? '').trim(),
   email: '',
 });
 
@@ -200,4 +202,5 @@ export const isMyKad = (v: string): boolean => {
 };
 
 /** Review-step fields that describe the seller. */
-export const SUPPLIER_FIELD_KEYS = new Set(['supplier_name', 'tin', 'registration_no', 'sst', 'supplier_phone']);
+export const SUPPLIER_FIELD_KEYS = new Set(['supplier_name', 'tin', 'registration_no', 'sst', 'supplier_phone',
+  'supplier_address']);

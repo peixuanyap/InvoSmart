@@ -26,7 +26,7 @@ export interface ReceivedDocument {
 @Injectable({ providedIn: 'root' })
 export class ReceivedDocumentsService {
   private http = inject(HttpClient);
-  private readonly api = 'http://localhost:5001/api/received-documents';
+  private readonly api = '/api/received-documents';
 
   list(refresh = false): Observable<ApiResponse<{ documents: ReceivedDocument[]; lhdnConfigured: boolean }>> {
     return this.http.get<ApiResponse<{ documents: ReceivedDocument[]; lhdnConfigured: boolean }>>(this.api, {

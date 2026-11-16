@@ -8,6 +8,7 @@ import {
   annotate,
   compare,
   classify,
+  classifyBatch,
   corrections,
   learningStats,
   correctionsExport,
@@ -34,6 +35,7 @@ router.post('/quality', can('can_upload'), rawFile, quality);
 router.post('/annotate', can('can_upload'), rawFile, annotate);
 router.post('/compare', can('can_upload'), rawFile, compare);
 router.post('/classify', can('can_upload'), classify);
+router.post('/classify-batch', can('can_upload'), classifyBatch);
 router.post('/corrections', can('can_upload'), corrections);
 
 // Model learning (admins only)

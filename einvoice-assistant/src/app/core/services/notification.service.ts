@@ -23,7 +23,7 @@ export interface AppNotification {
 @Injectable({ providedIn: 'root' })
 export class NotificationService {
   private readonly http = inject(HttpClient);
-  private readonly api = 'http://localhost:5001/api/notifications';
+  private readonly api = '/api/notifications';
 
   /** Shared state — the bell badge and the dropdown read the same signals. */
   readonly items = signal<AppNotification[]>([]);

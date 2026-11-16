@@ -1,0 +1,83 @@
+<main class="pc">
+  <header class="pc-head">
+    <img src="favicon.ico" alt="" class="pc-logo">
+    <span class="pc-brand">InvoSmart</span>
+  </header>
+
+  @switch (view()) {
+    @case ('checking') {
+      <section class="pc-card pc-center">
+        <span class="material-icons pc-spin">autorenew</span>
+        <p class="pc-sub">Opening the camera link…</p>
+      </section>
+    }
+
+    @case ('open') {
+      <section class="pc-card">
+        <h1 class="pc-title">Take a photo of the receipt</h1>
+        <ul class="pc-tips">
+          <li>Lay it flat with all four corners in the frame</li>
+          <li>Use good light and avoid shadows</li>
+          <li>Hold steady so the text is sharp</li>
+        </ul>
+        <label class="pc-btn pc-btn-primary">
+          <span class="material-icons">photo_camera</span> Open camera
+          <input type="file" accept="image/*" capture="environment" hidden (change)="onPhoto($event)">
+        </label>
+        <label class="pc-btn pc-btn-ghost">
+          <span class="material-icons">photo_library</span> Choose from gallery
+          <input type="file" accept="image/*,application/pdf" hidden (change)="onPhoto($event)">
+        </label>
+      </section>
+    }
+
+    @case ('preview') {
+      <section class="pc-card">
+        <h1 class="pc-title">Is the text readable?</h1>
+        @if (previewUrl()) {
+          <img [src]="previewUrl()" class="pc-preview" alt="Your photo">
+        } @else {
+          <p class="pc-sub">File ready to send.</p>
+        }
+        @if (error()) { <p class="pc-error">{{ error() }}</p> }
+        <button type="button" class="pc-btn pc-btn-primary" (click)="send()">
+          <span class="material-icons">send</span> Send to computer
+        </button>
+        <button type="button" class="pc-btn pc-btn-ghost" (click)="retake()">
+          <span class="material-icons">replay</span> Retake
+        </button>
+      </section>
+    }
+
+    @case ('sending') {
+      <section class="pc-card pc-center">
+        <span class="material-icons pc-spin">autorenew</span>
+        <p class="pc-sub">Sending the photo…</p>
+      </section>
+    }
+
+    @case ('sent') {
+      <section class="pc-card pc-center">
+        <span class="material-icons pc-icon pc-ok">check_circle</span>
+        <h1 class="pc-title">Photo sent</h1>
+        <p class="pc-sub">Carry on with the invoice on your computer. You can close this page.</p>
+      </section>
+    }
+
+    @case ('used') {
+      <section class="pc-card pc-center">
+        <span class="material-icons pc-icon pc-ok">task_alt</span>
+        <h1 class="pc-title">A photo was already sent</h1>
+        <p class="pc-sub">Each code takes one photo. To send another, scan a new code on your computer.</p>
+      </section>
+    }
+
+    @default {
+      <section class="pc-card pc-center">
+        <span class="material-icons pc-icon pc-warn">link_off</span>
+        <h1 class="pc-title">This link has expired</h1>
+        <p class="pc-sub">Codes last 10 minutes. On your computer, choose Camera Capture again to get a new one.</p>
+      </section>
+    }
+  }
+</main>

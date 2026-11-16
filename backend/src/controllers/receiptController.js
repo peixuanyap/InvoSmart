@@ -27,7 +27,9 @@ export const extractReceiptDraft = async (req, res, next) => {
 
     const fileName = decodeURIComponent(req.headers["x-file-name"] || "receipt");
     const force = req.query.force === "true";
-    const ai = await extractReceipt(buffer, mimeType, fileName, { force });
+    // page: the review screen shows the receipt with every value boxed and
+    // lets the user point at the right words to correct one.
+    const ai = await extractReceipt(buffer, mimeType, fileName, { force, page: true });
     return handleResponse(res, 200, "Receipt read", toInvoiceDraft(ai));
   } catch (err) {
     // Answered here rather than in errorHandler, which hides the message of

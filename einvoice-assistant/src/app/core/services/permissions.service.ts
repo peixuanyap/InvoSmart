@@ -28,7 +28,7 @@ const NO_PERMISSIONS: Permissions = {
 @Injectable({ providedIn: 'root' })
 export class PermissionsService {
   private readonly http   = inject(HttpClient);
-  private readonly apiUrl = 'http://localhost:5001/api/auth';
+  private readonly apiUrl = '/api/auth';
 
   permissions = signal<Permissions | null>(null);
 

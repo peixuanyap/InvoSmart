@@ -1,16 +1,31 @@
 <!-- add-client.component.html — vertical single column layout -->
-<div class="page-wrap">
+<div class="page-wrap" [class.embedded]="embedded">
 
   <!-- ── Header ─────────────────────────────────────────────── -->
-  <div class="page-header">
-    <button class="back-btn" (click)="cancel()">
-      <span class="material-icons">arrow_back</span>
-    </button>
-    <div>
-      <h1 class="page-title">{{ editMode ? 'Edit Client' : 'Add New Client' }}</h1>
-      <p class="page-sub">{{ editMode ? 'Update client information' : 'Add a client to your database for use in e-invoices' }}</p>
+  @if (embedded) {
+    <div class="embed-header">
+      <div>
+        <h2 class="embed-title">{{ side === 'supplier' ? 'New supplier' : 'New customer' }}</h2>
+        <p class="page-sub">
+          @if (prefill) { Filled in from the receipt. Check each value, then save — it is added to Clients and selected on this invoice. }
+          @else { Saved to Clients and selected on this invoice. }
+        </p>
+      </div>
+      <button type="button" class="back-btn" aria-label="Close" (click)="cancel()">
+        <span class="material-icons">close</span>
+      </button>
     </div>
-  </div>
+  } @else {
+    <div class="page-header">
+      <button class="back-btn" (click)="cancel()">
+        <span class="material-icons">arrow_back</span>
+      </button>
+      <div>
+        <h1 class="page-title">{{ editMode ? 'Edit Client' : 'Add New Client' }}</h1>
+        <p class="page-sub">{{ editMode ? 'Update client information' : 'Add a client to your database for use in e-invoices' }}</p>
+      </div>
+    </div>
+  }
 
   @if (error()) {
     <div class="banner-error">{{ error() }}</div>
@@ -24,7 +39,7 @@
         <div class="card-title">Client Category <span class="req">*</span></div>
         <p class="card-hint">Choose the category that matches your client type. This determines which fields are required for LHDN compliance.</p>
         <div class="category-grid">
-          @for (cat of categories; track cat.value) {
+          @for (cat of categoryOptions(); track cat.value) {
             <div class="cat-option"
                  [class.selected]="f('category')?.value === cat.value"
                  (click)="selectCategory(cat.value)">
@@ -70,7 +85,7 @@
         } @else {
           <div class="info-box info-blue">
             <span class="material-icons" style="font-size:16px;margin-right:6px">info</span>
-            TIN will be auto-set to <strong>EI00000000010</strong> for this category as per LHDN guidelines.
+            TIN will be auto-set to <strong>{{ generalTinOf(selectedCat()) }}</strong> for this category as per LHDN guidelines.
           </div>
         }
 
@@ -264,7 +279,7 @@
         <button type="button" class="btn-cancel" (click)="cancel()">Cancel</button>
         <button type="submit" class="btn-save" [disabled]="loading()">
           @if (loading()) { <span class="btn-spinner"></span> }
-          {{ editMode ? 'Save Changes' : 'Add Client' }}
+          {{ editMode ? 'Save Changes' : embedded ? (side === 'supplier' ? 'Save supplier' : 'Save customer') : 'Add Client' }}
         </button>
       </div>
 

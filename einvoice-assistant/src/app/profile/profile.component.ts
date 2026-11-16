@@ -38,7 +38,7 @@ export class ProfileComponent implements OnInit {
 
     private readonly http = inject(HttpClient);
     private readonly fb = inject(FormBuilder);
-    private readonly api = 'http://localhost:5001/api';
+    private readonly api = '/api';
 
     currentUser = computed(() => this.auth.currentUser());
     isAdmin = computed(() => ['admin','super_admin'].includes(this.currentUser()?.role ?? ''));
