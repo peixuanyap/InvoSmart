@@ -423,3 +423,82 @@ describe("14. A buyer TIN LHDN cannot find", () => {
     assert.equal((await call("POST", `/clients/${ids.badClient}/verify-tin`, tok.ownerB)).status, 404);
   });
 });
+
+describe("15. Pending approvals: the numbers on the page", () => {
+  const pendingList = async (who = tok.ownerA) => (await call("GET", "/invoices?status=pending&limit=100", who)).data;
+  const approvedToday = async () => {
+    const n = (await pendingList()).stats.approved_today;
+    assert.ok(Number.isInteger(Number(n)) && n !== undefined && n !== null, `approved_today is ${n}`);
+    return Number(n);
+  };
+  it("'Approved today' counts today's approvals, and keeps counting them after they are sent to LHDN", async () => {
+    const before = (await approvedToday());
+    const r = await call("POST", "/invoices", tok.staffA, invoiceBody("INV-A-1501", ids.client1));
+    ids.p1 = idOf(r);
+    assert.equal((await call("PATCH", `/invoices/${ids.p1}/approve`, tok.adminA)).status, 200);
+    assert.equal((await approvedToday()), before + 1);
+    assert.equal((await call("POST", `/invoices/${ids.p1}/submit-lhdn`, tok.adminA)).data?.status, "validated");
+    assert.equal((await approvedToday()), before + 1, "still approved today after it went to LHDN");
+  });
+  it("an approval made yesterday is not 'today'", async () => {
+    const before = (await approvedToday());
+    await q(`UPDATE invoices SET approved_at = approved_at - INTERVAL '1 day' WHERE id = $1`, [ids.p1]);
+    assert.equal((await approvedToday()), before - 1);
+  });
+  it("an owner's own invoice, approved at creation, is not an approval of someone's request", async () => {
+    const before = (await approvedToday());
+    await call("POST", "/invoices", tok.ownerA, invoiceBody("INV-A-1502", ids.client1));
+    assert.equal((await approvedToday()), before);
+  });
+  it("'waiting since' is when it was sent for approval, not when the draft was first saved", async () => {
+    const r = await call("POST", "/invoices", tok.staffA, { ...invoiceBody("INV-A-1503", ids.client1), saveAsDraft: true });
+    ids.p3 = idOf(r);
+    await q(`UPDATE invoices SET created_at = NOW() - INTERVAL '3 days' WHERE id = $1`, [ids.p3]);
+    assert.equal((await call("PATCH", `/invoices/${ids.p3}/submit`, tok.staffA)).status, 200);
+    const row = (await pendingList()).invoices.find((i) => i.id === ids.p3);
+    assert.ok(row?.pending_since, "pending_since is listed");
+    assert.ok(Date.now() - new Date(row.pending_since).getTime() < 60_000, `pending_since ${row.pending_since}`);
+  });
+  it("a foreign-currency document is listed with its rate, so priority can use the ringgit value", async () => {
+    const r = await call("POST", "/invoices", tok.staffA, { ...invoiceBody("INV-A-1504", ids.client1), currency: "USD", exchangeRate: 4.5 });
+    ids.p4 = idOf(r);
+    const row = (await pendingList()).invoices.find((i) => i.id === ids.p4);
+    assert.ok(row, JSON.stringify(r.body).slice(0, 300));
+    assert.equal(row.currency_code, "USD");
+    assert.equal(Number(row.currency_exchange_rate), 4.5);
+  });
+  it("the page count, the sidebar badge and the list agree", async () => {
+    const list = await pendingList();
+    const badge = (await call("GET", "/invoices?status=pending&limit=1", tok.ownerA)).data.total;
+    const [{ n }] = await q(`SELECT COUNT(*)::int AS n FROM invoices WHERE company_id = $1 AND status = 'pending'`, [ids.A]);
+    assert.deepEqual([list.invoices.length, list.total, Number(list.stats.pending_approval), badge], [n, n, n, n]);
+  });
+});
+
+describe("16. The LLM switch on the upload page", () => {
+  const upload = (token, qs) => fetch(`${stack.api}/invoices/extract-receipt${qs}`, {
+    method: "POST",
+    headers: { "content-type": "image/png", "x-file-name": "r.png", authorization: `Bearer ${token}` },
+    body: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]),
+  });
+  it("anyone who may upload sees the options; with the AI service down only Off can be picked", async () => {
+    const r = await call("GET", "/ai/llm-options", tok.staffA);
+    assert.equal(r.status, 200);
+    assert.equal(r.data.default, "off");
+    const by = Object.fromEntries(r.data.options.map((o) => [o.id, o]));
+    assert.deepEqual([by.off.available, by.ollama.available, by.gemini.available], [true, false, false]);
+    assert.match(by.gemini.reason, /not reachable/);
+    assert.equal((await call("GET", "/ai/llm-options", null)).status, 401);
+  });
+  it("an unknown choice is refused before anything is read", async () => {
+    const r = await upload(tok.staffA, "?llm=chatgpt");
+    assert.equal(r.status, 400);
+    assert.match((await r.json()).message, /off, ollama, gemini/);
+  });
+  it("a valid choice is passed on (here the AI service is down, so it says so)", async () => {
+    const r = await upload(tok.staffA, "?llm=gemini");
+    assert.equal(r.status, 503);
+    assert.match((await r.json()).message, /AI service is unavailable/);
+  });
+});
+

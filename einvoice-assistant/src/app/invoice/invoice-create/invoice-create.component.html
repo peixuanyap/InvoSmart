@@ -139,6 +139,34 @@
     </div>
     <div class="upload-layout">
       <div class="upload-preview-card">
+        <!-- Which LLM helps read this document: choose before uploading. -->
+        <div class="llm-switch">
+          <div class="llm-switch-head">
+            <span class="material-icons">auto_awesome</span>
+            <span class="llm-switch-title">AI reading</span>
+            <span class="llm-switch-hint">Used only for values the rules could not read confidently</span>
+          </div>
+          <div class="llm-seg" role="radiogroup" aria-label="LLM used to read the document">
+            @for (o of llmOptions(); track o.id) {
+              <button type="button" role="radio" class="llm-seg-btn"
+                      [class.llm-seg-on]="llmChoice() === o.id"
+                      [attr.aria-checked]="llmChoice() === o.id"
+                      [disabled]="!llmAvailable(o.id) || extracting()"
+                      [title]="llmAvailable(o.id) ? '' : llmReason(o.id)"
+                      (click)="setLlmChoice(o.id)">
+                {{ llmLabels[o.id] }}
+              </button>
+            }
+          </div>
+          @if (llmChoice() === 'gemini') {
+            <div class="llm-warn">
+              <span class="material-icons">privacy_tip</span>
+              Sends this document to Google. Use sample invoices only, not a real customer's.
+            </div>
+          } @else if (!llmAvailable('ollama') && !llmAvailable('gemini')) {
+            <div class="llm-note">{{ llmReason('gemini') || llmReason('ollama') }}</div>
+          }
+        </div>
         <div class="upload-card-title">Document preview</div>
         <div class="dropzone" (click)="fileInput.click()" (drop)="onDrop($event)" (dragover)="onDragOver($event)">
           @if (uploadedPreview()) {
@@ -204,7 +232,6 @@
           </div>
         } @else {
           <div class="extract-waiting">
-            <span style="font-size:28px">⏳</span>
             <div class="extract-wait-title">Waiting for document upload...</div>
             <div class="extract-wait-sub">OCR and AI extraction will process automatically</div>
           </div>
@@ -305,6 +332,40 @@
             </div>
           </div>
         }
+        <!-- What the LLM did on this read, and a way to read again with another. -->
+        @if (extraction()?.llm; as lr) {
+          <div class="llm-report" [class.llm-report-used]="lr.used" [class.llm-report-err]="!!lr.error">
+            <span class="material-icons">{{ lr.error ? 'error_outline' : lr.used ? 'auto_awesome' : 'rule' }}</span>
+            <div class="llm-report-body">
+              @if (lr.choice === 'off' || !lr.choice) {
+                <strong>Read without an LLM</strong> (rules and learned layouts only).
+              } @else if (lr.error) {
+                <strong>{{ llmLabels[lr.choice] }} could not help:</strong> {{ lr.error }}
+              } @else if (!lr.used) {
+                <strong>{{ llmLabels[lr.choice] }} not needed:</strong> {{ lr.skipped || 'every key field was read confidently' }}.
+              } @else {
+                <strong>{{ llmLabels[lr.provider || lr.choice] }}</strong>
+                @if (lr.model) { <span class="llm-model">{{ lr.model }}</span> }
+                @if (lr.ms !== null) { <span class="llm-ms">{{ (lr.ms / 1000).toFixed(1) }} s</span> }
+                @if (lr.filled.length || lr.replaced.length) {
+                  <div>Filled: {{ llmFieldNames(lr.filled.concat(lr.replaced)) }}. Marked <span class="llm-tag">AI</span> below. Check them.</div>
+                } @else {
+                  <div>Agreed with the rules; nothing changed.</div>
+                }
+              }
+              <div class="llm-again">
+                Read again with:
+                @for (o of llmOptions(); track o.id) {
+                  @if (o.id !== lr.choice) {
+                    <button type="button" class="llm-again-btn" [disabled]="!llmAvailable(o.id)"
+                            [title]="llmAvailable(o.id) ? 'Your changes on this page will be replaced' : llmReason(o.id)"
+                            (click)="readAgainWith(o.id)">{{ llmLabels[o.id] }}</button>
+                  }
+                }
+              </div>
+            </div>
+          </div>
+        }
         @if (needsReviewCount() && !extraction()?.readiness) {
           <div class="review-note">
             <span class="material-icons" style="font-size:16px">info</span>
@@ -333,7 +394,7 @@
                 <div class="rf" [id]="'rf-' + field.key" [class.rf-ignored]="ignored"
                      (mouseenter)="activeField.set(field.key)" (mouseleave)="activeField.set(null)">
                   <div class="rf-top">
-                    <label class="rf-label" [attr.for]="'rfi-' + field.key">{{ shortLabel(field) }}</label>
+                    <label class="rf-label" [attr.for]="'rfi-' + field.key">{{ shortLabel(field) }}@if (field.source === 'llm' && !pointedWords()[field.key]) {<span class="llm-tag" [title]="'Read by ' + (llmLabels[extraction()?.llm?.provider || 'ollama'])">AI</span>}</label>
                     @if (pointedWords()[field.key]) {
                       <span class="confidence-badge rf-pointed-badge">You pointed</span>
                     } @else if (!ignored) {

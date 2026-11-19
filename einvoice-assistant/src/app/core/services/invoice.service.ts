@@ -17,7 +17,10 @@ export interface InvoiceListItem {
   status: string;
   lhdn_status: string | null;
   issue_date: string;
+  issue_time?: string | null;
   currency_code: string;
+  /** Ringgit per unit of currency_code (1 for MYR). */
+  currency_exchange_rate?: string | number | null;
   total_payable_amount: number;
   total_tax_amount: number;
   is_self_billed: boolean;
@@ -25,6 +28,9 @@ export interface InvoiceListItem {
   lhdn_uuid: string | null;
   created_at: string;
   updated_at: string;
+  /** When it was last sent for approval (Pending Approvals' "waiting since"). */
+  pending_since?: string | null;
+  approved_at?: string | null;
   created_by: number;
   client_id: number;
   client_name: string;
@@ -47,6 +53,8 @@ export interface InvoiceStats {
   drafts: string;
   pending_approval: string;
   approved: string;
+  /** Requests approved today (Malaysia time), whatever happened to them since. */
+  approved_today?: string;
   submitted: string;
   validated: string;
   cancelled: string;
@@ -460,11 +468,15 @@ export class InvoiceService {
    * The file goes as the raw request body (not multipart) so the backend
    * needs no upload middleware.
    */
-  extractReceipt(file: File, force = false): Observable<ReceiptExtraction> {
+  extractReceipt(file: File, force = false, llm: 'off' | 'ollama' | 'gemini' | null = null): Observable<ReceiptExtraction> {
+    // force: read the photo even though the quality check turned it away.
+    // llm:   the switch on the upload page (null = the server's default).
+    let params = new HttpParams();
+    if (force) params = params.set('force', 'true');
+    if (llm) params = params.set('llm', llm);
     return this.http
       .post<ApiResponse<ReceiptExtraction>>(`${this.api}/extract-receipt`, file, {
-        // force: read the photo even though the quality check turned it away.
-        params: force ? new HttpParams().set('force', 'true') : undefined,
+        params,
         headers: {
           'Content-Type': file.type || 'application/octet-stream',
           'X-File-Name': encodeURIComponent(file.name),
@@ -634,6 +646,20 @@ export interface ReceiptReadiness {
   fix_first: string[];
 }
 
+/** The LLM's part in one read, in short: no prompt, no raw answer. */
+export interface ReceiptLlmReport {
+  choice: 'off' | 'ollama' | 'gemini' | null;
+  used: boolean;
+  provider: 'ollama' | 'gemini' | null;
+  model: string | null;
+  ms: number | null;
+  filled: string[];
+  replaced: string[];
+  agreed: string[];
+  skipped: string | null;
+  error: string | null;
+}
+
 /** What POST /extract-receipt returns. */
 export interface ReceiptExtraction {
   /** False when the quality check rejected the photo before reading it. */
@@ -677,6 +703,8 @@ export interface ReceiptExtraction {
     totalPayable: number | null;
   };
   review: ReceiptReviewField[];
+  /** What the LLM did on this read (the switch on the upload page). */
+  llm?: ReceiptLlmReport | null;
   needsReview: string[];
   checks: { name: string; ok: boolean; detail: string }[];
   unparsedItems: string[];

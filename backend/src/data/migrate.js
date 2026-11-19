@@ -266,6 +266,29 @@ const migrations = [
     `ALTER TABLE company_lhdn_credentials ADD COLUMN IF NOT EXISTS last_check_at TIMESTAMP`,
     `ALTER TABLE company_lhdn_credentials ADD COLUMN IF NOT EXISTS last_check_message TEXT`,
 
+    // Pending Approvals: when a document was sent for approval (its "waiting
+    // since", not when the draft was first saved) and when it was approved
+    // ("Approved today" must keep counting it after it is sent to LHDN).
+    // A trigger sets both, so every path that changes the status is covered:
+    // create, edit, Send for approval, approve, resubmit after a rejection.
+    `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS pending_since TIMESTAMPTZ`,
+    `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ`,
+    `CREATE OR REPLACE FUNCTION invoices_track_approval() RETURNS trigger AS $$
+     BEGIN
+       IF NEW.status = 'pending' AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'pending') THEN
+         NEW.pending_since := NOW();
+       END IF;
+       IF NEW.status = 'approved' AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'approved') THEN
+         NEW.approved_at := NOW();
+       END IF;
+       RETURN NEW;
+     END $$ LANGUAGE plpgsql`,
+    `DROP TRIGGER IF EXISTS invoices_track_approval ON invoices`,
+    `CREATE TRIGGER invoices_track_approval BEFORE INSERT OR UPDATE OF status ON invoices
+       FOR EACH ROW EXECUTE FUNCTION invoices_track_approval()`,
+    // Documents already waiting: the best known time is their last change.
+    `UPDATE invoices SET pending_since = updated_at WHERE status = 'pending' AND pending_since IS NULL`,
+
 ];
 
 const runMigrations = async () => {

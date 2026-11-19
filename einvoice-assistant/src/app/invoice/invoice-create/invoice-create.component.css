@@ -932,3 +932,48 @@ select option[value="__add__"] {
 /* Space between a notice and the field below it */
 .scenario-note { margin-bottom: 16px; }
 .sb-box + .scenario-note { margin-top: 0; }
+
+/* ── LLM switch (upload) and its report (review) ── */
+.llm-switch { margin-bottom: 14px; padding: 12px 14px; border: 1px solid #ede9fe; border-radius: 12px; background: #faf8ff; }
+.llm-switch-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 9px; }
+.llm-switch-head .material-icons { font-size: 17px; color: #7c3aed; }
+.llm-switch-title { font-size: 0.82rem; font-weight: 700; color: #1f2937; }
+.llm-switch-hint { font-size: 0.72rem; color: #6b7280; }
+.llm-seg { display: inline-flex; padding: 3px; gap: 3px; border-radius: 10px; background: #ede9fe; }
+.llm-seg-btn {
+  min-width: 78px; height: 32px; padding: 0 14px; border: none; border-radius: 8px;
+  background: transparent; color: #5b21b6; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.llm-seg-btn:hover:not(:disabled):not(.llm-seg-on) { background: rgba(255,255,255,0.6); }
+.llm-seg-on { background: #fff; color: #4c1d95; box-shadow: 0 1px 3px rgba(76,29,149,0.2); }
+.llm-seg-btn:disabled { color: #a5a3b8; cursor: not-allowed; }
+.llm-seg-btn:focus-visible { outline: 2px solid #8b5cf6; outline-offset: 1px; }
+.llm-warn, .llm-note { display: flex; align-items: flex-start; gap: 6px; margin-top: 9px; font-size: 0.74rem; line-height: 1.4; }
+.llm-warn { color: #9a3412; }
+.llm-warn .material-icons { font-size: 15px; margin-top: 1px; }
+.llm-note { color: #6b7280; }
+
+.llm-report {
+  display: flex; align-items: flex-start; gap: 9px; margin-bottom: 12px; padding: 10px 12px;
+  border-radius: 10px; background: #f9fafb; border: 1px solid #e5e7eb; font-size: 0.78rem; color: #374151; line-height: 1.45;
+}
+.llm-report > .material-icons { font-size: 18px; color: #6b7280; margin-top: 1px; }
+.llm-report-used { background: #faf5ff; border-color: #e9d5ff; }
+.llm-report-used > .material-icons { color: #7c3aed; }
+.llm-report-err { background: #fff7ed; border-color: #fed7aa; }
+.llm-report-err > .material-icons { color: #c2410c; }
+.llm-report-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.llm-model, .llm-ms { margin-left: 6px; font-size: 0.7rem; color: #6b7280; }
+.llm-again { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 7px; font-size: 0.74rem; color: #6b7280; }
+.llm-again-btn {
+  height: 26px; padding: 0 10px; border-radius: 7px; border: 1px solid #d8b4fe; background: #fff;
+  color: #6d28d9; font: inherit; font-size: 0.74rem; font-weight: 600; cursor: pointer;
+}
+.llm-again-btn:hover:not(:disabled) { background: #f5f3ff; }
+.llm-again-btn:disabled { border-color: #e5e7eb; color: #9ca3af; cursor: not-allowed; }
+.llm-tag {
+  display: inline-flex; align-items: center; height: 17px; padding: 0 6px; margin-left: 4px; border-radius: 5px;
+  background: #ede9fe; color: #6d28d9; font-size: 0.64rem; font-weight: 800; letter-spacing: 0.04em; vertical-align: 1px;
+}
+

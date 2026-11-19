@@ -78,9 +78,10 @@ export const getInvoicesByCompanyService = async (
   const res = await pool.query(
     `SELECT
             i.id, i.invoice_number, i.type_code, i.status, i.lhdn_status,
-            i.issue_date, i.currency_code, i.total_payable_amount,
+            i.issue_date, i.issue_time, i.currency_code, i.currency_exchange_rate,
+            i.total_payable_amount,
             i.total_tax_amount, i.is_self_billed, i.is_consolidated,
-            i.lhdn_uuid, i.created_at, i.updated_at,
+            i.lhdn_uuid, i.created_at, i.updated_at, i.pending_since, i.approved_at,
             i.created_by,
             c.id AS client_id, c.name AS client_name, c.tin AS client_tin,
             u.name AS created_by_name,
@@ -1200,6 +1201,13 @@ export const getInvoiceStatsService = async (companyId, createdBy = null) => {
             COUNT(*) FILTER (WHERE status = 'draft')                             AS drafts,
             COUNT(*) FILTER (WHERE status = 'pending')                           AS pending_approval,
             COUNT(*) FILTER (WHERE status = 'approved')                          AS approved,
+            -- Approvals of someone's request made today (Malaysia time), whatever
+            -- has happened to the document since. An owner's or admin's own
+            -- document, approved as it was created, never waited (no pending_since).
+            COUNT(*) FILTER (WHERE pending_since IS NOT NULL
+                               AND approved_at IS NOT NULL
+                               AND (approved_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+                                 = (NOW() AT TIME ZONE 'Asia/Kuala_Lumpur')::date)  AS approved_today,
             COUNT(*) FILTER (WHERE status = 'submitted')                         AS submitted,
             COUNT(*) FILTER (WHERE status = 'validated')                         AS validated,
             COUNT(*) FILTER (WHERE status = 'cancelled')                         AS cancelled,

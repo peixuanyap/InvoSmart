@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toInvoiceDraft, toConsolidationRow, classifyItems } from '../src/services/aiService.js';
+import { toInvoiceDraft, toConsolidationRow, classifyItems, extractReceipt, summariseLlm, getLlmOptions } from '../src/services/aiService.js';
 
 // A trimmed /extract?page=true response from the ai-service. Names and
 // numbers are placeholders.
@@ -100,3 +100,47 @@ test('classify-batch sends every line once and passes the LLM report through', a
     assert.equal(out.llm.used, true);
   } finally { globalThis.fetch = realFetch; }
 });
+
+// ── The LLM switch on the upload page ──────────────────────────────────────
+const withFetch = async (reply, fn) => {
+  const realFetch = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url, init) => {
+    seen.push(String(url));
+    return new Response(JSON.stringify(reply), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  try { await fn(seen); } finally { globalThis.fetch = realFetch; }
+};
+
+test('the chosen LLM is passed to the ai-service; an unknown one is not', async () => {
+  await withFetch({ accepted: true }, async (seen) => {
+    await extractReceipt(Buffer.from('x'), 'image/png', 'r.png', { page: true, llm: 'gemini' });
+    await extractReceipt(Buffer.from('x'), 'image/png', 'r.png', { llm: 'chatgpt' });
+    await extractReceipt(Buffer.from('x'), 'image/png', 'r.png', {});
+    assert.match(seen[0], /\/extract\?.*llm=gemini/);
+    assert.doesNotMatch(seen[1], /llm=/);
+    assert.doesNotMatch(seen[2], /llm=/);
+  });
+});
+
+test('the LLM options come from the ai-service', async () => {
+  await withFetch({ default: 'off', options: [{ id: 'off', available: true }] }, async (seen) => {
+    const o = await getLlmOptions();
+    assert.ok(seen[0].endsWith('/llm/options'));
+    assert.equal(o.default, 'off');
+  });
+});
+
+test('the review gets a short LLM summary: field names and reasons only', () => {
+  const s = summariseLlm({
+    choice: 'gemini', used: true, provider: 'gemini', model: 'model-b', ms: 2100,
+    filled: [{ field: 'buyer_name', value: 'X' }], replaced: [{ field: 'issue_date', rules: 'a', llm: 'b' }],
+    agree: ['invoice_number'], disagree: [{ field: 'total_payable' }], rejected: [{ field: 'tin', value: 'secret' }],
+  });
+  assert.deepEqual(s, { choice: 'gemini', used: true, provider: 'gemini', model: 'model-b', ms: 2100,
+    filled: ['buyer_name'], replaced: ['issue_date'], agreed: ['invoice_number'], skipped: null, error: null });
+  assert.deepEqual(summariseLlm({ used: false, choice: 'off' }).choice, 'off');
+  assert.equal(summariseLlm(undefined), null);
+  assert.equal(toInvoiceDraft({ ...ai(), llm: { used: false, choice: 'ollama', error: 'Ollama not reachable' } }).llm.error, 'Ollama not reachable');
+});
+

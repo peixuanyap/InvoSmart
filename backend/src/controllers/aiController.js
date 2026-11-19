@@ -3,6 +3,7 @@ import {
   ALLOWED_RECEIPT_TYPES,
   MAX_RECEIPT_BYTES,
   getHealth,
+  getLlmOptions,
   checkQuality,
   annotateReceipt,
   compareReceipt,
@@ -57,6 +58,28 @@ export const health = async (req, res, next) => {
   try {
     return handleResponse(res, 200, "AI service is up", await getHealth());
   } catch (err) { handleAiError("ai health", err, res, next); }
+};
+
+// ── GET /api/ai/llm-options ───────────────────────────────────────────────────
+// The LLM switch on the upload page: Off / Ollama / Gemini, each with whether
+// this server can use it now and why not. Anyone who may upload may choose.
+export const llmOptions = async (req, res, next) => {
+  try {
+    return handleResponse(res, 200, "LLM options", await getLlmOptions());
+  } catch (err) {
+    // The ai-service is down: offer "Off" only, so the page still works.
+    if (err instanceof AiServiceError) {
+      return handleResponse(res, 200, "LLM options", {
+        default: "off",
+        options: [
+          { id: "off", available: true, reason: null },
+          { id: "ollama", available: false, reason: "The AI service is not reachable" },
+          { id: "gemini", available: false, reason: "The AI service is not reachable" },
+        ],
+      });
+    }
+    next(err);
+  }
 };
 
 // ── POST /api/ai/quality ──────────────────────────────────────────────────────

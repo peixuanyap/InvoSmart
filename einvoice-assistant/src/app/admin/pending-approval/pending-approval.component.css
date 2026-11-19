@@ -432,3 +432,16 @@
   font-size: 0.875rem;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+
+/* ── Close to LHDN's 72-hour limit ── */
+.due-tag {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 2px 8px; border-radius: 999px;
+  font-size: 0.7rem; font-weight: 700;
+  background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa;
+}
+.due-tag .material-icons { font-size: 13px; }
+.due-tag.due-over { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.amount-myr { font-size: 0.75rem; color: #6b7280; text-align: right; margin-top: -2px; }
+.list-cap-note { margin: 0 0 12px; font-size: 0.78rem; color: #6b7280; }

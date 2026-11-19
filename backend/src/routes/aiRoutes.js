@@ -4,6 +4,7 @@ import { can, attachPermissions } from '../middlewares/permissionMiddleware.js';
 import { ALLOWED_RECEIPT_TYPES } from '../services/aiService.js';
 import {
   health,
+  llmOptions,
   quality,
   annotate,
   compare,
@@ -28,6 +29,7 @@ router.use(requireAuth, attachPermissions);
 const rawFile = express.raw({ type: ALLOWED_RECEIPT_TYPES, limit: '11mb' });
 
 router.get('/health', health);
+router.get('/llm-options', can('can_upload'), llmOptions);
 
 // Reading receipts (same permission as creating an invoice)
 router.post('/extract', can('can_upload'), rawFile, extractReceiptDraft);

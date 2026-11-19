@@ -78,11 +78,17 @@ const callAi = async (path, { method = 'GET', form, json, query, timeoutMs = AI_
  *                           { page }  — also return the page picture with every word's box
  *                                       and the words each value was read from (the review
  *                                       screen draws them and lets the user point to correct)
+ *                           { llm }   — 'off' | 'ollama' | 'gemini': the LLM for this read
+ *                                       (the switch on the upload page); left out = the
+ *                                       ai-service's own default
  */
-export const extractReceipt = async (buffer, mimeType, fileName = 'receipt', { force = false, page = false } = {}) => {
+export const LLM_CHOICES = ['off', 'ollama', 'gemini'];
+
+export const extractReceipt = async (buffer, mimeType, fileName = 'receipt', { force = false, page = false, llm = null } = {}) => {
   const query = {};
   if (force) query.force = 'true';
   if (page) query.page = 'true';
+  if (llm && LLM_CHOICES.includes(llm)) query.llm = llm;
   const res = await callAi('/extract', {
     method: 'POST',
     form: fileForm(buffer, mimeType, fileName),
@@ -92,6 +98,31 @@ export const extractReceipt = async (buffer, mimeType, fileName = 'receipt', { f
 };
 
 // ── Other ai-service endpoints ──────────────────────────────────────────────
+
+/** GET /llm/options: which LLMs the upload page may offer, and why not. */
+export const getLlmOptions = async () => (await callAi('/llm/options', { timeoutMs: 10000 })).json();
+
+/**
+ * What the review step shows about the LLM for this read: which one was
+ * chosen, whether it was asked, which fields it filled or replaced, and why
+ * not when it was not. Only names and short reasons: no prompt, no answer.
+ */
+export const summariseLlm = (r) => {
+  if (!r) return null;
+  const names = (list) => (list || []).map((x) => (typeof x === 'string' ? x : x.field)).filter(Boolean);
+  return {
+    choice:   r.choice || null,
+    used:     Boolean(r.used),
+    provider: r.provider || null,
+    model:    r.model || null,
+    ms:       r.ms ?? null,
+    filled:   names(r.filled),
+    replaced: names(r.replaced),
+    agreed:   names(r.agree),
+    skipped:  r.skipped || null,
+    error:    r.error || null,
+  };
+};
 
 /** GET /health: classifier loaded, OCR engines available. */
 export const getHealth = async () => (await callAi('/health', { timeoutMs: 10000 })).json();
@@ -318,6 +349,7 @@ export const toInvoiceDraft = (ai) => {
       words:      page.words || [],
     } : null,
     review,
+    llm:                summariseLlm(ai.llm),
     needsReview:        ai.needs_review || [],
     checks:             ai.checks || [],
     unparsedItems:      ai.unparsed_items || [],

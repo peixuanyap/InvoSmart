@@ -70,6 +70,8 @@ export const startStack = async () => {
       CREDENTIALS_KEY: "integration-test-credentials-key",
       LHDN_SANDBOX_URL: lhdn.url, LHDN_PRODUCTION_URL: lhdn.url,
       DISABLE_JOBS: "true", ENABLE_TEST_ROUTES: "false", FRONTEND_URL: "http://localhost:4200",
+      // Nothing listens here: the tests never reach a real ai-service running on this machine.
+      AI_SERVICE_URL: "http://127.0.0.1:9",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

@@ -6,7 +6,11 @@ import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
 import { InvoiceService, ReceiptAddress, ReceiptExtraction, ReceiptQuality, ReceiptReviewField } from '../../core/services/invoice.service';
-import { AiService, AiCorrections, ClassificationBatch, ClassificationSuggestion } from '../../core/services/ai.service';
+import { AiService, AiCorrections, ClassificationBatch, ClassificationSuggestion, LlmChoice, LlmOption } from '../../core/services/ai.service';
+
+/** The browser remembers the last LLM picked on the upload page. */
+const LLM_CHOICE_KEY = 'invosmart.llmChoice';
+const LLM_LABELS: Record<LlmChoice, string> = { off: 'Off', ollama: 'Ollama', gemini: 'Gemini' };
 import { CaptureService, isPhoneLike } from '../../core/services/capture.service';
 import {
   Scenario, ExtractedParties, typeCodeFor, scenarioFor, counterpartyOptions,
@@ -173,6 +177,16 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   uploadedFile = signal<File | null>(null);
   uploadedPreview = signal<string>('');
   extracting = signal(false);
+
+  // ── LLM switch on the upload page: Off / Ollama / Gemini ─────────
+  /** What this server can use now (from /api/ai/llm-options). */
+  llmOptions = signal<LlmOption[]>([
+    { id: 'off', available: true, reason: null },
+    { id: 'ollama', available: false, reason: 'Checking…' },
+    { id: 'gemini', available: false, reason: 'Checking…' },
+  ]);
+  llmChoice = signal<LlmChoice>('off');
+  readonly llmLabels = LLM_LABELS;
   extractedFields = signal<ExtractedField[]>([]);
   extraction = signal<ReceiptExtraction | null>(null);
   extractError = signal('');
@@ -342,6 +356,7 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   get attachments(): FormArray { return this.form.get('attachments') as FormArray; }
  
   ngOnInit() {
+    this.loadLlmOptions();
     this.subscribeFormSync();
     this.loadClients();
     this.loadCompany();
@@ -1010,7 +1025,7 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     this.extracting.set(true);
     this.extractError.set('');
     this.rejected.set(null);
-    this.invoiceSvc.extractReceipt(file, force).subscribe({
+    this.invoiceSvc.extractReceipt(file, force, this.llmChoice()).subscribe({
       next: (res) => {
         if (!res.accepted) {
           // The photo was turned away unread; offer a retake or reading it anyway.
@@ -1055,6 +1070,54 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   readAnyway() {
     const file = this.uploadedFile();
     if (file) this.runExtraction(file, true);
+  }
+
+  // ── LLM switch ───────────────────────────────────────────────────
+  /** Which LLMs can be picked, and the remembered (or server's default) choice. */
+  loadLlmOptions() {
+    this.ai.llmOptions().subscribe({
+      next: (o) => {
+        this.llmOptions.set(o.options);
+        let saved: string | null = null;
+        try { saved = localStorage.getItem(LLM_CHOICE_KEY); } catch { /* private window */ }
+        const want = (saved || o.default) as LlmChoice;
+        this.llmChoice.set(this.llmAvailable(want) ? want : 'off');
+      },
+      error: () => this.llmOptions.set([
+        { id: 'off', available: true, reason: null },
+        { id: 'ollama', available: false, reason: 'The AI service is not reachable' },
+        { id: 'gemini', available: false, reason: 'The AI service is not reachable' },
+      ]),
+    });
+  }
+
+  llmAvailable(id: LlmChoice): boolean {
+    return id === 'off' || !!this.llmOptions().find((o) => o.id === id)?.available;
+  }
+
+  llmReason(id: LlmChoice): string {
+    return this.llmOptions().find((o) => o.id === id)?.reason || '';
+  }
+
+  setLlmChoice(id: LlmChoice) {
+    if (!this.llmAvailable(id)) return;
+    this.llmChoice.set(id);
+    try { localStorage.setItem(LLM_CHOICE_KEY, id); } catch { /* not remembered: fine */ }
+  }
+
+  /** Review step: read the same file again with another LLM (the edits made so far are replaced). */
+  readAgainWith(id: LlmChoice) {
+    const file = this.uploadedFile();
+    if (!file || !this.llmAvailable(id)) return;
+    this.setLlmChoice(id);
+    this.pageStep.set('upload');
+    this.runExtraction(file);
+  }
+
+  /** "buyer_name" → the label the review step shows for it. */
+  llmFieldNames(keys: string[]): string {
+    const labels = keys.map((k) => this.extractedFields().find((f) => f.key === k)?.label || k.replace(/_/g, ' '));
+    return labels.join(', ');
   }
 
   // ── Review step: the receipt with every value boxed ──────────────

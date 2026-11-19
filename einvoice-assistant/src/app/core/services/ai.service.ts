@@ -26,6 +26,11 @@ export class AiService {
     return this.http.get<ApiResponse<AiHealth>>(`${this.api}/health`).pipe(map((r) => r.data));
   }
 
+  /** The LLM switch on the upload page: Off / Ollama / Gemini, and which this server can use. */
+  llmOptions(): Observable<LlmOptions> {
+    return this.http.get<ApiResponse<LlmOptions>>(`${this.api}/llm-options`).pipe(map((r) => r.data));
+  }
+
   /** Photo quality only, no reading. Fast enough to run as soon as a photo is chosen. */
   quality(file: File): Observable<ReceiptQuality> {
     return this.http
@@ -112,3 +117,23 @@ export interface AiCorrections {
     words?: Record<string, number[]>;
   }[];
 }
+
+/** Which LLM reads a receipt: none (rules and learned layouts only), the local Ollama, or Google's Gemini. */
+export type LlmChoice = 'off' | 'ollama' | 'gemini';
+
+export interface LlmOption {
+  id: LlmChoice;
+  available: boolean;
+  /** Why it cannot be picked on this server now. */
+  reason: string | null;
+  model?: string;
+  models?: { model: string; state: 'ready' | 'resting'; reason?: string; until?: string }[];
+  sends_image?: boolean;
+}
+
+export interface LlmOptions {
+  /** The server's own setting, used until the user picks. */
+  default: LlmChoice;
+  options: LlmOption[];
+}
+

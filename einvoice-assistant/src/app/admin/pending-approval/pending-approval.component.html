@@ -10,7 +10,7 @@
     <div class="header-badge">
       <div class="awaiting-count">
         <span class="material-icons" style="font-size:16px">pending_actions</span>
-        {{ pendingItems().length }} awaiting approval
+        {{ totalPending() }} awaiting approval
       </div>
       @if (oldestPendingAgo()) {
         <div class="oldest-label">Oldest: {{ oldestPendingAgo() }}</div>
@@ -36,7 +36,7 @@
   <div class="stats-row">
     <div class="stat-card stat-pending">
       <div class="stat-label">PENDING REVIEW</div>
-      <div class="stat-number">{{ pendingItems().length }}</div>
+      <div class="stat-number">{{ totalPending() }}</div>
       <div class="stat-sub">
         <span class="material-icons" style="font-size:14px">schedule</span>
         Requires your action
@@ -44,18 +44,18 @@
     </div>
     <div class="stat-card stat-approved">
       <div class="stat-label">APPROVED TODAY</div>
-      <div class="stat-number">{{ approvedToday }}</div>
+      <div class="stat-number">{{ approvedToday() }}</div>
       <div class="stat-sub">
         <span class="material-icons" style="font-size:14px">check_circle</span>
-        Processed successfully
+        Requests approved since midnight
       </div>
     </div>
     <div class="stat-card stat-high">
       <div class="stat-label">HIGH PRIORITY</div>
-      <div class="stat-number">{{ highPriority().length }}</div>
+      <div class="stat-number">{{ highPriorityAll().length }}</div>
       <div class="stat-sub">
         <span class="material-icons" style="font-size:14px">priority_high</span>
-        Amount &gt; RM 1,000
+        Over RM 1,000, or near LHDN's 72h limit
       </div>
     </div>
   </div>
@@ -65,24 +65,24 @@
     <!-- Search -->
     <div class="search-wrap">
       <span class="material-icons search-icon">search</span>
-      <input [(ngModel)]="searchText" type="text"
+      <input [ngModel]="searchText()" (ngModelChange)="searchText.set($event)" type="text"
              placeholder="Search by invoice ID, client, submitter…"
              class="search-input">
     </div>
 
     <!-- Doc type filter -->
     <div class="filter-chips">
-      <button class="chip" [class.chip-active]="filterType === ''"  (click)="filterType = ''">All</button>
-      <button class="chip" [class.chip-active]="filterType === '01'" (click)="filterType = '01'">Invoices</button>
-      <button class="chip" [class.chip-active]="filterType === '02'" (click)="filterType = '02'">Credit Notes</button>
-      <button class="chip" [class.chip-active]="filterType === '03'" (click)="filterType = '03'">Debit Notes</button>
-      <button class="chip" [class.chip-active]="filterType === '04'" (click)="filterType = '04'">Refunds</button>
+      <button class="chip" [class.chip-active]="filterType() === ''"  (click)="filterType.set('')">All</button>
+      <button class="chip" [class.chip-active]="filterType() === '01'" (click)="filterType.set('01')">Invoices</button>
+      <button class="chip" [class.chip-active]="filterType() === '02'" (click)="filterType.set('02')">Credit Notes</button>
+      <button class="chip" [class.chip-active]="filterType() === '03'" (click)="filterType.set('03')">Debit Notes</button>
+      <button class="chip" [class.chip-active]="filterType() === '04'" (click)="filterType.set('04')">Refunds</button>
     </div>
 
     <!-- Sort -->
     <div class="sort-wrap">
       <span class="material-icons sort-icon">sort</span>
-      <select [(ngModel)]="sortBy" class="sort-select">
+      <select [ngModel]="sortBy()" (ngModelChange)="sortBy.set($event)" class="sort-select">
         <option value="oldest">Oldest first</option>
         <option value="newest">Newest first</option>
         <option value="amount_desc">Amount: high → low</option>
@@ -92,13 +92,23 @@
   </div>
 
   <!-- ── Empty state ── -->
-  @if (filteredItems().length === 0) {
+  @if (!loading() && filteredItems().length === 0) {
     <div class="empty-state">
       <div class="empty-icon-wrap">
-        <span class="material-icons empty-icon">task_alt</span>
+        <span class="material-icons empty-icon">{{ pendingItems().length ? 'search_off' : 'task_alt' }}</span>
       </div>
-      <div class="empty-title">All caught up!</div>
-      <div class="empty-sub">No invoices pending approval right now.</div>
+      @if (pendingItems().length) {
+        <div class="empty-title">No matches</div>
+        <div class="empty-sub">None of the {{ pendingItems().length }} pending documents match this search or filter.</div>
+      } @else {
+        <div class="empty-title">All caught up!</div>
+        <div class="empty-sub">No invoices pending approval right now.</div>
+      }
+    </div>
+  }
+  @if (totalPending() > pendingItems().length) {
+    <div class="list-cap-note">
+      Showing the first {{ pendingItems().length }} of {{ totalPending() }} pending documents.
     </div>
   }
 
@@ -106,7 +116,7 @@
   @if (highPriority().length > 0) {
     <div class="section-label section-label-high">
       <span class="material-icons" style="font-size:15px">bolt</span>
-      High priority — amount &gt; RM 1,000
+      High priority: over RM 1,000, or issued 48h+ ago (LHDN refuses after 72h)
     </div>
 
     <div class="approval-list">
@@ -116,9 +126,14 @@
             <div class="card-top-row">
               <span class="doc-id doc-id-high">{{ item.docId }}</span>
               <span class="doc-badge" [class]="docTypeBadgeClass(item.docType)">
-                {{ docTypeLabel(item.docType) }}
+                {{ docTypeLabel(item) }}
               </span>
               <span class="status-tag">Pending approval</span>
+              @if (isDueSoon(item)) {
+                <span class="due-tag" [class.due-over]="isOverWindow(item)">
+                  <span class="material-icons">timer</span>{{ windowLabel(item) }}
+                </span>
+              }
               <span class="submitted-meta">
                 Submitted {{ timeAgo(item.submittedAt) }} by {{ item.submittedBy }}
               </span>
@@ -135,7 +150,7 @@
             <div class="card-meta-row">
               <span class="meta-item">
                 <span class="material-icons meta-icon">description</span>
-                {{ docTypeLabel(item.docType) }}
+                {{ docTypeLabel(item) }}
               </span>
               <span class="meta-dot">•</span>
               <span class="meta-item">
@@ -151,7 +166,10 @@
           </div>
 
           <div class="card-right">
-            <div class="amount amount-high">{{ formatAmount(item.amount) }}</div>
+            <div class="amount" [class.amount-high]="isLargeAmount(item)">{{ formatAmount(item.amount, item.currency) }}</div>
+            @if (item.currency !== 'MYR') {
+              <div class="amount-myr">≈ {{ formatAmount(item.amountMyr) }}</div>
+            }
             <div class="card-actions">
               <button class="btn-approve" (click)="openApprove(item)">
                 <span class="material-icons">check</span> Approve
@@ -171,7 +189,7 @@
   @if (standardPriority().length > 0) {
     <div class="section-label section-label-std" [class.mt-section]="highPriority().length > 0">
       <span class="material-icons" style="font-size:15px">receipt_long</span>
-      Standard — amount ≤ RM 1,000
+      Standard: RM 1,000 or less
     </div>
 
     <div class="approval-list approval-list-compact">
@@ -185,12 +203,10 @@
 
           <div class="compact-desc">
             {{ item.clientName }}
-            @if (item.description) {
-              <span class="compact-dot">•</span>
-              {{ docTypeLabel(item.docType) }}
-              <span class="compact-dot">•</span>
-              {{ formatAmount(item.amount) }}
-            }
+            <span class="compact-dot">•</span>
+            {{ docTypeLabel(item) }}
+            <span class="compact-dot">•</span>
+            <strong>{{ amountText(item) }}</strong>
           </div>
 
           <div class="compact-actions">
@@ -226,7 +242,7 @@
           <strong>{{ confirmModal()!.item.docId }}</strong> —
           {{ confirmModal()!.item.clientName }}
         </div>
-        <div class="confirm-amount">{{ formatAmount(confirmModal()!.item.amount) }}</div>
+        <div class="confirm-amount">{{ amountText(confirmModal()!.item) }}</div>
         <div class="confirm-note">
           This will mark the invoice as approved and queue it for LHDN submission.
         </div>
@@ -249,7 +265,7 @@
           <strong>{{ confirmModal()!.item.docId }}</strong> —
           {{ confirmModal()!.item.clientName }}
         </div>
-        <div class="confirm-amount">{{ formatAmount(confirmModal()!.item.amount) }}</div>
+        <div class="confirm-amount">{{ amountText(confirmModal()!.item) }}</div>
         <div class="field-group">
           <label class="field-label">Reason for rejection <span class="req">*</span></label>
           <textarea [(ngModel)]="rejectReason" rows="3"
