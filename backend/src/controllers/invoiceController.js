@@ -1128,7 +1128,9 @@ export const saveLhdnCredentials = async (req, res, next) => {
       checked = false;
     }
 
-    await saveCredentials(companyId, req.user.id, input);
+    // Store what MyInvois just said, so the panel shows "Connected" at once.
+    await saveCredentials(companyId, req.user.id, input,
+      checked ? { ok: true, message: "MyInvois accepted the Client ID and Secret." } : null);
     clearTokenCache(companyId);
     console.log(`LHDN credentials saved for company ${companyId} by user ${req.user.id} (${input.environment})`);
     handleResponse(

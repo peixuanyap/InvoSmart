@@ -323,7 +323,7 @@
   <div class="charts-row-2">
 
     <!-- Needs attention — Invalid / Pending -->
-    <div class="chart-card">
+    <div class="chart-card attn-card">
       <div class="chart-hdr">
         <div>
           <div class="chart-title">Needs Attention</div>
@@ -334,13 +334,13 @@
       <div class="attn-list">
         @for (a of attention(); track a.id) {
           <div class="attn-row">
-            <div>
-              <div class="attn-id">{{ a.number }}</div>
-              <div class="attn-client">{{ a.client }}</div>
+            <div class="attn-who">
+              <div class="attn-id" [title]="a.number">{{ a.number }}</div>
+              <div class="attn-client" [title]="a.client">{{ a.client }}</div>
             </div>
             <div class="attn-mid">
               <span class="attn-badge" [class]="attnCls(a.status)">{{ a.status }}</span>
-              <div class="attn-reason">{{ a.reason }}</div>
+              <div class="attn-reason" [title]="a.reason">{{ a.reason }}</div>
             </div>
             <button class="btn-fix" (click)="nav('/invoices/'+a.id+'/edit')">Fix →</button>
           </div>

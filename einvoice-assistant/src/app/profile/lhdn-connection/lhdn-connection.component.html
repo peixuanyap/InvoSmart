@@ -6,15 +6,18 @@
   @let c = info()!;
 
   <!-- API credentials -->
-  <div class="lc-block">
+  <div class="lc-block" [class.is-ok]="c.ok === true" [class.is-bad]="c.ok === false || !c.configured">
     <div class="lc-row">
-      <div>
-        <div class="lc-label">MyInvois API</div>
-        <div class="lc-desc">{{ environmentLabel() }}</div>
+      <div class="lc-head">
+        <span class="lc-icon"><span class="material-icons">vpn_key</span></span>
+        <div>
+          <div class="lc-label">MyInvois API</div>
+          <div class="lc-desc">{{ environmentLabel() }}</div>
+        </div>
       </div>
       <span class="lc-pill" [class.ok]="c.ok === true" [class.bad]="c.ok === false || !c.configured"
             [class.idle]="c.configured && c.ok === null">
-        {{ !c.configured ? 'Not set up' : c.ok === true ? 'Connected' : c.ok === false ? 'Refused' : 'Not tested' }}
+        <span class="lc-dot"></span>{{ !c.configured ? 'Not set up' : c.ok === true ? 'Connected' : c.ok === false ? 'Refused' : 'Not tested' }}
       </span>
     </div>
 
@@ -29,8 +32,13 @@
       }
     </dl>
 
-    @if (notice()) { <div class="lc-note lc-ok">{{ notice() }}</div> }
-    <div class="lc-note" [class.lc-ok]="c.ok === true" [class.lc-bad]="c.ok === false || !c.configured">{{ c.message }}</div>
+    @if (notice()) { <div class="lc-note lc-ok"><span class="material-icons">check_circle</span>{{ notice() }}</div> }
+    @if (!notice() || c.ok !== true) {
+      <div class="lc-note" [class.lc-ok]="c.ok === true" [class.lc-bad]="c.ok === false || !c.configured">
+        <span class="material-icons">{{ c.ok === true ? 'check_circle' : c.ok === false || !c.configured ? 'error_outline' : 'info' }}</span>
+        <span>{{ c.message }}@if (c.checkedAt) { <span class="lc-when">Last checked {{ c.checkedAt | date: 'd MMM y, h:mm a' }}</span> }</span>
+      </div>
+    }
 
     @if (!editing()) {
       <div class="lc-actions">
@@ -101,12 +109,15 @@
   <!-- Digital signature -->
   <div class="lc-block">
     <div class="lc-row">
-      <div>
-        <div class="lc-label">Digital signature</div>
-        <div class="lc-desc">Next document will be sent as version {{ c.signing.documentVersion }}</div>
+      <div class="lc-head">
+        <span class="lc-icon"><span class="material-icons">draw</span></span>
+        <div>
+          <div class="lc-label">Digital signature</div>
+          <div class="lc-desc">Next document will be sent as version {{ c.signing.documentVersion }}</div>
+        </div>
       </div>
       <span class="lc-pill" [class.ok]="c.signing.documentVersion === '1.1'" [class.idle]="c.signing.documentVersion !== '1.1'">
-        {{ c.signing.documentVersion === '1.1' ? 'Signed' : 'Unsigned' }}
+        <span class="lc-dot"></span>{{ c.signing.documentVersion === '1.1' ? 'Signed' : 'Unsigned' }}
       </span>
     </div>
 
@@ -122,7 +133,9 @@
       </dl>
     }
 
-    <div class="lc-note" [class.lc-ok]="c.signing.documentVersion === '1.1'">{{ signingSummary() }}</div>
+    <div class="lc-note" [class.lc-ok]="c.signing.documentVersion === '1.1'">
+      <span class="material-icons">{{ c.signing.documentVersion === '1.1' ? 'check_circle' : 'info' }}</span>{{ signingSummary() }}
+    </div>
 
     <div class="lc-actions">
       <button type="button" class="lc-link" (click)="toggleHelp('certificate')">How to add a certificate</button>
@@ -142,7 +155,13 @@
 
   <!-- Status updates -->
   <div class="lc-block">
-    <div class="lc-label">Status updates from LHDN</div>
+    <div class="lc-head">
+      <span class="lc-icon"><span class="material-icons">update</span></span>
+      <div>
+        <div class="lc-label">Status updates from LHDN</div>
+        <div class="lc-desc">Checked in the background, for this company's account</div>
+      </div>
+    </div>
     <ul class="lc-list">
       <li>The result is read as soon as a document is submitted, usually within seconds.</li>
       <li>Documents LHDN is still checking are looked up again every {{ c.sync.verdictMinutes }} minutes.
@@ -154,7 +173,7 @@
       <li>Every change is sent as a notification to all admins and to the document's author.</li>
     </ul>
     @if (c.sync.lastError) {
-      <div class="lc-note lc-bad">The last background check failed: {{ c.sync.lastError }}</div>
+      <div class="lc-note lc-bad"><span class="material-icons">error_outline</span>The last background check failed: {{ c.sync.lastError }}</div>
     }
   </div>
 }

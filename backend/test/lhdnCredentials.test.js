@@ -24,9 +24,15 @@ const fakeDb = () => {
     const text = String(sql).replace(/\s+/g, " ");
     statements.push({ text, params });
     if (/INSERT INTO company_lhdn_credentials/.test(text)) {
-      const [company_id, environment, client_id, s1, s2, updated_by] = params;
-      table.set(Number(company_id), { company_id, environment, client_id, client_secret1_enc: s1, client_secret2_enc: s2, updated_by, updated_at: new Date(), updated_by_name: "Owner" });
+      const [company_id, environment, client_id, s1, s2, updated_by, ok = null, message = null] = params;
+      table.set(Number(company_id), { company_id, environment, client_id, client_secret1_enc: s1, client_secret2_enc: s2, updated_by, updated_at: new Date(), updated_by_name: "Owner",
+        last_check_ok: ok, last_check_at: ok === null ? null : new Date(), last_check_message: message });
       return { rows: [], rowCount: 1 };
+    }
+    if (/UPDATE company_lhdn_credentials SET last_check_ok/.test(text)) {
+      const r = table.get(Number(params[0]));
+      if (r) Object.assign(r, { last_check_ok: params[1], last_check_at: new Date(), last_check_message: params[2] });
+      return { rows: [], rowCount: r ? 1 : 0 };
     }
     if (/SELECT company_id FROM company_lhdn_credentials/.test(text)) return { rows: [...table.keys()].map((company_id) => ({ company_id })) };
     if (/FROM company_lhdn_credentials/.test(text)) { const r = table.get(Number(params[0])); return { rows: r ? [r] : [] }; }
@@ -144,6 +150,55 @@ describe("tokens per company", () => {
     assert.deepEqual([c.tested, c.ok], [true, false]);
     assert.match(c.message, /refused/);
     assert.equal(/secretA|client-AAAA-1111/.test(JSON.stringify(c)), false);
+  });
+});
+
+describe("the last connection check is remembered", () => {
+  const accept = () => mock.method(axios, "post", async () => ({ data: { access_token: "ok", expires_in: 3600 } }));
+  const refuse = () => mock.method(axios, "post", async () => { throw Object.assign(new Error("401"), { response: { status: 401 } }); });
+  const panel = () => runAsCompany(1, () => checkConnection({ test: false }));
+
+  it("never checked: 'not tested', with a hint", async () => {
+    await saveCredentials(1, 9, A);
+    const c = await panel();
+    assert.deepEqual([c.configured, c.tested, c.ok, c.checkedAt], [true, false, null, null]);
+    assert.match(c.message, /Test connection/);
+  });
+  it("credentials checked when saved show 'Connected' straight away", async () => {
+    await saveCredentials(1, 9, A, { ok: true, message: "MyInvois accepted the Client ID and Secret." });
+    const c = await panel();
+    assert.deepEqual([c.tested, c.ok], [true, true]);
+    assert.ok(c.checkedAt);
+  });
+  it("a passed Test connection is still shown after a reload, without asking MyInvois again", async () => {
+    await saveCredentials(1, 9, A);
+    accept();
+    assert.equal((await runAsCompany(1, () => checkConnection({ test: true }))).ok, true);
+    const calls = axios.post.mock.calls.length;
+    const c = await panel();
+    assert.deepEqual([c.tested, c.ok], [true, true]);
+    assert.match(c.message, /accepted/);
+    assert.equal(axios.post.mock.calls.length, calls);
+  });
+  it("a refusal is remembered too, and a later success replaces it", async () => {
+    await saveCredentials(1, 9, B);
+    refuse();
+    await runAsCompany(1, () => checkConnection({ test: true }));
+    assert.deepEqual([(await panel()).ok, /refused/.test((await panel()).message)], [false, true]);
+    axios.post.mock.mockImplementation(async () => ({ data: { access_token: "ok", expires_in: 3600 } }));
+    await runAsCompany(1, () => getAccessToken());       // e.g. the next submission
+    assert.equal((await panel()).ok, true);
+  });
+  it("MyInvois being unreachable does not overwrite the last answer", async () => {
+    await saveCredentials(1, 9, A, { ok: true, message: "MyInvois accepted the Client ID and Secret." });
+    mock.method(axios, "post", async () => { throw Object.assign(new Error("down"), { code: "ECONNREFUSED" }); });
+    await assert.rejects(runAsCompany(1, () => getAccessToken()));
+    assert.equal((await panel()).ok, true);
+  });
+  it("replacing the credentials forgets the old answer", async () => {
+    await saveCredentials(1, 9, A, { ok: true, message: "ok" });
+    await saveCredentials(1, 9, B);
+    assert.deepEqual([(await panel()).tested, (await panel()).ok], [false, null]);
   });
 });
 

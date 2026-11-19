@@ -306,7 +306,10 @@ CREATE TABLE IF NOT EXISTS company_lhdn_credentials (
     client_secret1_enc  TEXT NOT NULL,
     client_secret2_enc  TEXT,
     updated_by          INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    updated_at          TIMESTAMP NOT NULL DEFAULT NOW()
+    updated_at          TIMESTAMP NOT NULL DEFAULT NOW(),
+    last_check_ok       BOOLEAN,            -- MyInvois's last answer to these credentials
+    last_check_at       TIMESTAMP,
+    last_check_message  TEXT
 );
 ALTER TABLE invoices  ADD COLUMN IF NOT EXISTS lhdn_rejection_requested_at TIMESTAMP;
 ALTER TABLE invoices  ADD COLUMN IF NOT EXISTS lhdn_rejection_reason TEXT;

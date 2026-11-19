@@ -947,6 +947,28 @@ export const validateInvoiceForSubmission = (invoice) => {
     }),
   );
 
+  // LHDN's own answer on the client's TIN, asked when the client was saved
+  // (clientController). LHDN rejects the whole document over a TIN it cannot
+  // find for that ID number (ERR406), so a TIN it has already refused stops
+  // the document here instead of at LHDN. Not yet checked (null) does not.
+  const clientTin = clean(client.tin).toUpperCase();
+  if (
+    invoice.client_tin_validated === false &&
+    !clientIsGeneralPublic &&
+    clientTin &&
+    !RESERVED_TINS.has(clientTin)
+  ) {
+    const side = isSelfBilled ? "Supplier" : "Buyer";
+    errors.push(
+      err(
+        "client_tin",
+        `${side} TIN ${clientTin} was refused by LHDN: ${invoice.client_tin_message || "not found, or it does not match the ID number"}. ` +
+          "Use Search TIN on the MyInvois portal to find the right TIN and ID number, update the client, then check again.",
+        side,
+      ),
+    );
+  }
+
   // ── Consolidated documents ─────────────────────────────────────────────────
   if (isConsolidated) {
     if (

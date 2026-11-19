@@ -102,6 +102,8 @@ export const getInvoiceByIdService = async (id, companyId) => {
   const inv = await pool.query(
     `SELECT i.*,
                 c.name AS client_name, c.tin AS client_tin,
+                c.tin_validated AS client_tin_validated,
+                c.tin_validation_message AS client_tin_message,
                 c.category AS client_category,
                 c.registration_type AS client_reg_type,
                 c.registration_no  AS client_reg_no,

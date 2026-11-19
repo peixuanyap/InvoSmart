@@ -30,7 +30,15 @@ export interface Client {
     add_line3?: string;
     postcode?: string;
     notes?: string;
+
+    /** LHDN's answer to Validate Taxpayer's TIN: null = not asked (yet). */
+    tin_validated?: boolean | null;
+    tin_validated_at?: string | null;
+    tin_validation_message?: string | null;
 }
+
+/** What the client's TIN looks like to LHDN, for the badge. */
+export type TinStatus = 'ok' | 'bad' | 'unchecked' | 'general' | 'none';
 
 interface ConfirmState {
     title: string;
@@ -69,6 +77,10 @@ export class ClientsComponent implements OnInit {
     editForm: any;
     msicSearch = '';
     msicOpen = false;
+
+    /** "Check with LHDN" in the client view. */
+    checkingTin = signal(false);
+    tinCheckError = signal('');
 
     confirmState = signal<ConfirmState | null>(null);
     confirmBusy  = signal(false);
@@ -225,6 +237,7 @@ export class ClientsComponent implements OnInit {
 
     openView(client: Client) {
         this.viewingClient.set(client);
+        this.tinCheckError.set('');
         this.showView.set(true);
         this.viewLoading.set(true);
 
@@ -237,6 +250,35 @@ export class ClientsComponent implements OnInit {
         });
     }
  
+    tinStatus(c: Client | null | undefined): TinStatus {
+        const tin = String(c?.tin ?? '').trim().toUpperCase();
+        if (!tin) return 'none';
+        if (/^EI0{8}[1-4]0$/.test(tin)) return 'general';      // LHDN's reserved general TINs
+        if (c?.tin_validated === true) return 'ok';
+        if (c?.tin_validated === false) return 'bad';
+        return 'unchecked';
+    }
+
+    /** Asks LHDN about this client's TIN now, and shows the answer. */
+    checkTin(client: Client) {
+        if (this.checkingTin()) return;
+        this.checkingTin.set(true);
+        this.tinCheckError.set('');
+        this.http.post<any>(`${this.api}/${client.id}/verify-tin`, {}).subscribe({
+            next: (res) => {
+                const v = res.data ?? {};
+                const patchOne = (c: Client): Client => c.id === client.id ? { ...c, ...v } : c;
+                this.viewingClient.update((c) => c ? patchOne(c) : c);
+                this.clients.update((list) => list.map(patchOne));
+                this.checkingTin.set(false);
+            },
+            error: (err) => {
+                this.checkingTin.set(false);
+                this.tinCheckError.set(err?.error?.message || 'LHDN could not be asked right now. Try again shortly.');
+            },
+        });
+    }
+
     closeView() { 
         this.showView.set(false); 
         this.viewingClient.set(null); 

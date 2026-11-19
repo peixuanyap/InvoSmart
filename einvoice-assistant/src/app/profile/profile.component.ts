@@ -1,5 +1,5 @@
 // frontend/src/app/profile/profile.component.ts
-import { Component, OnInit, signal, computed, inject } from '@angular/core';
+import { Component, OnInit, signal, computed, inject, ElementRef, DestroyRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule, FormBuilder, Validators } from '@angular/forms';
 import {
@@ -15,6 +15,8 @@ import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
 import { LhdnCodePipe } from '../core/services/lhdn-code.pipe';
 import { LhdnConnectionComponent } from './lhdn-connection/lhdn-connection.component';
 
+type Section = 'profile' | 'company' | 'invoice' | 'lhdn';
+
 @Component({
     selector: 'app-profile',
     standalone: true,
@@ -23,7 +25,7 @@ import { LhdnConnectionComponent } from './lhdn-connection/lhdn-connection.compo
     styleUrls: ['./profile.component.css'],
 })
 export class ProfileComponent implements OnInit {
-    activeSection = signal<'profile' | 'company' | 'invoice' | 'lhdn'>('profile');
+    activeSection = signal<Section>('profile');
     savingProfile = signal(false);
     savingCompany = signal(false);
     savingInvoice = signal(false);
@@ -38,12 +40,25 @@ export class ProfileComponent implements OnInit {
     readonly lhdn = inject(LhdnLookupService);
 
     private readonly http = inject(HttpClient);
+    private readonly host = inject(ElementRef<HTMLElement>);
+    private readonly destroyRef = inject(DestroyRef);
+
+    /** The page scrolls inside the app shell's <main class="page-content">, not the window. */
+    private scroller: HTMLElement | null = null;
+    /** True while a click on the nav is scrolling the page: the clicked item stays highlighted. */
+    private navScrolling = false;
+    private navTimer: ReturnType<typeof setTimeout> | undefined;
     private readonly fb = inject(FormBuilder);
     private readonly api = '/api';
 
     currentUser = computed(() => this.auth.currentUser());
     isAdmin = computed(() => ['admin','super_admin'].includes(this.currentUser()?.role ?? ''));
     canEditCompany = computed(() => this.isAdmin() || this.perms.canManageCompanies());
+
+    roleLabel = computed(() => {
+        const r = this.currentUser()?.role;
+        return r === 'super_admin' ? 'Owner · Super Admin' : r === 'admin' ? 'Admin' : 'Staff Officer';
+    });
 
     initials = computed(() => {
         const name = this.currentUser()?.name ?? '';
@@ -138,6 +153,25 @@ export class ProfileComponent implements OnInit {
         { value: 'PREFIX-NNNN', label: 'INV-0001' },
         { value: 'YYYYMMDD-NNNN', label: '20240115-0001' },
     ];
+
+    constructor() {
+        // Browser only (the app also renders on the server): follow the scroll
+        // so the nav highlights the section being read.
+        afterNextRender(() => {
+            const host = this.host.nativeElement as HTMLElement;
+            this.scroller = host.closest('.page-content') as HTMLElement | null;
+            const target: HTMLElement | Window = this.scroller ?? window;
+            const onScroll = () => this.onScroll();
+            target.addEventListener('scroll', onScroll, { passive: true });
+            window.addEventListener('resize', onScroll, { passive: true });
+            this.destroyRef.onDestroy(() => {
+                target.removeEventListener('scroll', onScroll);
+                window.removeEventListener('resize', onScroll);
+                clearTimeout(this.navTimer);
+            });
+            this.spy();
+        });
+    }
 
     ngOnInit() {
         this.loadProfile();
@@ -261,10 +295,70 @@ export class ProfileComponent implements OnInit {
         });
     }
 
-    scrollTo(section: 'profile' | 'company' | 'invoice' | 'lhdn') {
+    scrollTo(section: Section) {
         this.activeSection.set(section);
+        this.revealActiveChip();
         const el = document.getElementById(`section-${section}`);
-        el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (!el) return;
+        // Hold the clicked item until the smooth scroll settles; otherwise the
+        // spy would flick through every section passed on the way.
+        this.navScrolling = true;
+        this.releaseNavSoon(900);       // also releases when there is nothing to scroll
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    private onScroll() {
+        if (this.navScrolling) { this.releaseNavSoon(150); return; }
+        this.spy();
+    }
+
+    private releaseNavSoon(ms: number) {
+        clearTimeout(this.navTimer);
+        this.navTimer = setTimeout(() => { this.navScrolling = false; }, ms);
+    }
+
+    /**
+     * The section being read is the last one whose top has passed a line a
+     * little below the top of the scrolling area. At the very bottom the last
+     * section wins, since a short last section may never reach that line.
+     */
+    private spy() {
+        const sections: Section[] = ['profile', 'company', 'invoice', 'lhdn'];
+        const present = sections
+            .map((id) => ({ id, el: document.getElementById(`section-${id}`) }))
+            .filter((s): s is { id: Section; el: HTMLElement } => !!s.el);
+        if (!present.length) return;
+
+        const sc = this.scroller;
+        const top = sc ? sc.getBoundingClientRect().top : 0;
+        const height = sc ? sc.clientHeight : window.innerHeight;
+        const line = top + Math.min(160, height * 0.3);
+
+        let current = present[0].id;
+        for (const s of present) {
+            if (s.el.getBoundingClientRect().top <= line) current = s.id;
+        }
+        const atBottom = sc
+            ? sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4
+            : window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4;
+        if (atBottom && (sc ? sc.scrollTop : window.scrollY) > 0) current = present[present.length - 1].id;
+
+        if (current !== this.activeSection()) {
+            this.activeSection.set(current);
+            this.revealActiveChip();
+        }
+    }
+
+    /** On a narrow screen the nav is a sideways row: keep the highlighted chip in view. */
+    private revealActiveChip() {
+        setTimeout(() => {
+            const host = this.host.nativeElement as HTMLElement;
+            const nav = host.querySelector('.profile-nav nav') as HTMLElement | null;
+            const chip = nav?.querySelector('.nav-item.active') as HTMLElement | null;
+            if (!nav || !chip || nav.scrollWidth <= nav.clientWidth) return;
+            const left = chip.offsetLeft - (nav.clientWidth - chip.offsetWidth) / 2;
+            nav.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+        });
     }
 
     private showSuccess(msg: string) {

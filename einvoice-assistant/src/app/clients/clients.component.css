@@ -552,3 +552,35 @@
     -webkit-overflow-scrolling: touch;
   }
 }
+
+
+/* ── LHDN's answer on the client's TIN ── */
+.tin-badge {
+  display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0;
+  padding: 1px 7px 1px 5px; border-radius: 999px;
+  font-size: 0.66rem; font-weight: 700; letter-spacing: 0.02em;
+}
+.tin-badge .material-icons { font-size: 12px !important; }
+.tin-ok  { background: #dcfce7; color: #15803d; }
+.tin-bad { background: #fee2e2; color: #b91c1c; }
+
+.tin-check {
+  display: flex; align-items: flex-start; gap: 10px;
+  margin: 2px 0 14px; padding: 11px 12px; border-radius: 10px;
+  background: #f9fafb; border: 1px solid #e5e7eb; font-size: 0.78rem; color: #4b5563;
+}
+.tin-check-ok  { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
+.tin-check-bad { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.tin-check-icon { font-size: 18px !important; margin-top: 1px; flex-shrink: 0; }
+.tin-check-body { flex: 1; min-width: 0; line-height: 1.45; }
+.tin-check-title { font-weight: 700; margin-bottom: 2px; }
+.tin-check-err { margin-top: 6px; color: #b91c1c; font-weight: 600; }
+.tin-check-btn {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 8px;
+  height: 30px; padding: 0 10px; border-radius: 8px;
+  border: 1px solid #d1d5db; background: #fff; color: #374151;
+  font: inherit; font-size: 0.75rem; font-weight: 600; cursor: pointer;
+}
+.tin-check-btn:hover:not(:disabled) { background: #f3f4f6; }
+.tin-check-btn:disabled { opacity: 0.6; cursor: default; }
+.tin-check-btn .material-icons { font-size: 15px !important; }

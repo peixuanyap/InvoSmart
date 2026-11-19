@@ -7,6 +7,7 @@ export const getClientsByCompanyService = async (companyId, search = '', categor
             c.registration_type, c.registration_no, c.sst, c.msic_code,
             c.phone, c.email, c.notes, c.is_active, c.total_invoices,
             c.address_id, c.created_by, c.created_at, c.updated_at,
+            c.tin_validated, c.tin_validated_at, c.tin_validation_message,
             a.add_line1, a.add_line2, a.add_line3,
             a.city, a.state, a.postcode, a.country
         FROM clients c

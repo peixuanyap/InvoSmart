@@ -3,7 +3,9 @@ import { buildUblJson } from "./ublBuilder.js";
 import { signDocument, isSigningConfigured } from "./signatureService.js";
 import crypto from "crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { resolveCredentials, describeCredentials } from "./lhdnCredentials.js";
+import { resolveCredentials, describeCredentials, recordCheck } from "./lhdnCredentials.js";
+
+const ACCEPTED_MESSAGE = "MyInvois accepted the Client ID and Secret.";
 import dotenv from "dotenv";
 dotenv.config();
 
@@ -106,12 +108,19 @@ export const getAccessToken = async () => {
       `✓ LHDN token received (company ${creds.companyId}), expires:`,
       new Date(fresh.expiresAt).toISOString(),
     );
+    // A real round trip (not a cached token): MyInvois accepts them.
+    await recordCheck(creds.companyId, true, ACCEPTED_MESSAGE);
     return fresh.token;
   } catch (error) {
     console.error(
       "✗ Error fetching LHDN access token:",
       error.response?.data || error.message,
     );
+    // Only a refusal says something about the credentials; a network
+    // failure says nothing, so the last answer stands.
+    if ([400, 401].includes(error.response?.status)) {
+      await recordCheck(creds.companyId, false, explainTokenError(error));
+    }
     throw error;
   }
 };
@@ -135,33 +144,37 @@ export const explainTokenError = (e) => {
  */
 export const checkConnection = async ({ test = false } = {}) => {
   const companyId = currentCompanyId();
-  const info = await describeCredentials(companyId);
+  const { lastCheck, ...info } = await describeCredentials(companyId);
   const configured = info.source !== "none";
+  // Without a test, the panel shows the last answer MyInvois gave (stored),
+  // so it does not fall back to "Not tested" on every reload.
   const out = {
     ...info,
     configured,
-    tested: false,
-    ok: null,
-    message:
-      info.source === "company"
-        ? "This company's own Client ID and Secret are saved."
-        : "No Client ID and Secret yet, so this company cannot submit to LHDN. The company owner can add them below.",
+    tested: Boolean(configured && lastCheck),
+    ok: configured && lastCheck ? lastCheck.ok : null,
+    checkedAt: configured && lastCheck ? lastCheck.at : null,
+    message: !configured
+      ? "No Client ID and Secret yet, so this company cannot submit to LHDN. The company owner can add them below."
+      : lastCheck?.message || "This company's own Client ID and Secret are saved. Press Test connection to check them with MyInvois.",
   };
   if (!test || !configured) return out;
   try {
     clearTokenCache(companyId ?? undefined); // a real round trip, not a cached token
-    await getAccessToken();
+    await getAccessToken();                   // records the answer (recordCheck)
     const creds = await resolveCredentials(companyId);
     const expiresAt = tokens.get(tokenKey(creds))?.expiresAt;
     return {
       ...out,
       tested: true,
       ok: true,
-      message: "MyInvois accepted the Client ID and Secret.",
+      checkedAt: new Date().toISOString(),
+      message: ACCEPTED_MESSAGE,
       tokenExpiresAt: expiresAt ? new Date(expiresAt).toISOString() : undefined,
     };
   } catch (e) {
-    return { ...out, tested: true, ok: false, message: explainTokenError(e) };
+    // A refusal was recorded by getAccessToken; an unreachable MyInvois was not.
+    return { ...out, tested: true, ok: false, checkedAt: new Date().toISOString(), message: explainTokenError(e) };
   }
 };
 
@@ -180,14 +193,15 @@ const TIN_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
  * Validates a TIN against LHDN.
  * @returns {Promise<{ valid: boolean, cached: boolean, message: string }>}
  */
-export const validateTaxpayer = async (tin, idType, idValue) => {
-  const key = `${tin}|${idType}|${idValue}`.toUpperCase();
-  const hit = tinCache.get(key);
+export const validateTaxpayer = async (tin, idType, idValue, { fresh = false } = {}) => {
+  // The token first: it settles which MyInvois this company uses, and a TIN
+  // found in the sandbox says nothing about production (or the reverse).
+  const token = await getAccessToken();
+  const key = `${baseUrl()}|${tin}|${idType}|${idValue}`.toUpperCase();
+  const hit = fresh ? null : tinCache.get(key);
   if (hit && Date.now() - hit.at < TIN_CACHE_TTL_MS) {
     return { ...hit.result, cached: true };
   }
-
-  const token = await getAccessToken();
   try {
     await axios.get(
       `${baseUrl()}/api/v1.0/taxpayer/validate/${encodeURIComponent(tin)}`,

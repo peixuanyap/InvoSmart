@@ -260,6 +260,12 @@ const migrations = [
         updated_at          TIMESTAMP NOT NULL DEFAULT NOW()
     )`,
 
+    // The last answer MyInvois gave to these credentials, so the LHDN
+    // Connection panel still says "Connected" after a reload or a restart.
+    `ALTER TABLE company_lhdn_credentials ADD COLUMN IF NOT EXISTS last_check_ok BOOLEAN`,
+    `ALTER TABLE company_lhdn_credentials ADD COLUMN IF NOT EXISTS last_check_at TIMESTAMP`,
+    `ALTER TABLE company_lhdn_credentials ADD COLUMN IF NOT EXISTS last_check_message TEXT`,
+
 ];
 
 const runMigrations = async () => {

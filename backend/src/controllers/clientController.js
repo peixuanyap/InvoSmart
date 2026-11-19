@@ -36,24 +36,38 @@ const handleResponse = (res, statusCode, message, data = null) => {
  * Reserved general TINs (EI000000000x0) are placeholders for parties with no
  * TIN of their own, so there is nothing to validate against.
  */
-const cacheTinVerdict = async (clientId, { tin, registrationType, registrationNo }) => {
-  const value = String(tin || "").trim().toUpperCase();
-  if (!value || RESERVED_TINS.has(value)) return;
-  if (!registrationNo) return;
+const storeTinVerdict = (clientId, valid, message) =>
+  pool.query(
+    `UPDATE clients
+        SET tin_validated = $1,
+            tin_validated_at = CASE WHEN $1::boolean IS NULL THEN NULL ELSE NOW() END,
+            tin_validation_message = $2
+      WHERE id = $3`,
+    [valid, message, clientId],
+  );
 
+/** What LHDN is asked about a client: null when there is nothing to ask. */
+const tinQuestion = ({ tin, registrationType, registrationNo }) => {
+  const value = String(tin || "").trim().toUpperCase();
+  if (!value || RESERVED_TINS.has(value) || !registrationNo) return null;
+  return {
+    tin: value,
+    idType: String(registrationType || "BRN").toUpperCase(),
+    idValue: String(registrationNo).trim(),
+  };
+};
+
+const cacheTinVerdict = async (clientId, identity) => {
+  const q = tinQuestion(identity);
   try {
-    const idType = String(registrationType || "BRN").toUpperCase();
-    const result = await validateTaxpayer(value, idType, registrationNo);
-    await pool.query(
-      `UPDATE clients
-          SET tin_validated = $1,
-              tin_validated_at = NOW(),
-              tin_validation_message = $2
-        WHERE id = $3`,
-      [result.valid, result.message || null, clientId],
-    );
+    // The previous answer was about the old TIN / ID number: it no longer
+    // applies, whether or not LHDN can be asked again right now.
+    await storeTinVerdict(clientId, null, null);
+    if (!q) return;
+    const result = await validateTaxpayer(q.tin, q.idType, q.idValue);
+    await storeTinVerdict(clientId, result.valid, result.message || null);
     console.log(
-      `  TIN ${value}: ${result.valid ? "valid" : "INVALID"}` +
+      `  TIN ${q.tin}: ${result.valid ? "valid" : "INVALID"}` +
       `${result.cached ? " (cached)" : ""} — ${result.message}`,
     );
   } catch (err) {
@@ -152,6 +166,7 @@ export const createClient = async (req, res, next) => {
 export const updateClient = async (req, res, next) => {
     try {
         const id = parseInt(req.params.id);
+        const before = await getClientByIdService(id, req.user.company_id);
 
         const updated = await updateClientService(
             id, req.user.company_id, req.body
@@ -163,7 +178,11 @@ export const updateClient = async (req, res, next) => {
         // Re-validate only when an identity field actually changed, so editing
         // a phone number does not spend an LHDN call.
         const { tin, registrationType, registrationNo } = req.body;
-        if (tin || registrationNo) {
+        const identityChanged =
+            (tin !== undefined && String(tin ?? '').trim().toUpperCase() !== String(before?.tin ?? '').trim().toUpperCase()) ||
+            (registrationType !== undefined && String(registrationType ?? '') !== String(before?.registration_type ?? '')) ||
+            (registrationNo !== undefined && String(registrationNo ?? '').trim() !== String(before?.registration_no ?? '').trim());
+        if (identityChanged || before?.tin_validated == null) {
             cacheTinVerdict(id, {
                 tin: tin ?? updated.tin,
                 registrationType: registrationType ?? updated.registration_type,
@@ -172,6 +191,44 @@ export const updateClient = async (req, res, next) => {
         }
 
         handleResponse(res, 200, 'Client updated', updated);
+    } catch (error) { next(error); }
+};
+
+// ── POST /api/clients/:id/verify-tin ──────────────────────────────────────────
+// Asks LHDN now ("Check with LHDN" on the client) and waits for the answer,
+// skipping the cache: the user may just have fixed the TIN on the portal side.
+export const verifyClientTin = async (req, res, next) => {
+    try {
+        const id = parseInt(req.params.id);
+        const client = await getClientByIdService(id, req.user.company_id);
+        if (!client) return handleResponse(res, 404, 'Client not found');
+
+        const q = tinQuestion({
+            tin: client.tin,
+            registrationType: client.registration_type,
+            registrationNo: client.registration_no,
+        });
+        if (!q) {
+            await storeTinVerdict(id, null, null);
+            return handleResponse(res, 200, 'Nothing to check: this client uses a general TIN or has no ID number', {
+                tin_validated: null, tin_validated_at: null, tin_validation_message: null,
+            });
+        }
+
+        let result;
+        try {
+            result = await validateTaxpayer(q.tin, q.idType, q.idValue, { fresh: true });
+        } catch (err) {
+            // No credentials, LHDN down, throttled: say so, keep the last answer.
+            return handleResponse(res, 503, `LHDN could not be asked: ${err.message}`);
+        }
+        await storeTinVerdict(id, result.valid, result.message || null);
+        const fresh = await getClientByIdService(id, req.user.company_id);
+        handleResponse(res, 200, result.valid ? 'LHDN confirmed this TIN' : 'LHDN did not accept this TIN', {
+            tin_validated: fresh.tin_validated,
+            tin_validated_at: fresh.tin_validated_at,
+            tin_validation_message: fresh.tin_validation_message,
+        });
     } catch (error) { next(error); }
 };
 

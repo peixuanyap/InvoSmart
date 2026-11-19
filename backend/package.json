@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
+    "test:integration": "node --test --test-concurrency=1 integration/api.int.js",
     "start": "node src/index.js",
     "dev": "nodemon src/index.js"
   },

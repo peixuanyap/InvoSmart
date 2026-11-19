@@ -7,7 +7,8 @@ import {
     updateClient,
     deleteClient,
     getRemovedClients,
-    restoreClient
+    restoreClient,
+    verifyClientTin
 } from '../controllers/clientController.js';
 
 import { requireAdmin, requireAuth } from '../middlewares/authMiddleware.js';
@@ -23,6 +24,7 @@ router.patch('/:id/restore', requireAuth, requireAdmin, restoreClient);
 router.get( '/:id', requireAuth, can('can_view_history'), getClientById);
 router.post('/', requireAuth, can('can_upload'), createClient);
 router.put( '/:id', requireAuth, can('can_upload'), updateClient);
+router.post('/:id/verify-tin', requireAuth, can('can_upload'), verifyClientTin);
 router.delete('/:id', requireAuth, can('can_upload'), deleteClient);
 
 export default router;

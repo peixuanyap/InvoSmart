@@ -75,7 +75,8 @@ const rowFor = async (companyId) => {
   if (!companyId) return null;
   const { rows } = await pool.query(
     `SELECT c.company_id, c.environment, c.client_id, c.client_secret1_enc, c.client_secret2_enc,
-            c.updated_at, u.name AS updated_by_name
+            c.updated_at, c.last_check_ok, c.last_check_at, c.last_check_message,
+            u.name AS updated_by_name
        FROM company_lhdn_credentials c
        LEFT JOIN users u ON u.id = c.updated_by
       WHERE c.company_id = $1`,
@@ -111,9 +112,12 @@ export const describeCredentials = async (companyId) => {
       hasSecondSecret: Boolean(row.client_secret2_enc),
       updatedAt: row.updated_at,
       updatedBy: row.updated_by_name || null,
+      lastCheck: row.last_check_at
+        ? { ok: row.last_check_ok, at: row.last_check_at, message: row.last_check_message }
+        : null,
     };
   }
-  return { source: "none", environment: "not_configured", clientId: null, hasSecondSecret: false, updatedAt: null, updatedBy: null };
+  return { source: "none", environment: "not_configured", clientId: null, hasSecondSecret: false, updatedAt: null, updatedBy: null, lastCheck: null };
 };
 
 /** Checks what the owner typed. Returns the cleaned values or throws a 400. */
@@ -131,20 +135,49 @@ export const cleanCredentialInput = ({ environment, clientId, clientSecret1, cli
   return { environment: env, clientId: id, secret1: s1, secret2: s2 || null };
 };
 
-export const saveCredentials = async (companyId, userId, { environment, clientId, secret1, secret2 }) => {
+/**
+ * Saves (or replaces) a company's credentials. `check` is what MyInvois said
+ * when they were tried just before saving ({ ok, message }), or null when it
+ * could not be reached; new credentials never inherit the old ones' result.
+ */
+export const saveCredentials = async (companyId, userId, { environment, clientId, secret1, secret2 }, check = null) => {
   await pool.query(
     `INSERT INTO company_lhdn_credentials
-       (company_id, environment, client_id, client_secret1_enc, client_secret2_enc, updated_by, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, NOW())
+       (company_id, environment, client_id, client_secret1_enc, client_secret2_enc, updated_by, updated_at,
+        last_check_ok, last_check_at, last_check_message)
+     VALUES ($1, $2, $3, $4, $5, $6, NOW(), $7::boolean, CASE WHEN $7::boolean IS NULL THEN NULL ELSE NOW() END, $8)
      ON CONFLICT (company_id) DO UPDATE SET
        environment = EXCLUDED.environment,
        client_id = EXCLUDED.client_id,
        client_secret1_enc = EXCLUDED.client_secret1_enc,
        client_secret2_enc = EXCLUDED.client_secret2_enc,
        updated_by = EXCLUDED.updated_by,
-       updated_at = NOW()`,
-    [companyId, environment, clientId, encryptSecret(secret1), secret2 ? encryptSecret(secret2) : null, userId],
+       updated_at = NOW(),
+       last_check_ok = EXCLUDED.last_check_ok,
+       last_check_at = EXCLUDED.last_check_at,
+       last_check_message = EXCLUDED.last_check_message`,
+    [companyId, environment, clientId, encryptSecret(secret1), secret2 ? encryptSecret(secret2) : null, userId,
+     check ? check.ok : null, check ? check.message : null],
   );
+};
+
+/**
+ * Records MyInvois's answer to a company's credentials: a Test connection, or
+ * any real token request the system makes (submitting, the background checks).
+ * Best effort: a failure to record never fails the call that asked.
+ */
+export const recordCheck = async (companyId, ok, message) => {
+  if (!companyId) return;
+  try {
+    await pool.query(
+      `UPDATE company_lhdn_credentials
+          SET last_check_ok = $2, last_check_at = NOW(), last_check_message = $3
+        WHERE company_id = $1`,
+      [companyId, ok, message],
+    );
+  } catch (e) {
+    console.warn(`Could not record the LHDN connection check for company ${companyId}: ${e.message}`);
+  }
 };
 
 export const deleteCredentials = async (companyId) => {

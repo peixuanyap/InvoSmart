@@ -187,8 +187,11 @@ export interface LhdnConnection {
   configured: boolean;
   clientId: string | null;
   hasSecondSecret: boolean;
+  /** True once MyInvois has answered for these credentials (kept in the database). */
   tested: boolean;
   ok: boolean | null;
+  /** When MyInvois last answered: a Test connection, the save, or any real token request. */
+  checkedAt?: string | null;
   message: string;
   tokenExpiresAt?: string;
   signing: {

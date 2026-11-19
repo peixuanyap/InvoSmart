@@ -1,11 +1,34 @@
 <!-- profile.component.html -->
 <div class="page-wrap">
 
-  <!-- ── Page title ─────────────────────────────────────────── -->
-  <div class="page-header">
-    <h1 class="page-title">Profile</h1>
-    <p class="page-sub">Manage your account and company information</p>
-  </div>
+  <!-- ── Header: who is signed in, for which company ───────── -->
+  <header class="hero">
+    <div class="hero-avatar">{{ initials() }}</div>
+    <div class="hero-main">
+      <div class="hero-eyebrow">Settings</div>
+      <h1 class="hero-name">{{ currentUser()?.name || 'Your profile' }}</h1>
+      <div class="hero-meta">
+        <span class="hero-chip role-{{ currentUser()?.role }}">
+          <span class="material-icons">verified_user</span>{{ roleLabel() }}
+        </span>
+        <span class="hero-chip">
+          <span class="material-icons">mail</span>{{ currentUser()?.email }}
+        </span>
+      </div>
+    </div>
+    @if (f2('name')?.value) {
+      <div class="hero-company">
+        <span class="material-icons hero-company-icon">apartment</span>
+        <div>
+          <div class="hero-company-name">{{ f2('name')?.value }}</div>
+          <div class="hero-company-sub">
+            TIN {{ f2('tin')?.value || '—' }}
+            @if (f2('registrationNo')?.value) { · Reg. {{ f2('registrationNo')?.value }} }
+          </div>
+        </div>
+      </div>
+    }
+  </header>
 
   <!-- Success / Error banners -->
   @if (successMsg()) {
@@ -23,29 +46,34 @@
 
   <div class="profile-layout">
 
-    <!-- ══ LEFT: Sticky nav ══════════════════════════════════ -->
+    <!-- ══ LEFT: Sticky nav, follows the scroll ═══════════════ -->
     <aside class="profile-nav">
+      <div class="nav-caption">On this page</div>
       <nav>
-        <button class="nav-item" [class.active]="activeSection() === 'profile'"
+        <button type="button" class="nav-item" [class.active]="activeSection() === 'profile'"
+                [attr.aria-current]="activeSection() === 'profile' ? 'true' : null"
                 (click)="scrollTo('profile')">
-          <span class="material-icons nav-icon">person</span>
-          Profile
+          <span class="nav-tile"><span class="material-icons">person</span></span>
+          <span class="nav-text"><span class="nav-title">Profile</span><span class="nav-sub">Your name and sign-in</span></span>
         </button>
-        <button class="nav-item" [class.active]="activeSection() === 'company'"
+        <button type="button" class="nav-item" [class.active]="activeSection() === 'company'"
+                [attr.aria-current]="activeSection() === 'company' ? 'true' : null"
                 (click)="scrollTo('company')">
-          <span class="material-icons nav-icon">business</span>
-          Company
+          <span class="nav-tile"><span class="material-icons">business</span></span>
+          <span class="nav-text"><span class="nav-title">Company</span><span class="nav-sub">Printed on every e-Invoice</span></span>
         </button>
-        <button class="nav-item" [class.active]="activeSection() === 'invoice'"
+        <button type="button" class="nav-item" [class.active]="activeSection() === 'invoice'"
+                [attr.aria-current]="activeSection() === 'invoice' ? 'true' : null"
                 (click)="scrollTo('invoice')">
-          <span class="material-icons nav-icon">receipt_long</span>
-          Invoice Templates
+          <span class="nav-tile"><span class="material-icons">receipt_long</span></span>
+          <span class="nav-text"><span class="nav-title">Invoice Templates</span><span class="nav-sub">Numbering, tax, payment</span></span>
         </button>
         @if (isAdmin()) {
-          <button class="nav-item" [class.active]="activeSection() === 'lhdn'"
+          <button type="button" class="nav-item" [class.active]="activeSection() === 'lhdn'"
+                  [attr.aria-current]="activeSection() === 'lhdn' ? 'true' : null"
                   (click)="scrollTo('lhdn')">
-            <span class="material-icons nav-icon">cloud_sync</span>
-            LHDN Connection
+            <span class="nav-tile"><span class="material-icons">cloud_sync</span></span>
+            <span class="nav-text"><span class="nav-title">LHDN Connection</span><span class="nav-sub">MyInvois API, signature</span></span>
           </button>
         }
       </nav>
@@ -57,20 +85,12 @@
       <!-- ════════════════════════════════════════════════════
            SECTION 1 — User Profile
       ════════════════════════════════════════════════════ -->
-      <div class="profile-card" id="section-profile">
-        <div class="section-title">User Profile</div>
-
-        <!-- Avatar + role badge -->
-        <div class="avatar-row">
-          <div class="avatar-circle">{{ initials() }}</div>
+      <section class="profile-card" id="section-profile">
+        <div class="card-head">
+          <!--<span class="card-icon"><span class="material-icons">person</span></span>-->
           <div>
-            <div class="avatar-name">{{ currentUser()?.name }}</div>
-            <div class="avatar-email">{{ currentUser()?.email }}</div>
-            <span class="role-badge role-{{ currentUser()?.role }}">
-              {{ currentUser()?.role === 'super_admin' ? 'Super Admin'
-                : currentUser()?.role === 'admin' ? 'Admin'
-                : 'Staff Officer' }}
-            </span>
+            <h2 class="section-title">User Profile</h2>
+            <p class="section-sub">How your name appears to your team and on documents you create.</p>
           </div>
         </div>
 
@@ -111,13 +131,19 @@
           </div>
 
         </form>
-      </div>
+      </section>
 
       <!-- ════════════════════════════════════════════════════
            SECTION 2 — Company Information
       ════════════════════════════════════════════════════ -->
-      <div class="profile-card" id="section-company">
-        <div class="section-title">Company Information</div>
+      <section class="profile-card" id="section-company">
+        <div class="card-head">
+          <!--<span class="card-icon"><span class="material-icons">business</span></span>-->
+          <div>
+            <h2 class="section-title">Company Information</h2>
+            <p class="section-sub">The supplier details LHDN checks on every e-Invoice you send.</p>
+          </div>
+        </div>
 
         @if (!canEditCompany()) {
           <div class="info-box info-amber">
@@ -127,13 +153,13 @@
         }
 
         <form [formGroup]="companyForm" (ngSubmit)="saveCompany()" novalidate>
+          <div class="subsection-label"><span class="material-icons">badge</span>Identity</div>
           <div class="field-group">
             <label class="field-label">Company Name <span class="req">*</span></label>
             <input formControlName="name" type="text"
                    placeholder="e.g. My Company Sdn Bhd"
                    class="field-input" [class.field-input-err]="inv2('name')"
                    [attr.readonly]="!canEditCompany() || null">
-              @if (inv2('name')) { <span class="field-hint-err">{{ err2('name') }}</span> }
             @if (inv2('name')) { <span class="field-hint-err">{{ err2('name') }}</span> }
           </div>
 
@@ -182,6 +208,8 @@
               </label>
             </div>
           </div>
+
+          <div class="subsection-label"><span class="material-icons">account_balance</span>Tax &amp; business activity</div>
 
           <div class="field-row-2">
             <div class="field-group">
@@ -281,6 +309,8 @@
             }
           </div>
 
+          <div class="subsection-label"><span class="material-icons">call</span>Contact</div>
+
           <div class="field-row-2">
             <div class="field-group">
               <label class="field-label">Phone</label>
@@ -300,7 +330,7 @@
             </div>
           </div>
 
-          <div class="subsection-label">Address</div>
+          <div class="subsection-label"><span class="material-icons">place</span>Address</div>
 
           <div class="field-group">
             <label class="field-label">Address Line 1</label>
@@ -379,13 +409,19 @@
           }
 
         </form>
-      </div>
+      </section>
 
       <!-- ════════════════════════════════════════════════════
            SECTION 3 — Invoice Settings
       ════════════════════════════════════════════════════ -->
-      <div class="profile-card" id="section-invoice">
-        <div class="section-title">Invoice Settings</div>
+      <section class="profile-card" id="section-invoice">
+        <div class="card-head">
+          <!--<span class="card-icon"><span class="material-icons">receipt_long</span></span>-->
+          <div>
+            <h2 class="section-title">Invoice Settings</h2>
+            <p class="section-sub">Defaults filled in on every new invoice. Each invoice can still change them.</p>
+          </div>
+        </div>
 
         @if (!isAdmin()) {
           <div class="info-box info-amber">
@@ -396,7 +432,7 @@
 
         <form [formGroup]="invoiceForm" (ngSubmit)="saveInvoice()" novalidate>
 
-          <div class="subsection-label">Currency &amp; Numbering</div>
+          <div class="subsection-label"><span class="material-icons">tag</span>Currency &amp; numbering</div>
 
           <div class="field-row-2">
             <div class="field-group">
@@ -432,7 +468,7 @@
             </span>
           </div>
 
-          <div class="subsection-label">Tax Defaults (LHDN)</div>
+          <div class="subsection-label"><span class="material-icons">percent</span>Tax defaults (LHDN)</div>
 
           <div class="field-row-2">
             <div class="field-group">
@@ -454,7 +490,7 @@
             </div>
           </div>
 
-          <div class="subsection-label">Payment Defaults</div>
+          <div class="subsection-label"><span class="material-icons">payments</span>Payment defaults</div>
 
           <div class="field-row-2">
             <div class="field-group">
@@ -476,7 +512,7 @@
             </div>
           </div>
 
-          <div class="subsection-label">Submission Settings</div>
+          <div class="subsection-label"><span class="material-icons">send</span>Submission</div>
 
           <div class="toggles-box">
             <div class="toggle-row">
@@ -524,16 +560,22 @@
           }
 
         </form>
-      </div>
+      </section>
 
       <!-- ════════════════════════════════════════════════════
            SECTION 4 — LHDN Connection (admins)
       ════════════════════════════════════════════════════ -->
       @if (isAdmin()) {
-        <div class="profile-card" id="section-lhdn">
-          <div class="section-title">LHDN Connection</div>
+        <section class="profile-card" id="section-lhdn">
+          <div class="card-head">
+            <!--<span class="card-icon"><span class="material-icons">cloud_sync</span></span>-->
+            <div>
+              <h2 class="section-title">LHDN Connection</h2>
+              <p class="section-sub">How this company signs in to MyInvois and how documents are sent.</p>
+            </div>
+          </div>
           <app-lhdn-connection />
-        </div>
+        </section>
       }
 
     </div>

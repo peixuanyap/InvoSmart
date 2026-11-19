@@ -150,17 +150,27 @@
 .cl-count{ font-size:0.8rem; font-weight:700; color:var(--gray-900); flex-shrink:0; }
 
 /* ── Bottom row (attention + recent) ── */
-.charts-row-2 { display:grid; grid-template-columns:1fr 1.4fr; gap:14px; }
+.charts-row-2 { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); gap:14px; }
 
 /* ── Attention list ── */
 .badge-red { background:#FEE2E2; color:#991B1B; border-radius:20px; padding:2px 9px; font-size:0.73rem; font-weight:700; }
-.attn-list { display:flex; flex-direction:column; }
-.attn-row  { display:flex; align-items:center; gap:10px; padding:11px 0; border-bottom:1px solid var(--gray-100); }
+/* The card keeps the height of its row; a long list scrolls inside it. */
+.attn-card { display:flex; flex-direction:column; min-width:0; }
+.attn-list { display:flex; flex-direction:column; flex:1; min-height:0; max-height:340px; overflow-y:auto; padding-right:4px; }
+.attn-row  { display:flex; align-items:center; gap:12px; padding:11px 0; min-height:62px; border-bottom:1px solid var(--gray-100); }
 .attn-row:last-child { border-bottom:none; }
-.attn-id     { font-size:0.82rem; font-weight:700; color:var(--indigo); }
-.attn-client { font-size:0.73rem; color:var(--gray-500); }
-.attn-mid    { flex:1; }
-.attn-reason { font-size:0.72rem; color:var(--gray-500); margin-top:2px; }
+/* Fixed-width first column; anything longer ends in "…" (full text on hover). */
+.attn-who    { flex:0 0 150px; min-width:0; }
+.attn-id     { font-size:0.82rem; font-weight:700; color:var(--indigo); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.attn-client { font-size:0.73rem; color:var(--gray-500); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.attn-mid    { flex:1; min-width:0; }
+.attn-reason {
+  font-size:0.72rem; color:var(--gray-500); margin-top:3px; line-height:1.4;
+  /* At most two lines; a long LHDN message or URL ends in "…". */
+  display:-webkit-box; -webkit-line-clamp:2; line-clamp:2; -webkit-box-orient:vertical;
+  overflow:hidden; overflow-wrap:anywhere;
+}
+.btn-fix     { flex-shrink:0; }
 
 .attn-badge {
   display:inline-block; padding:2px 8px; border-radius:10px;

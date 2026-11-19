@@ -472,3 +472,33 @@ describe("validateInvoiceForSubmission", () => {
     assert.ok(warningFields(validate({ notes: "x".repeat(310 * 1024) })).includes("lines"));
   });
 });
+
+// ── LHDN's own answer on the client's TIN ───────────────────────────────────
+describe("a client TIN LHDN has refused", () => {
+  it("stops the document before it reaches LHDN, with what to do", () => {
+    const res = validate({ client_tin_validated: false, client_tin_message: "TIN not found, or it does not match the supplied ID number" });
+    const e = res.errors.find((x) => x.field === "client_tin");
+    assert.ok(e, "expected a client_tin error");
+    assert.match(e.message, /Buyer TIN C20880050010 was refused by LHDN: TIN not found/);
+    assert.match(e.message, /Search TIN/);
+    assert.equal(res.valid, false);
+  });
+
+  it("does not stop a TIN LHDN accepted, or one not checked yet", () => {
+    assert.ok(!errorFields(validate({ client_tin_validated: true })).includes("client_tin"));
+    assert.ok(!errorFields(validate({ client_tin_validated: null })).includes("client_tin"));
+    assert.ok(!errorFields(validate({})).includes("client_tin"));
+  });
+
+  it("names the supplier on a self-billed document", () => {
+    const res = validate({ type_code: "11", client_tin_validated: false });
+    const e = res.errors.find((x) => x.field === "client_tin");
+    assert.ok(e);
+    assert.match(e.message, /^Supplier TIN/);
+  });
+
+  it("ignores a stale refusal once the client carries a general TIN", () => {
+    const res = validate({ client_tin: GENERAL_TINS.FOREIGN_BUYER, client_category: "foreign_company", client_tin_validated: false });
+    assert.ok(!errorFields(res).includes("client_tin"));
+  });
+});

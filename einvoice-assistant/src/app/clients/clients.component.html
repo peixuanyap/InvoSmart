@@ -207,6 +207,18 @@
               <div class="meta-row">
                 <span class="material-icons meta-icon">badge</span>
                 <span class="meta-val">{{ client.tin }}</span>
+                @switch (tinStatus(client)) {
+                  @case ('ok') {
+                    <span class="tin-badge tin-ok" title="LHDN found this TIN for the client's ID number">
+                      <span class="material-icons">verified</span>LHDN
+                    </span>
+                  }
+                  @case ('bad') {
+                    <span class="tin-badge tin-bad" [title]="client.tin_validation_message || 'LHDN did not accept this TIN'">
+                      <span class="material-icons">error</span>Not found
+                    </span>
+                  }
+                }
               </div>
             }
           </div>
@@ -270,7 +282,7 @@
 
         <div class="view-grid">
 
-          <!-- Column 1: Identity + Contact -->
+          <!-- Column 1: Identity -->
           <div class="view-section">
 
             <div class="view-section-title">Identity</div>
@@ -278,6 +290,46 @@
               <span class="view-label">TIN</span>
               <span class="view-value">{{ viewingClient()!.tin || '—' }}</span>
             </div>
+
+            <!-- LHDN's answer on this TIN (asked when the client is saved) -->
+            @let ts = tinStatus(viewingClient());
+            @if (ts !== 'none') {
+              <div class="tin-check" [class.tin-check-ok]="ts === 'ok'" [class.tin-check-bad]="ts === 'bad'">
+                <span class="material-icons tin-check-icon">
+                  {{ ts === 'ok' ? 'verified' : ts === 'bad' ? 'error' : ts === 'general' ? 'public' : 'help_outline' }}
+                </span>
+                <div class="tin-check-body">
+                  <div class="tin-check-title">
+                    @switch (ts) {
+                      @case ('ok') { Verified with LHDN }
+                      @case ('bad') { LHDN did not accept this TIN }
+                      @case ('general') { General TIN: nothing to verify }
+                      @default { Not checked with LHDN yet }
+                    }
+                  </div>
+                  <div class="tin-check-text">
+                    @switch (ts) {
+                      @case ('ok') {
+                        Found for {{ viewingClient()!.registration_type }} {{ viewingClient()!.registration_no }}@if (viewingClient()!.tin_validated_at) {, {{ viewingClient()!.tin_validated_at | date: 'd MMM y, h:mm a' }}}.
+                      }
+                      @case ('bad') {
+                        {{ viewingClient()!.tin_validation_message || 'Not found, or it does not match the ID number' }}.
+                        Invoices to this client will be stopped before submission. Use <strong>Search TIN</strong> on the
+                        MyInvois portal to get the right TIN and ID number, then edit the client.
+                      }
+                      @case ('general') { LHDN's reserved TIN for this kind of party is used as it is. }
+                      @default { It is checked when the client is saved, or press Check now. }
+                    }
+                  </div>
+                  @if (tinCheckError()) { <div class="tin-check-err">{{ tinCheckError() }}</div> }
+                  @if (ts !== 'general') {
+                    <button type="button" class="tin-check-btn" (click)="checkTin(viewingClient()!)" [disabled]="checkingTin()">
+                      <span class="material-icons">sync</span>{{ checkingTin() ? 'Checking…' : 'Check now' }}
+                    </button>
+                  }
+                </div>
+              </div>
+            }
             <div class="view-field">
               <span class="view-label">ID type</span>
               <span class="view-value">{{ viewingClient()!.registration_type || '—' }}</span>
@@ -299,41 +351,10 @@
               </span>
             </div>
 
-            <!-- Divider -->
-            <div class="view-section-divider"></div>
-
-            <!-- Contact — icon rows, NOT label+value -->
-            <div class="view-section-title">Contact</div>
-
-            @if (viewingClient()!.phone) {
-              <div class="view-contact-row">
-                <span class="material-icons view-contact-icon">phone</span>
-                <a [href]="'tel:' + viewingClient()!.phone" class="view-link">{{ viewingClient()!.phone }}</a>
-              </div>
-            } @else {
-              <div class="view-contact-row">
-                <span class="material-icons view-contact-icon">phone</span>
-                <span class="view-value-empty">—</span>
-              </div>
-            }
-
-            @if (viewingClient()!.email) {
-              <div class="view-contact-row">
-                <span class="material-icons view-contact-icon">mail_outline</span>
-                <a [href]="'mailto:' + viewingClient()!.email" class="view-link">{{ viewingClient()!.email }}</a>
-              </div>
-            } @else {
-              <div class="view-contact-row">
-                <span class="material-icons view-contact-icon">mail_outline</span>
-                <span class="view-value-empty">—</span>
-              </div>
-            }
-
           </div>
 
-          <!-- Column 2: Address -->
+          <!-- Column 2: Contact + Address -->
           <div class="view-section">
-
             <div class="view-section-title">Address</div>
             <div class="view-field">
               <span class="view-label">Address Line 1</span>
@@ -368,6 +389,35 @@
               <span class="view-value">{{ viewingClient()!.country ? (viewingClient()!.country | lhdnCode:'country') : '—' }}</span>
             </div>
 
+            <!-- Divider -->
+            <div class="view-section-divider"></div>
+            
+            <!-- Contact — icon rows, NOT label+value -->
+            <div class="view-section-title">Contact</div>
+
+            @if (viewingClient()!.phone) {
+              <div class="view-contact-row">
+                <span class="material-icons view-contact-icon">phone</span>
+                <a [href]="'tel:' + viewingClient()!.phone" class="view-link">{{ viewingClient()!.phone }}</a>
+              </div>
+            } @else {
+              <div class="view-contact-row">
+                <span class="material-icons view-contact-icon">phone</span>
+                <span class="view-value-empty">—</span>
+              </div>
+            }
+
+            @if (viewingClient()!.email) {
+              <div class="view-contact-row">
+                <span class="material-icons view-contact-icon">mail_outline</span>
+                <a [href]="'mailto:' + viewingClient()!.email" class="view-link">{{ viewingClient()!.email }}</a>
+              </div>
+            } @else {
+              <div class="view-contact-row">
+                <span class="material-icons view-contact-icon">mail_outline</span>
+                <span class="view-value-empty">—</span>
+              </div>
+            }
           </div>
 
         </div>
