@@ -287,6 +287,27 @@ ALTER TABLE invoices  ADD COLUMN IF NOT EXISTS self_billed_reason VARCHAR(40);
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS sst_registered BOOLEAN;
 ALTER TABLE invoices  ADD COLUMN IF NOT EXISTS lhdn_cancelled_at TIMESTAMP;
 ALTER TABLE invoices  ADD COLUMN IF NOT EXISTS lhdn_cancel_reason TEXT;
+ALTER TABLE invoices  ADD COLUMN IF NOT EXISTS lhdn_validation_errors TEXT;
+
+-- Who handed a company's ownership to whom, and when.
+CREATE TABLE IF NOT EXISTS ownership_transfers (
+    id            SERIAL PRIMARY KEY,
+    company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    from_user_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    to_user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at    TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+-- Each company's own MyInvois API credentials (secrets encrypted by the backend).
+CREATE TABLE IF NOT EXISTS company_lhdn_credentials (
+    company_id          INTEGER PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+    environment         VARCHAR(20) NOT NULL DEFAULT 'sandbox' CHECK (environment IN ('sandbox', 'production')),
+    client_id           VARCHAR(255) NOT NULL,
+    client_secret1_enc  TEXT NOT NULL,
+    client_secret2_enc  TEXT,
+    updated_by          INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_at          TIMESTAMP NOT NULL DEFAULT NOW()
+);
 ALTER TABLE invoices  ADD COLUMN IF NOT EXISTS lhdn_rejection_requested_at TIMESTAMP;
 ALTER TABLE invoices  ADD COLUMN IF NOT EXISTS lhdn_rejection_reason TEXT;
 

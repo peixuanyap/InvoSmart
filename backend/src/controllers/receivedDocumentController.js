@@ -5,7 +5,8 @@
 
 import pool from '../config/db.js';
 import { rejectDocument } from '../services/lhdnService.js';
-import { syncReceivedDocuments } from '../jobs/lhdnStatusSync.js';
+import { syncReceivedDocumentsFor } from '../jobs/lhdnStatusSync.js';
+import { resolveCredentials } from '../services/lhdnCredentials.js';
 import { LHDN_WINDOW_HOURS } from '../services/invoiceSubmission.js';
 
 const handleResponse = (res, statusCode, message, data = null) =>
@@ -13,7 +14,8 @@ const handleResponse = (res, statusCode, message, data = null) =>
 
 // A manual refresh calls a rate-limited LHDN API, so it is throttled here.
 const REFRESH_EVERY_MS = 5 * 60 * 1000;
-let lastRefresh = 0;
+// Per company: each company reads its own MyInvois inbox with its own credentials.
+const lastRefresh = new Map();
 
 const withWindow = (d, now = Date.now()) => {
   const closes = d.validated_at ? new Date(d.validated_at).getTime() + LHDN_WINDOW_HOURS * 36e5 : 0;
@@ -28,9 +30,12 @@ const withWindow = (d, now = Date.now()) => {
 export const listReceived = async (req, res, next) => {
   try {
     let refreshed = false;
-    if (req.query.refresh === 'true' && process.env.LHDN_BASE_URL && Date.now() - lastRefresh > REFRESH_EVERY_MS) {
-      lastRefresh = Date.now();
-      await syncReceivedDocuments();
+    const companyId = req.user.company_id;
+    // Connected = this company's owner saved its MyInvois credentials.
+    const configured = Boolean(await resolveCredentials(companyId));
+    if (req.query.refresh === 'true' && configured && Date.now() - (lastRefresh.get(companyId) || 0) > REFRESH_EVERY_MS) {
+      lastRefresh.set(companyId, Date.now());
+      await syncReceivedDocumentsFor(companyId);
       refreshed = true;
     }
     const { rows } = await pool.query(
@@ -43,7 +48,7 @@ export const listReceived = async (req, res, next) => {
     );
     handleResponse(res, 200, refreshed ? 'Refreshed from MyInvois' : 'Received documents', {
       documents: rows.map((d) => withWindow(d)),
-      lhdnConfigured: Boolean(process.env.LHDN_BASE_URL),
+      lhdnConfigured: configured,
     });
   } catch (err) {
     next(err);

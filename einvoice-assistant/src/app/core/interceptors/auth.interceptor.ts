@@ -54,6 +54,10 @@ export class AuthInterceptor implements HttpInterceptor {
                 if (err.status === 403 && err.error?.code === 'ACCOUNT_DEACTIVATED') {
                     this.forceLogout('Your account has been deactivated. Please contact your administrator.');
                 }
+                // The company has no active owner: nobody in it may continue.
+                if (err.status === 403 && err.error?.code === 'COMPANY_INACTIVE') {
+                    this.forceLogout(err.error?.message || "This company's account is inactive because it has no active owner.");
+                }
                 
                 return throwError(() => err);
             })

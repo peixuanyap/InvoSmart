@@ -2,50 +2,166 @@ import axios from "axios";
 import { buildUblJson } from "./ublBuilder.js";
 import { signDocument, isSigningConfigured } from "./signatureService.js";
 import crypto from "crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { resolveCredentials, describeCredentials } from "./lhdnCredentials.js";
 import dotenv from "dotenv";
 dotenv.config();
 
-const BASE_URL = process.env.LHDN_BASE_URL;
-const LHDN_CLIENT_ID = process.env.LHDN_CLIENT_ID;
-const LHDN_CLIENT_SECRET1 = process.env.LHDN_CLIENT_SECRET1;
-const LHDN_CLIENT_SECRET2 = process.env.LHDN_CLIENT_SECRET2;
+const LHDN_DEBUG = process.env.LHDN_DEBUG === "true";
 
-let cachedToken = null;
-let tokenExpiry = null;
+// ── Which company is this call for? ──────────────────────────────────────────
+// Every company has its own MyInvois credentials (services/lhdnCredentials.js),
+// and there is no shared fallback, so every call to LHDN must know whose it is. Rather than pass a company id
+// through every function, the company is carried by the request itself:
+//   - requireAuth runs each logged-in request inside runAsCompany(user.company_id);
+//   - background jobs wrap each company's work in runAsCompany(id).
+// Outside any company there are no credentials, and the call is refused.
+const lhdnContext = new AsyncLocalStorage();
 
-// ── Auth ──────────────────────────────────────────────────────────────────────
-export const getAccessToken = async () => {
-  try {
-    if (cachedToken && Date.now() < tokenExpiry) {
-      return cachedToken;
-    }
+/** Runs fn with every LHDN call inside it made as this company. */
+export const runAsCompany = (companyId, fn) =>
+  lhdnContext.run({ companyId: companyId ? Number(companyId) : null, baseUrl: null }, fn);
 
-    const response = await axios.post(
-      `${BASE_URL}/connect/token`,
+export const currentCompanyId = () => lhdnContext.getStore()?.companyId ?? null;
+
+/** The API address for the call in progress (set when its token is obtained). */
+const baseUrl = () => lhdnContext.getStore()?.baseUrl;
+
+/**
+ * When to sign (document version 1.1) — LHDN_SIGN:
+ *   auto (default)  sign when the company switched it on and a certificate is loaded
+ *   off             always submit unsigned version 1.0
+ * LHDN validates the signature only on version 1.1; version 1.0 stays
+ * accepted until LHDN announces its retirement (sdk.myinvois.hasil.gov.my/types).
+ */
+export const signingMode = () =>
+  String(process.env.LHDN_SIGN || "auto").toLowerCase() === "off" ? "off" : "auto";
+
+// One token per set of credentials, kept until shortly before it expires.
+const tokens = new Map();
+const tokenKey = (c) => `${c.source}:${c.companyId ?? ""}:${c.baseUrl}:${c.clientId}`;
+
+/** Forget cached tokens (after credentials change). */
+export const clearTokenCache = (companyId = undefined) => {
+  if (companyId === undefined) return tokens.clear();
+  for (const k of [...tokens.keys()]) if (k.startsWith(`company:${Number(companyId)}:`)) tokens.delete(k);
+};
+
+const notConfigured = () =>
+  Object.assign(
+    new Error(
+      "LHDN is not connected for this company yet. The company owner can add the MyInvois Client ID and Secret under Profile → LHDN Connection.",
+    ),
+    { statusCode: 400, code: "LHDN_NOT_CONFIGURED" },
+  );
+
+/** Asks MyInvois for a token with the given credentials (secret 2 if secret 1 is refused). */
+export const requestTokenWith = async (creds) => {
+  const ask = (secret) =>
+    axios.post(
+      `${creds.baseUrl}/connect/token`,
       new URLSearchParams({
         grant_type: "client_credentials",
-        client_id: LHDN_CLIENT_ID,
-        client_secret: LHDN_CLIENT_SECRET1,
+        client_id: creds.clientId,
+        client_secret: secret,
         scope: "InvoicingAPI",
       }),
       {
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        timeout: 20_000,
       },
     );
+  // MyInvois issues two secrets so one can be rotated without downtime: if
+  // the first is refused and a second is saved, try that one.
+  let response;
+  try {
+    response = await ask(creds.secret1);
+  } catch (first) {
+    const refused = [400, 401].includes(first.response?.status);
+    if (!refused || !creds.secret2) throw first;
+    response = await ask(creds.secret2);
+  }
+  return {
+    token: response.data.access_token,
+    expiresAt: Date.now() + Number(response.data.expires_in || 3600) * 1000,
+  };
+};
 
-    cachedToken = response.data.access_token;
-    tokenExpiry = Date.now() + response.data.expires_in * 1000;
+// ── Auth ──────────────────────────────────────────────────────────────────────
+export const getAccessToken = async () => {
+  const creds = await resolveCredentials(currentCompanyId());
+  if (!creds) throw notConfigured();
+  const store = lhdnContext.getStore();
+  if (store) store.baseUrl = creds.baseUrl;
+
+  const k = tokenKey(creds);
+  const cached = tokens.get(k);
+  // 60 s margin: a token about to expire is not handed to a long request.
+  if (cached && Date.now() < cached.expiresAt - 60_000) return cached.token;
+
+  try {
+    const fresh = await requestTokenWith(creds);
+    tokens.set(k, fresh);
     console.log(
-      "✓ LHDN token received, expires:",
-      new Date(tokenExpiry).toISOString(),
+      `✓ LHDN token received (company ${creds.companyId}), expires:`,
+      new Date(fresh.expiresAt).toISOString(),
     );
-    return cachedToken;
+    return fresh.token;
   } catch (error) {
     console.error(
       "✗ Error fetching LHDN access token:",
       error.response?.data || error.message,
     );
     throw error;
+  }
+};
+
+/** Why a token request failed, in words for the LHDN Connection panel. */
+export const explainTokenError = (e) => {
+  const status = e.response?.status;
+  if (status === 400 || status === 401) {
+    return "MyInvois refused the Client ID or Secret. Check they were copied in full and belong to this environment (sandbox and production have different ones).";
+  }
+  if (["ENOTFOUND", "ECONNREFUSED", "ETIMEDOUT", "ECONNABORTED"].includes(e.code)) {
+    return "MyInvois could not be reached. Check the internet connection and try again.";
+  }
+  return `MyInvois answered with an error (${status ?? e.code ?? e.message}).`;
+};
+
+/**
+ * For the "LHDN Connection" panel: whose credentials this company uses, and
+ * (with test = true) whether MyInvois accepts them right now.
+ * Never returns the credentials themselves.
+ */
+export const checkConnection = async ({ test = false } = {}) => {
+  const companyId = currentCompanyId();
+  const info = await describeCredentials(companyId);
+  const configured = info.source !== "none";
+  const out = {
+    ...info,
+    configured,
+    tested: false,
+    ok: null,
+    message:
+      info.source === "company"
+        ? "This company's own Client ID and Secret are saved."
+        : "No Client ID and Secret yet, so this company cannot submit to LHDN. The company owner can add them below.",
+  };
+  if (!test || !configured) return out;
+  try {
+    clearTokenCache(companyId ?? undefined); // a real round trip, not a cached token
+    await getAccessToken();
+    const creds = await resolveCredentials(companyId);
+    const expiresAt = tokens.get(tokenKey(creds))?.expiresAt;
+    return {
+      ...out,
+      tested: true,
+      ok: true,
+      message: "MyInvois accepted the Client ID and Secret.",
+      tokenExpiresAt: expiresAt ? new Date(expiresAt).toISOString() : undefined,
+    };
+  } catch (e) {
+    return { ...out, tested: true, ok: false, message: explainTokenError(e) };
   }
 };
 
@@ -74,7 +190,7 @@ export const validateTaxpayer = async (tin, idType, idValue) => {
   const token = await getAccessToken();
   try {
     await axios.get(
-      `${BASE_URL}/api/v1.0/taxpayer/validate/${encodeURIComponent(tin)}`,
+      `${baseUrl()}/api/v1.0/taxpayer/validate/${encodeURIComponent(tin)}`,
       {
         params: { idType, idValue },
         headers: {
@@ -145,7 +261,12 @@ export const submitDocument = async (invoice) => {
   // submitted unsigned. If a v1.1 document is requested but no certificate is
   // configured, fall back to 1.0 rather than sending a v1.1 document with no
   // signature — LHDN rejects that outright.
-  const wantsSignature = String(invoice.version || "1.0") === "1.1";
+  // Signing is switched on per company (Profile → Invoice Templates →
+  // "Digital signature (v1.1)", carried here as invoice.sign_requested).
+  // LHDN_SIGN=off in .env overrides it for everyone.
+  const wantsSignature =
+    signingMode() !== "off" &&
+    (String(invoice.version || "1.0") === "1.1" || invoice.sign_requested === true);
   if (wantsSignature) {
     if (isSigningConfigured()) {
       const result = signDocument(ublDoc);
@@ -176,14 +297,14 @@ export const submitDocument = async (invoice) => {
     .update(docJson, "utf8")
     .digest("hex");
 
-  console.log("========== LHDN DOCUMENT DEBUG ==========");
-  console.log("docJson:", docJson);
-  console.log("docJson length:", docJson.length);
-  console.log("docBase64:", docBase64);
-  console.log("docBase64 length:", docBase64.length);
-  console.log("docHash:", docHash);
-  console.log("docHash length:", docHash.length);
-  console.log("==========================================");
+  // The full document holds customer data, so it is only printed when asked
+  // for (LHDN_DEBUG=true), never in normal running.
+  if (LHDN_DEBUG) {
+    console.log("========== LHDN DOCUMENT DEBUG ==========");
+    console.log("docJson:", docJson);
+    console.log("docHash:", docHash, `(${docJson.length} chars)`);
+    console.log("==========================================");
+  }
 
   // LHDN rejects any single document over 300 KB.
   const sizeKb = Buffer.byteLength(docJson, "utf8") / 1024;
@@ -204,7 +325,7 @@ export const submitDocument = async (invoice) => {
   let response;
   try {
     response = await axios.post(
-      `${BASE_URL}/api/v1.0/documentsubmissions/`,
+      `${baseUrl()}/api/v1.0/documentsubmissions/`,
       {
         documents: [
           {
@@ -228,8 +349,10 @@ export const submitDocument = async (invoice) => {
     throw translateLhdnError(e);
   }
 
-  console.log("========== RAW LHDN SUBMISSION RESPONSE ==========");
-  console.dir(response.data, { depth: null });
+  if (LHDN_DEBUG) {
+    console.log("========== RAW LHDN SUBMISSION RESPONSE ==========");
+    console.dir(response.data, { depth: null });
+  }
 
   const { submissionUid, acceptedDocuments, rejectedDocuments } = response.data;
 
@@ -275,6 +398,46 @@ export const describeLhdnError = (err) => {
     if (details.length > 10) parts.push(`\n  …and ${details.length - 10} more`);
   }
   return parts.join(" ").trim() || JSON.stringify(err);
+};
+
+/**
+ * Why LHDN marked a document Invalid, as plain lines a user can act on.
+ *
+ * Get Submission only says "Invalid"; the reasons are in Get Document Details
+ * under validationResults.validationSteps[], each failed step carrying an
+ * error that may nest further errors (innerError / details).
+ * https://sdk.myinvois.hasil.gov.my/einvoicingapi/08-get-document-details/
+ *
+ * @returns {string[]} one line per reason (empty when LHDN gave none)
+ */
+export const describeValidationResults = (details) => {
+  const steps = details?.validationResults?.validationSteps || [];
+  const lines = [];
+  const seen = new Set();
+  const add = (step, e) => {
+    if (!e) return;
+    const inner = e.innerError || e.details;
+    // A step's error is often a general sentence with the precise causes
+    // nested under it: keep both, general first.
+    const nested = Array.isArray(inner) && inner.length ? inner : null;
+    const where = e.propertyPath || e.target || "";
+    const text = e.error || e.message || e.errorMs || e.code || e.errorCode || "";
+    if (!text && !nested) return;
+    const code = e.errorCode || e.code;
+    const line =
+      `${step ? step + ": " : ""}${text}` +
+      (where && !String(text).includes(where) ? ` (${where})` : "") +
+      (code && !String(text).includes(code) ? ` [${code}]` : "");
+    if (text && !seen.has(line)) { seen.add(line); lines.push(line); }
+    if (nested) nested.forEach((x) => add(step, x));
+  };
+  for (const s of steps) {
+    if (String(s?.status).toLowerCase() !== "invalid") continue;
+    const before = lines.length;
+    add(s.name, s.error);
+    if (lines.length === before) lines.push(`${s.name || "Validation"} failed`);
+  }
+  return lines.slice(0, 30);
 };
 
 /** Converts an axios error from any LHDN endpoint into a typed Error. */
@@ -339,7 +502,7 @@ export const pollSubmission = async (
     let res;
     try {
       res = await axios.get(
-        `${BASE_URL}/api/v1.0/documentsubmissions/${submissionUid}`,
+        `${baseUrl()}/api/v1.0/documentsubmissions/${submissionUid}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -401,7 +564,7 @@ export const getDocumentDetails = async (uuid) => {
   const token = await getAccessToken();
   try {
     const res = await axios.get(
-      `${BASE_URL}/api/v1.0/documents/${uuid}/details`,
+      `${baseUrl()}/api/v1.0/documents/${uuid}/details`,
       {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -422,7 +585,7 @@ export const cancelDocument = async (uuid, reason) => {
   const token = await getAccessToken();
   try {
     const res = await axios.put(
-      `${BASE_URL}/api/v1.0/documents/state/${uuid}/state`,
+      `${baseUrl()}/api/v1.0/documents/state/${uuid}/state`,
       {
         status: "cancelled",
         reason: String(reason || "Cancelled by issuer").slice(0, 300),
@@ -450,7 +613,7 @@ export const rejectDocument = async (uuid, reason) => {
   const token = await getAccessToken();
   try {
     const res = await axios.put(
-      `${BASE_URL}/api/v1.0/documents/state/${uuid}/state`,
+      `${baseUrl()}/api/v1.0/documents/state/${uuid}/state`,
       {
         status: "rejected",
         reason: String(reason || "Rejected by buyer").slice(0, 300),
@@ -504,7 +667,7 @@ export const getRecentDocuments = async ({ direction = "Received", from, to, pag
   }
   if (status) params.status = status;
   try {
-    const res = await axios.get(`${BASE_URL}/api/v1.0/documents/recent`, {
+    const res = await axios.get(`${baseUrl()}/api/v1.0/documents/recent`, {
       params,
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       timeout: 30_000,

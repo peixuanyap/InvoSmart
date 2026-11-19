@@ -1,5 +1,7 @@
 import jwt from 'jsonwebtoken';
 import pool from '../config/db.js';
+import { COMPANY_INACTIVE_MESSAGE } from '../models/userModel.js';
+import { runAsCompany } from '../services/lhdnService.js';
 
 export const requireAuth = async (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -18,7 +20,12 @@ export const requireAuth = async (req, res, next) => {
         // It does NOT know the user was deactivated after the token
         // was issued. We must hit the DB to verify current status.
         const result = await pool.query(
-            'SELECT id, role, company_id, is_active FROM users WHERE id = $1',
+            `SELECT u.id, u.role, u.company_id, u.is_active,
+                    (u.company_id IS NULL OR EXISTS (
+                        SELECT 1 FROM users o
+                         WHERE o.company_id = u.company_id AND o.role = 'super_admin' AND o.is_active = TRUE
+                    )) AS company_active
+               FROM users u WHERE u.id = $1`,
             [decoded.id]
         );
  
@@ -35,10 +42,40 @@ export const requireAuth = async (req, res, next) => {
             });
         }
 
-        req.user = decoded; // decoded still has name, email for logging
-        next();
+        // A company with no active owner is locked for everyone in it.
+        if (user.company_active === false) {
+            return res.status(403).json({
+                message: COMPANY_INACTIVE_MESSAGE,
+                code: 'COMPANY_INACTIVE',      // frontend reads this code
+            });
+        }
+
+        // Role and company come from the database, not from the token: a user
+        // who was demoted (or moved) loses the old access at once instead of
+        // keeping it until the token expires.
+        req.user = { ...decoded, role: user.role, company_id: user.company_id };
+        // Everything this request does with LHDN uses this company's own
+        // MyInvois credentials (services/lhdnCredentials.js).
+        runAsCompany(user.company_id, () => next());
     } catch (error) {
         return res.status(401).json({ message: 'Invalid or expired token' });
+    }
+};
+
+/**
+ * The company owner: the person who registered the company (role super_admin).
+ * Admins who were invited later, and staff given extra permissions, do not
+ * pass. Used for the company's LHDN credentials.
+ */
+export const requireOwner = async (req, res, next) => {
+    try {
+        const { rows } = await pool.query('SELECT role, company_id FROM users WHERE id = $1', [req.user?.id]);
+        if (rows[0]?.role !== 'super_admin' || !rows[0]?.company_id) {
+            return res.status(403).json({ message: 'Only the company owner can change the LHDN credentials' });
+        }
+        next();
+    } catch (err) {
+        next(err);
     }
 };
 

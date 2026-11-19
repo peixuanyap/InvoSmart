@@ -39,6 +39,7 @@ export const NOTIFY = {
 
   // Team
   USER_JOINED: "user_joined",
+  OWNERSHIP_TRANSFERRED: "ownership_transferred",
   USER_INVITED: "user_invited",
 
   // System
@@ -57,6 +58,7 @@ const SEVERITY = {
   [NOTIFY.CONSOLIDATION_DUE]: "warning",
   [NOTIFY.ADJUSTMENT_CREATED]: "info",
   [NOTIFY.USER_JOINED]: "info",
+  [NOTIFY.OWNERSHIP_TRANSFERRED]: "warning",
   [NOTIFY.USER_INVITED]: "info",
   [NOTIFY.VALIDATION_FAILED]: "warning",
 };
@@ -211,12 +213,14 @@ export const usersWithPermission = async (companyId, permission) => {
   }
   try {
     const { rows } = await pool.query(
+      // Owners and admins hold every permission by role, whether or not they
+      // have a permissions row, so they are always included.
       `SELECT u.id
          FROM users u
-         INNER JOIN permissions p ON p.id = u.permissions_id
+         LEFT JOIN permissions p ON p.id = u.permissions_id
         WHERE u.company_id = $1
           AND u.is_active = true
-          AND p.${permission} = true`,
+          AND (u.role IN ('admin', 'super_admin') OR p.${permission} = true)`,
       [companyId],
     );
     return rows.map((r) => r.id);
@@ -256,6 +260,33 @@ export const invoiceStakeholders = async (invoiceId) => {
     console.error("invoiceStakeholders failed:", err.message);
     return [];
   }
+};
+
+/** The company's administrators (role admin or super_admin). */
+export const companyAdmins = async (companyId) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT id FROM users
+        WHERE company_id = $1 AND is_active = true
+          AND role IN ('admin', 'super_admin')`,
+      [companyId],
+    );
+    return rows.map((r) => r.id);
+  } catch (err) {
+    console.error("companyAdmins failed:", err.message);
+    return [];
+  }
+};
+
+/**
+ * Who hears what LHDN says about a submitted document:
+ *   - every administrator of the company, for every document;
+ *   - the document's author, for their own documents only.
+ * Other staff are not told about documents they did not write.
+ */
+export const lhdnAudience = async (invoice) => {
+  const admins = await companyAdmins(invoice.company_id);
+  return [...new Set([...admins, invoice.created_by].filter(Boolean))];
 };
 
 // ── Reads ────────────────────────────────────────────────────────────────────
@@ -362,12 +393,12 @@ export const notifyInvoiceSubmittedForApproval = async (invoice, actorId, actorN
   });
 };
 
-/** An invoice was approved → tell whoever created it. */
+/** An invoice was approved → tell its author, and every admin. */
 export const notifyInvoiceApproved = async (invoice, actorId, actorName) => {
   const inv = await enrichInvoice(invoice);
   return notify({
     companyId: inv.company_id,
-    userIds: [inv.created_by],
+    userIds: await lhdnAudience(inv),
     type: NOTIFY.INVOICE_APPROVED,
     title: `Invoice ${inv.invoice_number} approved`,
     body: `${actorName || "An approver"} approved it. It can now be submitted to LHDN.`,
@@ -377,12 +408,12 @@ export const notifyInvoiceApproved = async (invoice, actorId, actorName) => {
   });
 };
 
-/** An invoice was rejected → tell whoever created it, with the reason. */
+/** An invoice was rejected by an approver → tell its author and every admin, with the reason. */
 export const notifyInvoiceRejected = async (invoice, reason, actorId, actorName) => {
   const inv = await enrichInvoice(invoice);
   return notify({
     companyId: inv.company_id,
-    userIds: [inv.created_by],
+    userIds: await lhdnAudience(inv),
     type: NOTIFY.INVOICE_REJECTED,
     title: `Invoice ${inv.invoice_number} was rejected`,
     body: reason
@@ -395,7 +426,7 @@ export const notifyInvoiceRejected = async (invoice, reason, actorId, actorName)
 };
 
 /**
- * LHDN validated the document → tell the stakeholders.
+ * LHDN validated the document → tell every admin, and the author.
  *
  * No actorId: this is the outcome of an external system, not a person's action,
  * so even the user who pressed Submit should hear about it.
@@ -404,7 +435,7 @@ export const notifyLhdnValidated = async (invoice, uuid) => {
   const inv = await enrichInvoice(invoice);
   return notify({
     companyId: inv.company_id,
-    userIds: await invoiceStakeholders(inv.id),
+    userIds: await lhdnAudience(inv),
     type: NOTIFY.LHDN_VALIDATED,
     title: `${inv.invoice_number} validated by LHDN`,
     body: uuid ? `MyInvois UUID: ${uuid}` : "The document passed LHDN validation.",
@@ -413,15 +444,17 @@ export const notifyLhdnValidated = async (invoice, uuid) => {
   });
 };
 
-/** LHDN rejected the document → tell the stakeholders, with the reason. */
+/** LHDN rejected the document (Invalid) → tell every admin and the author, with the reason. */
 export const notifyLhdnRejected = async (invoice, reason) => {
   const inv = await enrichInvoice(invoice);
   return notify({
     companyId: inv.company_id,
-    userIds: await invoiceStakeholders(inv.id),
+    userIds: await lhdnAudience(inv),
     type: NOTIFY.LHDN_REJECTED,
     title: `${inv.invoice_number} rejected by LHDN`,
-    body: reason || "LHDN validation failed. Open the invoice to see the details.",
+    body:
+      (reason ? String(reason).slice(0, 400) + " " : "LHDN validation failed. ") +
+      "Open the document, reopen it for editing, fix it and submit again.",
     link: documentLink(inv.type_code, inv.id),
     invoiceId: inv.id,
   });
@@ -432,10 +465,47 @@ export const notifyLhdnPending = async (invoice) => {
   const inv = await enrichInvoice(invoice);
   return notify({
     companyId: inv.company_id,
-    userIds: await invoiceStakeholders(inv.id),
+    userIds: await lhdnAudience(inv),
     type: NOTIFY.LHDN_PENDING,
     title: `${inv.invoice_number} is awaiting LHDN validation`,
     body: "The document was accepted and is still being validated. Check back shortly.",
+    link: documentLink(inv.type_code, inv.id),
+    invoiceId: inv.id,
+  });
+};
+
+/**
+ * A validated document was cancelled in MyInvois → tell every admin and the
+ * author. `actorId` is whoever cancelled it in this app (they are not told
+ * about their own action); leave it empty when the cancellation was made
+ * outside the app, on the MyInvois portal.
+ */
+export const notifyLhdnCancelled = async (invoice, reason, actorId = null, actorName = null) => {
+  const inv = await enrichInvoice(invoice);
+  const who = actorId ? actorName || "A colleague" : "It was cancelled on the MyInvois portal";
+  return notify({
+    companyId: inv.company_id,
+    userIds: await lhdnAudience(inv),
+    type: NOTIFY.LHDN_CANCELLED,
+    title: `${inv.invoice_number} cancelled in MyInvois`,
+    body: actorId
+      ? `${who} cancelled it${reason ? `: ${String(reason).slice(0, 300)}` : "."}`
+      : `${who}${reason ? `: ${String(reason).slice(0, 300)}` : "."}`,
+    link: documentLink(inv.type_code, inv.id),
+    invoiceId: inv.id,
+    actorId,
+  });
+};
+
+/** The buyer asked LHDN to reject a document we issued (72-hour window). */
+export const notifyLhdnRejectionRequested = async (invoice, buyerName, reason) => {
+  const inv = await enrichInvoice(invoice);
+  return notify({
+    companyId: inv.company_id,
+    userIds: await lhdnAudience(inv),
+    type: NOTIFY.LHDN_REJECTION_REQUESTED,
+    title: `Buyer asked to reject ${inv.invoice_number}`,
+    body: `${buyerName || "The buyer"}: ${reason || "no reason given"}. Cancel it within 72 hours of validation if you agree.`,
     link: documentLink(inv.type_code, inv.id),
     invoiceId: inv.id,
   });
@@ -470,6 +540,18 @@ export const notifyUserJoined = async (companyId, newUserName, newUserId) =>
     body: "They now have access to the workspace.",
     link: "/admin/users",
     actorId: newUserId,
+  });
+
+/** Ownership of the company changed hands → tell the new owner and every admin. */
+export const notifyOwnershipTransferred = async (companyId, fromUser, toUser) =>
+  notify({
+    companyId,
+    userIds: await companyAdmins(companyId),
+    type: NOTIFY.OWNERSHIP_TRANSFERRED,
+    title: `${toUser.name || "A new owner"} is now the company owner`,
+    body: `${fromUser.name || "The previous owner"} transferred ownership and is now an admin. Only the owner can manage admins and the LHDN credentials.`,
+    link: "/user-management",
+    actorId: fromUser.id,
   });
 
 export default notify;

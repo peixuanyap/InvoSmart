@@ -889,3 +889,23 @@
   cursor: default;
   font-size: 0.82rem;
 }
+
+/* Transfer ownership */
+.table-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.btn-transfer {
+  display: flex; align-items: center; gap: 5px;
+  background: #fff; color: #374151;
+  border: 1px solid #d1d5db; border-radius: 8px;
+  padding: 8px 14px; font-size: 0.875rem; font-weight: 600;
+  cursor: pointer; font-family: inherit;
+}
+.btn-transfer:hover { background: #f9fafb; }
+.btn-transfer .material-icons { font-size: 18px; }
+.transfer-note { padding: 12px 14px; border-radius: 8px; background: #f9fafb; color: #374151; font-size: 0.84rem; line-height: 1.5; margin-bottom: 16px; }
+.transfer-note ul { margin: 6px 0 0; padding-left: 18px; }
+.transfer-warn { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; }
+.transfer-err { background: #fef2f2; color: #991b1b; margin-top: 12px; margin-bottom: 0; }
+.transfer-check { display: flex; align-items: flex-start; gap: 8px; font-size: 0.84rem; color: #374151; margin-top: 4px; cursor: pointer; }
+.transfer-check input { margin-top: 3px; }
+.btn-send-danger { background: #dc2626 !important; }
+.btn-send-danger:hover:not(:disabled) { background: #b91c1c !important; }

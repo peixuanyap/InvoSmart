@@ -156,10 +156,18 @@
           </span>
         }
       </div>
-      <button class="btn-invite" (click)="openModal()">
-        <span class="material-icons">add</span>
-        Invite Staff
-      </button>
+      <div class="table-actions">
+        @if (isSuperAdmin()) {
+          <button class="btn-transfer" (click)="openTransfer()">
+            <span class="material-icons">swap_horiz</span>
+            Transfer ownership
+          </button>
+        }
+        <button class="btn-invite" (click)="openModal()">
+          <span class="material-icons">add</span>
+          Invite Staff
+        </button>
+      </div>
     </div>
 
     @if (loading()) {
@@ -219,7 +227,7 @@
                   <td class="text-muted">{{ row.created_by_name || 'System' }}</td>
                   @if (canManageUsers() || canInviteUsers()) {
                     <td>
-                      @if (canManageUsers() && row.role !== 'super_admin' && !isCurrentUser(row)) {
+                      @if (canManage(row)) {
                         <div class="action-btns">
                           <button class="btn-action btn-edit" (click)="openEdit(row)">Edit</button>
                           @if (row.is_active) {
@@ -468,6 +476,79 @@
   </div>
 }
 
+<!-- ══ TRANSFER OWNERSHIP MODAL (owner only) ═════════════════ -->
+@if (showTransfer() && isSuperAdmin()) {
+  <div class="modal-backdrop" (click)="closeTransfer()">
+    <div class="modal" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title">Transfer ownership</h2>
+          <p class="modal-sub">Hand this company to another admin</p>
+        </div>
+        <button class="modal-close" (click)="closeTransfer()">
+          <span class="material-icons">close</span>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        @if (transferCandidates().length === 0) {
+          <div class="transfer-note">
+            There is no active admin to transfer to. Invite an admin, or change a staff member's role to Admin, then come back.
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn-cancel" (click)="closeTransfer()">Close</button>
+          </div>
+        } @else {
+          <form (ngSubmit)="confirmTransfer()" autocomplete="off">
+            <div class="transfer-note transfer-warn">
+              <strong>This takes effect immediately and you cannot undo it yourself.</strong>
+              <ul>
+                <li>The person you choose becomes the company owner.</li>
+                <li>You become an admin: you can no longer manage admins, change the LHDN credentials or transfer ownership.</li>
+                <li>Only the new owner can transfer it back.</li>
+              </ul>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label">New owner <span class="req">*</span></label>
+              <select class="field-input field-select" name="transferTo" [(ngModel)]="transferTo">
+                <option [ngValue]="null" disabled>Choose an admin</option>
+                @for (u of transferCandidates(); track u.id) {
+                  <option [ngValue]="u.id">{{ u.name }} ({{ u.email }})</option>
+                }
+              </select>
+              <span class="field-hint">Only active admins are listed</span>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label">Your password <span class="req">*</span></label>
+              <input class="field-input" type="password" name="transferPassword"
+                     [(ngModel)]="transferPassword" autocomplete="current-password" />
+            </div>
+
+            <label class="transfer-check">
+              <input type="checkbox" name="transferUnderstood" [(ngModel)]="transferUnderstood" />
+              <span>I understand that I will no longer be the owner of this company.</span>
+            </label>
+
+            @if (transferError()) {
+              <div class="transfer-note transfer-err">{{ transferError() }}</div>
+            }
+
+            <div class="modal-footer">
+              <button type="submit" class="btn-send btn-send-danger" [disabled]="transferBusy()">
+                @if (transferBusy()) { <span class="btn-spinner"></span> }
+                Transfer ownership
+              </button>
+              <button type="button" class="btn-cancel" (click)="closeTransfer()" [disabled]="transferBusy()">Cancel</button>
+            </div>
+          </form>
+        }
+      </div>
+    </div>
+  </div>
+}
+
 <!-- ══ EDIT USER MODAL ════════════════════════════════════════ -->
 @if (showEdit() && canManageUsers()) {
   <div class="modal-backdrop" (click)="closeEdit()">
@@ -504,9 +585,11 @@
             <label class="field-label">Role</label>
             <select formControlName="role" class="field-input field-select">
               <option value="staff">Staff Officer</option>
-              <option value="admin">Admin</option>
+              @if (isSuperAdmin()) {
+                <option value="admin">Admin</option>
+              }
             </select>
-            <span class="field-hint">Changing to Admin grants all permissions automatically</span>
+            <span class="field-hint">{{ isSuperAdmin() ? 'Changing to Admin grants all permissions automatically' : 'Only the company owner can make someone an admin' }}</span>
           </div>
 
           <div class="field-group">

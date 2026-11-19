@@ -45,7 +45,7 @@ const PAYMENT_TERMS = [
 
 /** Which review fields go in which group of the review list. */
 const REVIEW_GROUP_KEYS = {
-  document: ['invoice_number', 'issue_date', 'currency', 'total_payable'],
+  document: ['invoice_number', 'issue_date', 'currency', 'subtotal', 'tax_rate', 'total_tax_amount', 'total_payable'],
   buyer: ['buyer_name', 'buyer_phone', 'buyer_address'],
   shipping: ['shipping_name', 'shipping_address'],
   seller: ['supplier_name', 'tin', 'registration_no', 'sst', 'supplier_phone', 'supplier_address'],
@@ -57,6 +57,27 @@ const SHORT_LABEL: Record<string, string> = {
   supplier_address: 'Address', buyer_name: 'Name', buyer_phone: 'Phone', buyer_address: 'Address',
   shipping_name: 'Name', shipping_address: 'Address',
 };
+
+/** Review fields that hold a number: pointed words are joined and stripped to the number. */
+const NUMERIC_REVIEW_KEYS = new Set(['subtotal', 'tax_rate', 'total_tax_amount', 'total_payable']);
+
+/**
+ * The number in what was pointed at: "RM 1,234.50" → "1234.50"; nothing
+ * numeric → "". A rate takes the number marked with % ("Service Tax 6%" → "6");
+ * an amount takes the last number, the one printed at the right of its line.
+ */
+const numericText = (s: string, key = ''): string => {
+  const t = s.replace(/,/g, ' ').replace(/(\d) (\d{3})(?!\d)/g, '$1$2');
+  if (key === 'tax_rate') {
+    const pct = t.match(/(\d+(?:\.\d+)?)\s*%/);
+    if (pct) return pct[1];
+  }
+  const all = t.match(/-?\d+(?:\.\d+)?/g);
+  return all ? all[all.length - 1] : '';
+};
+
+/** Malaysian SST: sales tax is charged at 5 % or 10 %, service tax at 6 % or 8 %. */
+const sstTypeForRate = (rate: number): string => ([6, 8].includes(rate) ? '02' : '01');
 
 /** The parts of an item line that can be corrected on the review step. */
 type ItemPart = 'description' | 'quantity' | 'unit_price' | 'discount_amount';
@@ -1326,6 +1347,7 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     // A number split by the OCR ("20,230" "450.00") is one number.
     const item = parseItemKey(key);
     if (item && partOf(item.part).numeric) return ws.map((w) => w[0]).join('');
+    if (NUMERIC_REVIEW_KEYS.has(key)) return numericText(ws.map((w) => w[0]).join(' '), key);
     if (!key.endsWith('_address')) return ws.map((w) => w[0]).join(' ');
     const lines: { y: number; t: string[] }[] = [];
     for (const w of ws) {
@@ -1438,6 +1460,8 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       }
     }
 
+    this.applyReviewedTax();
+
     // The review step is where the read is checked, so that is what teaches
     // the ai-service — once per receipt (going Back and on again does not
     // send it twice).
@@ -1462,6 +1486,51 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
 
     this.syncFormValues();
     this.pageStep.set('form');
+  }
+
+  /**
+   * A tax rate or tax amount the user corrected on the review step reaches the
+   * item lines. Only a correction does: the ai-service may have read a
+   * different rate per line (a mix of taxed and exempt items), and an
+   * unchanged value must not flatten that.
+   *   - corrected rate  → every line gets it;
+   *   - corrected amount, no rate → the rate it implies on the lines' net
+   *     amount (tax-exclusive prices only).
+   * A line marked "not applicable" (06) or exempt gets the SST type that
+   * matches the rate.
+   */
+  private applyReviewedTax() {
+    const ext = this.extraction();
+    if (!ext || !this.items.length) return;
+    const changed = (key: string) => {
+      const f = this.extractedFields().find((x) => x.key === key);
+      const was = ext.review.find((r) => r.key === key)?.extracted ?? '';
+      return f && (String(f.value ?? '').trim() !== String(was ?? '').trim() || !!this.pointedWords()[key]) ? f.value : null;
+    };
+    let rate: number | null = null;
+    const rateTyped = changed('tax_rate');
+    if (rateTyped !== null && numericText(String(rateTyped), 'tax_rate') !== '') {
+      rate = Number(numericText(String(rateTyped), 'tax_rate'));
+    } else {
+      const amountTyped = changed('total_tax_amount');
+      if (amountTyped !== null && numericText(String(amountTyped), 'total_tax_amount') !== '' && this.form.get('taxOption')?.value !== 'inclusive') {
+        const tax = Number(numericText(String(amountTyped), 'total_tax_amount'));
+        const base = this.items.controls.reduce((s, c) => {
+          const v = c.value as any;
+          return s + (+v.quantity || 0) * (+v.unitPrice || 0) - (+v.discount || 0);
+        }, 0);
+        if (base > 0) rate = Math.round((tax / base) * 10000) / 100;
+      }
+    }
+    if (rate === null || !Number.isFinite(rate) || rate < 0 || rate > 100) return;
+    for (const c of this.items.controls) {
+      const t = String((c.value as any).taxType || '');
+      c.patchValue({
+        taxPercent: rate,
+        ...(rate > 0 && ['', '06', 'E'].includes(t) ? { taxType: sstTypeForRate(rate) } : {}),
+        ...(rate === 0 && !['06', 'E'].includes(t) ? { taxType: '06' } : {}),
+      });
+    }
   }
 
   /** The parties on the receipt, with the user's corrections from the review step. */

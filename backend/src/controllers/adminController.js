@@ -23,6 +23,10 @@ import {
 } from '../models/userModel.js';
 
 import { generateToken, sendInvitationEmail } from '../services/emailService.js';
+import pool from '../config/db.js';
+import { invalidatePermissionCache } from '../middlewares/permissionMiddleware.js';
+import { transferOwnershipService } from '../models/userModel.js';
+import { notifyOwnershipTransferred } from '../services/notificationService.js';
 
 // Standardized response function
 const handleResponse = (res, statusCode, message, data = null) => {
@@ -97,6 +101,9 @@ export const inviteStaff = async (req, res, next) => {
         }
         if (!['admin', 'staff'].includes(role)) {
             return handleResponse(res, 400, 'Role must be admin or staff');
+        }
+        if (role === 'admin' && !isOwner(req)) {
+            return handleResponse(res, 403, 'Only the company owner can invite an admin');
         }
 
         const companyId = req.user.company_id;
@@ -267,8 +274,11 @@ export const resendInvite = async (req, res, next) => {
         const { id } = req.params;
 
         const inv = await findInvitationById(id);
-        if (!inv) {
+        if (!inv || inv.company_id !== req.user.company_id) {
             return handleResponse(res, 404, 'Invitation not found');
+        }
+        if (inv.role === 'admin' && !isOwner(req)) {
+            return handleResponse(res, 403, 'Only the company owner can invite an admin');
         }
         if (inv.status === 'accepted') {
             return handleResponse(res, 400, 'Invitation already accepted');
@@ -291,11 +301,80 @@ export const resendInvite = async (req, res, next) => {
 
 export const revokeInvite = async (req, res, next) => {
     try {
+        const inv = await findInvitationById(req.params.id);
+        if (!inv || inv.company_id !== req.user.company_id) {
+            return handleResponse(res, 404, 'Invitation not found');
+        }
         await revokeInvitationService(req.params.id);
         handleResponse(res, 200, 'Invitation revoked');
     } catch (error) {
         next(error);
     }
+};
+
+// ── POST /api/admin/transfer-ownership ───────────────────────────────────────
+// Body: { userId, password }. Owner only (requireOwner on the route).
+// The chosen admin becomes the owner and the current owner becomes an admin,
+// together. The owner's own password is asked again because this cannot be
+// undone by the person who did it.
+export const transferOwnership = async (req, res, next) => {
+    try {
+        const toUserId = parseInt(req.body?.userId);
+        const password = String(req.body?.password || '');
+        if (!toUserId) return handleResponse(res, 400, 'Choose the admin who will become the owner');
+        if (toUserId === req.user.id) return handleResponse(res, 400, 'You are already the owner');
+        if (!password) return handleResponse(res, 400, 'Enter your password to confirm');
+
+        const me = await getUserByIdService(req.user.id);
+        const { rows } = await pool.query('SELECT password FROM users WHERE id = $1', [req.user.id]);
+        if (!me || !rows[0] || !(await bcrypt.compare(password, rows[0].password))) {
+            return handleResponse(res, 401, 'The password is not correct', { code: 'WRONG_PASSWORD' });
+        }
+
+        const result = await transferOwnershipService(req.user.company_id, req.user.id, toUserId);
+        if (!result.ok) {
+            const why = {
+                not_owner: [403, 'Only the company owner can transfer ownership'],
+                not_found: [404, 'User not found'],
+                not_admin: [400, 'Ownership can only go to an admin. Make this person an admin first.'],
+                not_active: [400, 'This admin is deactivated or has not verified their email'],
+            }[result.reason] || [400, 'Ownership could not be transferred'];
+            return handleResponse(res, why[0], why[1]);
+        }
+
+        invalidatePermissionCache(req.user.id);
+        invalidatePermissionCache(toUserId);
+        const to = await getUserByIdService(toUserId);
+        console.log(`Ownership of company ${req.user.company_id} transferred from user ${req.user.id} to user ${toUserId}`);
+        notifyOwnershipTransferred(req.user.company_id, { id: req.user.id, name: me.name }, { id: toUserId, name: to?.name });
+        handleResponse(res, 200, `${to?.name || 'The admin'} is now the company owner. You are now an admin.`, {
+            newOwnerId: toUserId,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// ── Who may manage whom ──────────────────────────────────────────────────────
+//   owner (super_admin, registered the company): manages everyone but themself;
+//   admin, or staff with can_manage_users: manage staff only.
+// Nobody can change, deactivate or demote the owner, and only the owner can
+// create, change or deactivate an admin. Users of another company are treated
+// as not found.
+const isOwner = (req) => req.user?.role === 'super_admin';
+
+const refuseToManage = async (req, targetId, loaded = null) => {
+    const target = loaded || (await getUserByIdService(targetId));
+    if (!target || target.company_id !== req.user.company_id) {
+        return { status: 404, message: 'User not found' };
+    }
+    if (target.role === 'super_admin') {
+        return { status: 403, message: "The company owner's account cannot be changed" };
+    }
+    if (target.role === 'admin' && !isOwner(req)) {
+        return { status: 403, message: 'Only the company owner can change an admin' };
+    }
+    return null;
 };
 
 export const deactivateUser = async (req, res, next) => {
@@ -304,6 +383,8 @@ export const deactivateUser = async (req, res, next) => {
         if (parseInt(id) === req.user.id) {
             return handleResponse(res, 400, 'You cannot deactivate your own account');
         }
+        const refusal = await refuseToManage(req, parseInt(id));
+        if (refusal) return handleResponse(res, refusal.status, refusal.message);
         await deactivateUserService(id);
         handleResponse(res, 200, 'User deactivated');
     } catch (error) {
@@ -313,6 +394,8 @@ export const deactivateUser = async (req, res, next) => {
  
 export const activateUser = async (req, res, next) => {
     try {
+        const refusal = await refuseToManage(req, parseInt(req.params.id));
+        if (refusal) return handleResponse(res, refusal.status, refusal.message);
         await activateUserService(req.params.id);
         handleResponse(res, 200, 'User reactivated');
     } catch (error) {
@@ -344,6 +427,10 @@ export const updateUserRoleAndPermissions = async (req, res, next) => {
             return handleResponse(res, 404, 'User not found');
         if (existing.company_id !== req.user.company_id)
             return handleResponse(res, 403, 'Cannot edit users from another company');
+        const refusal = await refuseToManage(req, targetId, existing);
+        if (refusal) return handleResponse(res, refusal.status, refusal.message);
+        if (role === 'admin' && existing.role !== 'admin' && !isOwner(req))
+            return handleResponse(res, 403, 'Only the company owner can make someone an admin');
 
         if (role) {
             await pool.query(

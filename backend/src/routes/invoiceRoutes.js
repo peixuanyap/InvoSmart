@@ -1,5 +1,5 @@
 import express from 'express';
-import { requireAuth } from '../middlewares/authMiddleware.js';
+import { requireAuth, requireAdmin, requireOwner } from '../middlewares/authMiddleware.js';
 import { can, canAny } from '../middlewares/permissionMiddleware.js';
 import { attachPermissions } from '../middlewares/permissionMiddleware.js';
 import {
@@ -26,6 +26,9 @@ import {
     previewSignature,
     getLhdnWindow,
     cancelInvoiceInLhdn,
+    getLhdnConnection,
+    saveLhdnCredentials,
+    removeLhdnCredentials,
 } from '../controllers/invoiceController.js';
 import { extractReceiptDraft } from '../controllers/receiptController.js';
 import { ALLOWED_RECEIPT_TYPES } from '../services/aiService.js';
@@ -40,6 +43,10 @@ router.get('/next-number', can('can_upload'), getNextInvoiceNumber);
 router.get('/dashboard', can('can_view_history'), getDashboard);
 router.get('/search', can('can_view_history'), searchInvoices);
 router.get('/signing-status', can('can_view_history'), getSigningStatus);
+router.get('/lhdn-connection', requireAdmin, getLhdnConnection);
+// The company's own MyInvois Client ID and Secret: owner only, never readable.
+router.put('/lhdn-credentials', requireOwner, saveLhdnCredentials);
+router.delete('/lhdn-credentials', requireOwner, removeLhdnCredentials);
 router.post('/validate-field', validateSingleField);
 
 // Read a receipt with the ai-service and return a prefilled draft (nothing is

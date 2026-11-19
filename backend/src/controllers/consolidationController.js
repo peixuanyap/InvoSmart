@@ -38,6 +38,7 @@ import { createInvoiceService } from '../models/invoiceModel.js';
 import { getClientByIdService } from '../models/clientModel.js';
 import { loadInvoiceForUbl, submitApprovedInvoice } from '../services/invoiceSubmission.js';
 import { validateInvoiceForSubmission } from '../services/lhdnValidation.js';
+import { resolveCredentials } from '../services/lhdnCredentials.js';
 import { buildUblJson } from '../services/ublBuilder.js';
 
 const handleResponse = (res, statusCode, message, data = null) =>
@@ -515,8 +516,9 @@ export const submitBatch = wrap(async (req, res) => {
   const entries = await revalidate(batch);
   const view = await batchView(batch, entries);
   readyToSubmit(batch, view);
-  if (!process.env.LHDN_BASE_URL) {
-    throw fail(503, 'MyInvois is not configured on this server (LHDN_BASE_URL), so nothing was submitted. The preview shows exactly what would be sent.');
+  // Connected = this company's owner saved its MyInvois credentials.
+  if (!(await resolveCredentials(req.user.company_id))) {
+    throw fail(503, 'LHDN is not connected for this company yet, so nothing was submitted. The company owner can add the MyInvois Client ID and Secret under Profile, LHDN Connection. The preview shows exactly what would be sent.');
   }
 
   const companyId = req.user.company_id;

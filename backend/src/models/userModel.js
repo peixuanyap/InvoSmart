@@ -131,6 +131,64 @@ export const updateUserLastLoginService = async (id) => {
   }
 };
 
+/**
+ * A company works only while it has an active owner (role super_admin).
+ * Without one — the owner's account was deactivated or deleted — nobody in
+ * the company can log in or use the system until an owner exists again.
+ */
+export const companyHasActiveOwner = async (companyId) => {
+  if (!companyId) return true; // no company yet (owner still registering)
+  const { rows } = await pool.query(
+    `SELECT 1 FROM users
+      WHERE company_id = $1 AND role = 'super_admin' AND is_active = TRUE
+      LIMIT 1`,
+    [companyId],
+  );
+  return rows.length > 0;
+};
+
+export const COMPANY_INACTIVE_MESSAGE =
+  "This company's account is inactive because it has no active owner. Nobody in the company can sign in until an owner is restored.";
+
+/**
+ * Moves ownership from one user to another in a single transaction, so the
+ * company never has two owners or none. Both rows are locked and re-checked
+ * inside the transaction.
+ * @returns {Promise<{ok: true} | {ok: false, reason: string}>}
+ */
+export const transferOwnershipService = async (companyId, fromUserId, toUserId) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `SELECT id, role, is_active, is_verified FROM users
+        WHERE company_id = $1 AND id = ANY($2::int[]) ORDER BY id FOR UPDATE`,
+      [companyId, [fromUserId, toUserId]],
+    );
+    const from = rows.find((r) => r.id === fromUserId);
+    const to = rows.find((r) => r.id === toUserId);
+    const fail = async (reason) => { await client.query('ROLLBACK'); return { ok: false, reason }; };
+    if (!from || from.role !== 'super_admin') return fail('not_owner');
+    if (!to) return fail('not_found');
+    if (to.role !== 'admin') return fail('not_admin');
+    if (!to.is_active || to.is_verified === false) return fail('not_active');
+
+    await client.query(`UPDATE users SET role = 'admin', updated_at = NOW() WHERE id = $1`, [fromUserId]);
+    await client.query(`UPDATE users SET role = 'super_admin', updated_at = NOW() WHERE id = $1`, [toUserId]);
+    await client.query(
+      `INSERT INTO ownership_transfers (company_id, from_user_id, to_user_id) VALUES ($1, $2, $3)`,
+      [companyId, fromUserId, toUserId],
+    );
+    await client.query('COMMIT');
+    return { ok: true };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+};
+
 export const deactivateUserService = async (id) => {
   const client = await pool.connect();
   try {

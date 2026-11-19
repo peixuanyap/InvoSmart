@@ -170,7 +170,48 @@ export interface InvoiceDetail {
   }[];
   // Additional fields stored on invoices row
   rejection_reason: string | null;
+  /** JSON array of LHDN's reasons when it marked the document Invalid. */
+  lhdn_validation_errors?: string | null;
   additional_info: string | null;
+}
+
+/** GET /api/invoices/lhdn-connection (admins). */
+export interface LhdnConnection {
+  environment: 'sandbox' | 'production' | 'not_configured';
+  /** company = this company's own saved credentials; none = not set up yet. */
+  source: 'company' | 'none';
+  /** True for the company owner only (the person who registered the company). */
+  canEdit: boolean;
+  updatedAt: string | null;
+  updatedBy: string | null;
+  configured: boolean;
+  clientId: string | null;
+  hasSecondSecret: boolean;
+  tested: boolean;
+  ok: boolean | null;
+  message: string;
+  tokenExpiresAt?: string;
+  signing: {
+    mode: 'auto' | 'off';
+    requested: boolean;
+    documentVersion: '1.0' | '1.1';
+    certificate: {
+      configured: boolean;
+      valid?: boolean;
+      subject?: string;
+      issuer?: string;
+      validTo?: string;
+      daysLeft?: number;
+      error?: string;
+    };
+  };
+  sync: {
+    verdictMinutes: number;
+    documentMinutes: number;
+    verdictsAt: string | null;
+    documentsAt: string | null;
+    lastError: string | null;
+  };
 }
 
 // ── Query filters ───────────────────────────────────────────────
@@ -345,6 +386,32 @@ export class InvoiceService {
     return this.http
       .post<ApiResponse<LhdnSubmissionResult>>(`${this.api}/${id}/submit-lhdn`, {})
       .pipe(map((res) => res.data));
+  }
+
+  /** The link to MyInvois, for admins. test = really ask MyInvois for a token. */
+  getLhdnConnection(test = false): Observable<LhdnConnection> {
+    return this.http
+      .get<ApiResponse<LhdnConnection>>(`${this.api}/lhdn-connection${test ? '?test=1' : ''}`)
+      .pipe(map((res) => res.data));
+  }
+
+  /** Company owner only. The secrets are stored encrypted and never returned. */
+  saveLhdnCredentials(body: {
+    environment: 'sandbox' | 'production';
+    clientId: string;
+    clientSecret1: string;
+    clientSecret2?: string;
+  }): Observable<{ message: string; verified: boolean }> {
+    return this.http
+      .put<ApiResponse<{ verified: boolean }>>(`${this.api}/lhdn-credentials`, body)
+      .pipe(map((res) => ({ message: res.message, verified: !!res.data?.verified })));
+  }
+
+  /** Company owner only. */
+  removeLhdnCredentials(): Observable<string> {
+    return this.http
+      .delete<ApiResponse<unknown>>(`${this.api}/lhdn-credentials`)
+      .pipe(map((res) => res.message));
   }
 
   /**

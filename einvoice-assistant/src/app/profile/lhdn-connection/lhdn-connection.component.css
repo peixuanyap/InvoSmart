@@ -1,0 +1,56 @@
+:host { display: block; font-size: 0.85rem; color: #374151; }
+
+.lc-block { padding: 16px 0; border-bottom: 1px solid #f3f4f6; }
+.lc-block:first-child { padding-top: 0; }
+.lc-block:last-child { border-bottom: none; padding-bottom: 0; }
+
+.lc-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lc-label { font-size: 0.875rem; font-weight: 600; color: #111827; }
+.lc-desc { font-size: 0.75rem; color: #6b7280; margin-top: 2px; }
+
+.lc-pill { flex-shrink: 0; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; background: #f3f4f6; color: #4b5563; }
+.lc-pill.ok { background: #f0fdf4; color: #15803d; }
+.lc-pill.bad { background: #fef2f2; color: #b91c1c; }
+
+.lc-facts { margin: 12px 0 0; display: grid; gap: 6px; }
+.lc-facts > div { display: grid; grid-template-columns: 110px 1fr; gap: 10px; }
+.lc-facts dt { color: #6b7280; font-size: 0.78rem; }
+.lc-facts dd { margin: 0; color: #111827; overflow-wrap: anywhere; }
+
+.lc-note { margin-top: 12px; padding: 9px 12px; border-radius: 8px; background: #f9fafb; color: #4b5563; line-height: 1.45; }
+.lc-note.lc-ok { background: #f0fdf4; color: #166534; }
+.lc-note.lc-bad { background: #fef2f2; color: #991b1b; }
+.lc-note.lc-amber { background: #fffbeb; color: #92400e; }
+.lc-warn { color: #b45309; }
+.lc-gap { margin-top: 10px; }
+.lc-muted { color: #6b7280; font-size: 0.78rem; }
+
+.lc-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 12px; }
+.lc-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #d1d5db; background: #fff; color: #111827; font: inherit; font-weight: 600; cursor: pointer; }
+.lc-btn:hover:not(:disabled) { background: #f9fafb; }
+.lc-btn:disabled { opacity: 0.6; cursor: default; }
+.lc-btn .material-icons { font-size: 16px; }
+.lc-btn-pri { background: #6d28d9; border-color: #6d28d9; color: #fff; }
+.lc-btn-pri:hover:not(:disabled) { background: #5b21b6; }
+.lc-link.lc-danger { color: #b91c1c; }
+.lc-link:disabled { opacity: 0.6; cursor: default; }
+
+.lc-form { margin-top: 14px; padding: 16px; border: 1px solid #e5e7eb; border-radius: 10px; display: grid; gap: 12px; }
+.lc-field { display: grid; gap: 5px; }
+.lc-field > span { font-size: 0.78rem; color: #374151; }
+.lc-field em { color: #9ca3af; font-style: normal; }
+.lc-field input, .lc-field select { height: 40px; padding: 0 12px; border: 1px solid #d1d5db; border-radius: 8px; font: inherit; color: #111827; background: #fff; min-width: 0; width: 100%; box-sizing: border-box; }
+.lc-field input:focus, .lc-field select:focus { outline: 2px solid #c4b5fd; border-color: #7c3aed; }
+.lc-form .lc-actions { margin-top: 0; }
+.lc-form .lc-note { margin-top: 0; }
+
+.lc-link { border: none; background: none; padding: 0; color: #6d28d9; font: inherit; font-weight: 600; cursor: pointer; }
+.lc-link:hover { text-decoration: underline; }
+
+.lc-steps { margin: 12px 0 8px; padding-left: 20px; display: grid; gap: 7px; line-height: 1.5; }
+.lc-list { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 6px; line-height: 1.5; }
+code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 0.78rem; overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  .lc-facts > div { grid-template-columns: 1fr; gap: 0; }
+}

@@ -173,6 +173,12 @@ const REVIEW_FIELDS = [
   ['invoice_number',   'Receipt / invoice no.'],
   ['issue_date',       'Date'],
   ['currency',         'Currency'],
+  // The amounts: the ai-service boxes each where it was printed, so they can
+  // be checked and pointed at like the rest. A corrected tax rate is applied
+  // to the item lines at Continue.
+  ['subtotal',         'Subtotal'],
+  ['tax_rate',         'Tax rate (%)'],
+  ['total_tax_amount', 'Tax amount'],
   ['total_payable',    'Total payable'],
 ];
 

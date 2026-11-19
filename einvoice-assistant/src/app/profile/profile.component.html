@@ -41,6 +41,13 @@
           <span class="material-icons nav-icon">receipt_long</span>
           Invoice Templates
         </button>
+        @if (isAdmin()) {
+          <button class="nav-item" [class.active]="activeSection() === 'lhdn'"
+                  (click)="scrollTo('lhdn')">
+            <span class="material-icons nav-icon">cloud_sync</span>
+            LHDN Connection
+          </button>
+        }
       </nav>
     </aside>
 
@@ -497,7 +504,7 @@
             <div class="toggle-row">
               <div>
                 <div class="toggle-label">Digital signature (v1.1)</div>
-                <div class="toggle-desc">Enable LHDN digital signature validation (UBL v1.1 required)</div>
+                <div class="toggle-desc">Sign documents and send them as version 1.1. Needs a certificate, see LHDN Connection below.</div>
               </div>
               <button type="button" class="toggle-btn"
                       [class.on]="f3('digitalSignature')?.value"
@@ -518,6 +525,16 @@
 
         </form>
       </div>
+
+      <!-- ════════════════════════════════════════════════════
+           SECTION 4 — LHDN Connection (admins)
+      ════════════════════════════════════════════════════ -->
+      @if (isAdmin()) {
+        <div class="profile-card" id="section-lhdn">
+          <div class="section-title">LHDN Connection</div>
+          <app-lhdn-connection />
+        </div>
+      }
 
     </div>
   </div>

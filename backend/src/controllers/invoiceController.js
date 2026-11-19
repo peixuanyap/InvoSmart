@@ -1,3 +1,19 @@
+import {
+  checkConnection,
+  signingMode,
+  requestTokenWith,
+  explainTokenError,
+  clearTokenCache,
+} from "../services/lhdnService.js";
+import {
+  ENVIRONMENTS,
+  canEncrypt,
+  cleanCredentialInput,
+  saveCredentials,
+  deleteCredentials,
+} from "../services/lhdnCredentials.js";
+import { syncState } from "../jobs/lhdnStatusSync.js";
+import { VERDICT_SYNC_MINUTES, DOCUMENT_SYNC_MINUTES } from "../jobs/index.js";
 import { dashboardRange } from "../services/dashboardRange.js";
 import {
   getInvoiceByIdService,
@@ -363,6 +379,11 @@ export const createInvoice = async (req, res, next) => {
     console.log(
       `✓ Invoice ${invoice.invoice_number} created by user ${req.user.id}`,
     );
+    // Created straight into "pending" (staff pressing Submit on the form):
+    // the approvers must hear about it, exactly as with Submit for approval.
+    if (invoice.status === "pending") {
+      notifyInvoiceSubmittedForApproval(invoice, req.user.id, req.user.name);
+    }
     handleResponse(res, 201, "Invoice created", invoice);
   } catch (err) {
     if (err.code === "23505")
@@ -426,12 +447,21 @@ export const updateInvoice = async (req, res, next) => {
       }
     }
 
+    const before = await pool.query(
+      `SELECT status FROM invoices WHERE id = $1 AND company_id = $2`,
+      [invoiceId, companyId],
+    );
     const updated = await updateInvoiceService(
       invoiceId,
       companyId,
       { ...req.body, userRole: req.user.role },
       req.user.id,
     );
+    // An edit that puts the document (back) into the approval queue tells the
+    // approvers; editing one that is already waiting does not repeat it.
+    if (updated?.status === "pending" && before.rows[0]?.status !== "pending") {
+      notifyInvoiceSubmittedForApproval(updated, req.user.id, req.user.name);
+    }
 
     handleResponse(res, 200, "Invoice updated", updated);
   } catch (err) {
@@ -595,8 +625,12 @@ export const submitInvoiceToLhdn = async (req, res, next) => {
       );
     }
     if (result.outcome === "rejected") {
+      // The document is now "rejected" with LHDN's reasons stored on it:
+      // the author reopens it for editing, fixes it and submits again.
       return handleResponse(res, 422, `LHDN rejected: ${result.message}`, {
         lhdnError: result.lhdnError,
+        reasons: result.reasons || [],
+        uuid: result.uuid || null,
       });
     }
 
@@ -615,7 +649,7 @@ export const submitInvoiceToLhdn = async (req, res, next) => {
         invoiceNumber: invoice.invoice_number,
         // Version 1.1 documents carry a digital signature; 1.0 do not. The UI
         // shows this so the user can tell which path the document took.
-        signed: String(invoice.version || "1.0") === "1.1" && isSigningConfigured(),
+        signed: !!result.signed,
         // Accepted but not yet Valid — not an error, just not finished.
         pending: !validated,
         dateTimeValidated: result.dateTimeValidated || null,
@@ -1006,6 +1040,125 @@ export const getLhdnWindow = async (req, res, next) => {
   }
 };
 
+// ── GET /api/invoices/lhdn-connection[?test=1] ────────────────────────────────
+// Admin only. Everything an admin needs to know about the link to MyInvois in
+// one place: which environment, whether the Client ID / Secret are set (never
+// the values), whether a token can be obtained right now (?test=1), the
+// signing certificate, and when the background status check last ran.
+export const getLhdnConnection = async (req, res, next) => {
+  try {
+    const connection = await checkConnection({ test: req.query.test === "1" });
+    let certificate = { configured: false };
+    if (isSigningConfigured()) {
+      try {
+        const info = readCertificateInfo(loadSigningCredentials().certPem);
+        certificate = {
+          configured: true,
+          valid: !info.isExpired,
+          subject: info.subjectName,
+          issuer: info.issuerName,
+          validTo: info.validTo,
+          daysLeft: Math.floor((new Date(info.validTo) - Date.now()) / 86_400_000),
+        };
+      } catch (err) {
+        certificate = { configured: true, valid: false, error: err.message };
+      }
+    }
+    const mode = signingMode();
+    const { rows } = await pool.query(
+      `SELECT invoice_settings FROM companies WHERE id = $1`,
+      [req.user.company_id],
+    );
+    const requested = rows[0]?.invoice_settings?.digitalSignature === true;
+    handleResponse(res, 200, "LHDN connection status", {
+      ...connection,
+      // Only the company owner (who registered the company) may change the
+      // credentials; other admins see this panel read-only.
+      canEdit: await isCompanyOwner(req.user.id),
+      signing: {
+        mode,
+        // The company's "Digital signature (v1.1)" switch in Invoice Templates.
+        requested,
+        certificate,
+        // What the next submission will be sent as.
+        documentVersion:
+          mode !== "off" && requested && certificate.configured && certificate.valid !== false ? "1.1" : "1.0",
+      },
+      sync: {
+        verdictMinutes: VERDICT_SYNC_MINUTES,
+        documentMinutes: DOCUMENT_SYNC_MINUTES,
+        ...syncState,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const isCompanyOwner = async (userId) => {
+  const { rows } = await pool.query(`SELECT role FROM users WHERE id = $1`, [userId]);
+  return rows[0]?.role === "super_admin";
+};
+
+// ── PUT /api/invoices/lhdn-credentials ────────────────────────────────────────
+// Company owner only. Body: { environment, clientId, clientSecret1, clientSecret2? }.
+// The values are tried against MyInvois first: credentials MyInvois refuses
+// are not saved, so a typing mistake cannot break a working connection.
+export const saveLhdnCredentials = async (req, res, next) => {
+  try {
+    const companyId = req.user.company_id;
+    if (!companyId) return handleResponse(res, 400, "Account not linked to a company");
+    if (!canEncrypt())
+      return handleResponse(res, 500, "Set CREDENTIALS_KEY in backend/.env before saving LHDN credentials.");
+
+    const input = cleanCredentialInput(req.body);
+    let checked = true;
+    try {
+      await requestTokenWith({
+        baseUrl: ENVIRONMENTS[input.environment],
+        clientId: input.clientId,
+        secret1: input.secret1,
+        secret2: input.secret2,
+      });
+    } catch (e) {
+      if ([400, 401].includes(e.response?.status)) {
+        return handleResponse(res, 422, explainTokenError(e) + " Nothing was saved.");
+      }
+      // MyInvois could not be reached: save anyway, and say it is unverified.
+      checked = false;
+    }
+
+    await saveCredentials(companyId, req.user.id, input);
+    clearTokenCache(companyId);
+    console.log(`LHDN credentials saved for company ${companyId} by user ${req.user.id} (${input.environment})`);
+    handleResponse(
+      res,
+      200,
+      checked
+        ? "Saved. MyInvois accepted the Client ID and Secret."
+        : "Saved, but MyInvois could not be reached to check them. Press Test connection later.",
+      { verified: checked },
+    );
+  } catch (err) {
+    if (err.statusCode === 400) return handleResponse(res, 400, err.message);
+    next(err);
+  }
+};
+
+// ── DELETE /api/invoices/lhdn-credentials ─────────────────────────────────────
+// Company owner only. Removes the company's own credentials.
+export const removeLhdnCredentials = async (req, res, next) => {
+  try {
+    const companyId = req.user.company_id;
+    const removed = await deleteCredentials(companyId);
+    clearTokenCache(companyId);
+    if (removed) console.log(`LHDN credentials removed for company ${companyId} by user ${req.user.id}`);
+    handleResponse(res, 200, removed ? "This company's LHDN credentials were removed." : "There were no saved credentials.");
+  } catch (err) {
+    next(err);
+  }
+};
+
 // ── POST /api/invoices/:id/lhdn-cancel ────────────────────────────────────────
 // Body: { reason }. Cancels a validated document in MyInvois within 72 hours.
 // After that LHDN refuses, and the user must issue a credit/debit/refund note.
@@ -1013,7 +1166,7 @@ export const cancelInvoiceInLhdn = async (req, res, next) => {
   try {
     const invoice = await getInvoiceByIdService(parseInt(req.params.id), req.user.company_id);
     if (!invoice) return handleResponse(res, 404, "Invoice not found");
-    const cancelled = await cancelInLhdn(invoice, req.body?.reason);
+    const cancelled = await cancelInLhdn(invoice, req.body?.reason, req.user);
     handleResponse(res, 200, `Invoice ${invoice.invoice_number} was cancelled in MyInvois`, cancelled);
   } catch (err) {
     if (err.statusCode === 400) return handleResponse(res, 400, err.message);

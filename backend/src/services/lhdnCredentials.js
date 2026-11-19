@@ -1,0 +1,159 @@
+// backend/src/services/lhdnCredentials.js
+// ─────────────────────────────────────────────────────────────────────────────
+// Each company's own MyInvois API credentials.
+//
+// A Client ID and Secret belong to ONE taxpayer: LHDN only accepts documents
+// whose supplier is the taxpayer that owns them. So every company registered
+// here needs its own pair, taken from its own MyInvois portal.
+//
+//   - Stored in company_lhdn_credentials, one row per company.
+//   - The secrets are encrypted (AES-256-GCM) before they reach the database
+//     and are never sent back to the browser; the Client ID is shown masked.
+//   - Only the company owner (the person who registered the company, role
+//     super_admin) may save or remove them. Other admins see the status only.
+//   - There is no shared server-wide pair: a company with no saved credentials
+//     cannot reach LHDN, and is told to add them. A shared pair would let one
+//     company submit under another's TIN, which LHDN rejects.
+// ─────────────────────────────────────────────────────────────────────────────
+import crypto from "crypto";
+import pool from "../config/db.js";
+
+// LHDN's two API addresses. They can be overridden in .env
+// (LHDN_SANDBOX_URL / LHDN_PRODUCTION_URL) if LHDN ever moves them, or to
+// point at a stand-in server when testing.
+export const ENVIRONMENTS = {
+  sandbox: process.env.LHDN_SANDBOX_URL || "https://preprod-api.myinvois.hasil.gov.my",
+  production: process.env.LHDN_PRODUCTION_URL || "https://api.myinvois.hasil.gov.my",
+};
+
+/** "sandbox" | "production" | "not_configured" for a base URL. */
+export const environmentOf = (url) => {
+  if (!url) return "not_configured";
+  return /preprod/i.test(String(url)) ? "sandbox" : "production";
+};
+
+// ── Encryption ───────────────────────────────────────────────────────────────
+// Key: CREDENTIALS_KEY in .env (any long random text). Without it the key is
+// derived from JWT_SECRET, so the feature works out of the box — but then
+// changing JWT_SECRET makes stored secrets unreadable (they must be re-entered).
+const keyMaterial = () => process.env.CREDENTIALS_KEY || process.env.JWT_SECRET || "";
+
+export const canEncrypt = () => keyMaterial().length >= 8;
+
+const key = () => {
+  if (!canEncrypt()) {
+    throw Object.assign(
+      new Error("Set CREDENTIALS_KEY in backend/.env before saving LHDN credentials."),
+      { statusCode: 500 },
+    );
+  }
+  return crypto.createHash("sha256").update(`invosmart-lhdn:${keyMaterial()}`).digest();
+};
+
+/** text → "v1:<iv>:<tag>:<data>" (base64 parts). */
+export const encryptSecret = (plain) => {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key(), iv);
+  const data = Buffer.concat([cipher.update(String(plain), "utf8"), cipher.final()]);
+  return ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), data.toString("base64")].join(":");
+};
+
+/** The reverse; throws when the key changed or the value was tampered with. */
+export const decryptSecret = (stored) => {
+  const [version, iv, tag, data] = String(stored || "").split(":");
+  if (version !== "v1" || !iv || !tag || !data) throw new Error("Stored secret is not readable");
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key(), Buffer.from(iv, "base64"));
+  decipher.setAuthTag(Buffer.from(tag, "base64"));
+  return Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString("utf8");
+};
+
+export const maskClientId = (id) => (id ? `${String(id).slice(0, 6)}…` : null);
+
+// ── Storage ──────────────────────────────────────────────────────────────────
+
+const rowFor = async (companyId) => {
+  if (!companyId) return null;
+  const { rows } = await pool.query(
+    `SELECT c.company_id, c.environment, c.client_id, c.client_secret1_enc, c.client_secret2_enc,
+            c.updated_at, u.name AS updated_by_name
+       FROM company_lhdn_credentials c
+       LEFT JOIN users u ON u.id = c.updated_by
+      WHERE c.company_id = $1`,
+    [companyId],
+  );
+  return rows[0] || null;
+};
+
+/** The credentials a company saved, or null when it has none. */
+export const resolveCredentials = async (companyId) => {
+  const row = await rowFor(companyId);
+  if (row) {
+    return {
+      source: "company",
+      companyId: Number(companyId),
+      baseUrl: ENVIRONMENTS[row.environment] || ENVIRONMENTS.sandbox,
+      clientId: row.client_id,
+      secret1: decryptSecret(row.client_secret1_enc),
+      secret2: row.client_secret2_enc ? decryptSecret(row.client_secret2_enc) : null,
+    };
+  }
+  return null;
+};
+
+/** What the LHDN Connection panel may show — never a secret. */
+export const describeCredentials = async (companyId) => {
+  const row = await rowFor(companyId);
+  if (row) {
+    return {
+      source: "company",
+      environment: row.environment,
+      clientId: maskClientId(row.client_id),
+      hasSecondSecret: Boolean(row.client_secret2_enc),
+      updatedAt: row.updated_at,
+      updatedBy: row.updated_by_name || null,
+    };
+  }
+  return { source: "none", environment: "not_configured", clientId: null, hasSecondSecret: false, updatedAt: null, updatedBy: null };
+};
+
+/** Checks what the owner typed. Returns the cleaned values or throws a 400. */
+export const cleanCredentialInput = ({ environment, clientId, clientSecret1, clientSecret2 } = {}) => {
+  const bad = (message) => Object.assign(new Error(message), { statusCode: 400 });
+  const env = String(environment || "").toLowerCase();
+  if (!ENVIRONMENTS[env]) throw bad("Choose the environment: sandbox or production.");
+  const id = String(clientId || "").trim();
+  const s1 = String(clientSecret1 || "").trim();
+  const s2 = String(clientSecret2 || "").trim();
+  if (!id) throw bad("Enter the Client ID.");
+  if (!s1) throw bad("Enter Client Secret 1.");
+  if (id.length > 200 || s1.length > 500 || s2.length > 500) throw bad("One of the values is too long to be a MyInvois credential.");
+  if (/\s/.test(id) || /\s/.test(s1) || /\s/.test(s2)) throw bad("Credentials cannot contain spaces. Copy them again from the MyInvois portal.");
+  return { environment: env, clientId: id, secret1: s1, secret2: s2 || null };
+};
+
+export const saveCredentials = async (companyId, userId, { environment, clientId, secret1, secret2 }) => {
+  await pool.query(
+    `INSERT INTO company_lhdn_credentials
+       (company_id, environment, client_id, client_secret1_enc, client_secret2_enc, updated_by, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, NOW())
+     ON CONFLICT (company_id) DO UPDATE SET
+       environment = EXCLUDED.environment,
+       client_id = EXCLUDED.client_id,
+       client_secret1_enc = EXCLUDED.client_secret1_enc,
+       client_secret2_enc = EXCLUDED.client_secret2_enc,
+       updated_by = EXCLUDED.updated_by,
+       updated_at = NOW()`,
+    [companyId, environment, clientId, encryptSecret(secret1), secret2 ? encryptSecret(secret2) : null, userId],
+  );
+};
+
+export const deleteCredentials = async (companyId) => {
+  const { rowCount } = await pool.query(`DELETE FROM company_lhdn_credentials WHERE company_id = $1`, [companyId]);
+  return rowCount > 0;
+};
+
+/** Companies that have their own credentials (for the background checks). */
+export const companiesWithOwnCredentials = async () => {
+  const { rows } = await pool.query(`SELECT company_id FROM company_lhdn_credentials ORDER BY company_id`);
+  return rows.map((r) => r.company_id);
+};

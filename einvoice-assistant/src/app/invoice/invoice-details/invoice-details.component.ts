@@ -326,6 +326,24 @@ export class InvoiceDetailsComponent implements OnInit {
     return this.isAuthor() && this.invoice()?.status === 'rejected';
   }
 
+  /** LHDN marked the last submission Invalid and it has not been accepted since. */
+  rejectedByLhdn(): boolean {
+    const d = this.invoice();
+    return d?.lhdn_status === 'Invalid' && ['rejected', 'draft', 'pending', 'approved'].includes(d.status);
+  }
+
+  /** LHDN's reasons for that verdict, as stored with the document. */
+  lhdnReasons = computed<string[]>(() => {
+    const d = this.invoice();
+    if (!d?.lhdn_validation_errors || d.lhdn_status !== 'Invalid') return [];
+    try {
+      const list = JSON.parse(d.lhdn_validation_errors);
+      return Array.isArray(list) ? list.map(String).filter(Boolean) : [];
+    } catch {
+      return [];
+    }
+  });
+
   approve() {
     this.askConfirm(
       {
@@ -483,6 +501,7 @@ export class InvoiceDetailsComponent implements OnInit {
     if (Array.isArray(d?.errors)) {
       return d.errors.map((e: any) => e.message || String(e));
     }
+    if (Array.isArray(d?.reasons) && d.reasons.length) return d.reasons.map(String);
     const inner = d?.lhdnError?.details || d?.lhdnError?.innerError;
     if (Array.isArray(inner)) {
       return inner.map((e: any) =>
@@ -560,11 +579,17 @@ export class InvoiceDetailsComponent implements OnInit {
           },
           error: (err) => {
             this.sendingToLhdn.set(false);
+            // LHDN's verdict changed the document (now "rejected", with the
+            // reasons stored on it), so show its new state behind the message.
+            const byLhdn = Array.isArray(err?.error?.data?.reasons);
+            if (byLhdn) this.reload();
             this.showMessage({
               icon: 'gpp_bad',
               variant: 'danger',
-              title: 'LHDN rejected this document',
-              message: this.errorText(err, 'The submission was not accepted.'),
+              title: byLhdn ? 'LHDN rejected this document' : 'Not submitted',
+              message: byLhdn
+                ? 'The reasons are kept on this page. Reopen the document for editing, correct them and submit again.'
+                : this.errorText(err, 'The submission was not accepted.'),
               details: this.errorDetails(err),
             });
           },

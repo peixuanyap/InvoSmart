@@ -102,8 +102,36 @@
         }
       }
 
-      <!-- Rejection reason -->
-      @if (inv.rejection_reason) {
+      <!-- Rejected by LHDN: the reasons, and the way back to a valid document -->
+      @if (lhdnReasons().length || rejectedByLhdn()) {
+        <div class="lhdn-reject">
+          <div class="lhdn-reject-head">
+            <span class="material-icons">gpp_bad</span>
+            <div>
+              <strong>LHDN did not accept this document</strong>
+              <div class="lhdn-reject-sub">
+                @if (inv.status === 'rejected') {
+                  Reopen it for editing, correct the points below, then send it for approval and submit again.
+                } @else {
+                  Correct the points below before it is submitted again.
+                }
+              </div>
+            </div>
+            @if (canResubmit()) {
+              <button class="btn lhdn-reject-btn" (click)="resubmit()">
+                <span class="material-icons">restart_alt</span> Reopen for editing
+              </button>
+            }
+          </div>
+          @if (lhdnReasons().length) {
+            <ol class="lhdn-reject-list">
+              @for (r of lhdnReasons(); track $index) { <li>{{ r }}</li> }
+            </ol>
+          } @else {
+            <div class="lhdn-reject-none">{{ inv.rejection_reason || 'LHDN gave no detailed reason.' }}</div>
+          }
+        </div>
+      } @else if (inv.rejection_reason) {
         <div class="rejection-banner">
           <span class="material-icons">report_problem</span>
           <div><strong>Invoice Rejected</strong> — {{ inv.rejection_reason }}</div>

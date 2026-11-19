@@ -456,3 +456,29 @@
 .btn-lhdn-ghost { background: #fff; color: #7c3aed; border: 1.5px solid #e5e7eb; }
 .btn-lhdn-ghost:hover { border-color: #7c3aed; }
 .btn-lhdn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Rejected by LHDN: reasons and the way back */
+.lhdn-reject {
+  border: 1px solid #fecaca;
+  border-left: 3px solid #dc2626;
+  background: #fef2f2;
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  font-size: 0.82rem;
+  color: #7f1d1d;
+}
+.lhdn-reject-head { display: flex; align-items: flex-start; gap: 10px; }
+.lhdn-reject-head > .material-icons { font-size: 20px; color: #dc2626; flex-shrink: 0; margin-top: 1px; }
+.lhdn-reject-head > div { flex: 1; min-width: 0; }
+.lhdn-reject-sub { margin-top: 2px; color: #991b1b; }
+.lhdn-reject-btn { flex-shrink: 0; background: #fff; }
+.lhdn-reject-btn .material-icons { font-size: 16px; }
+.lhdn-reject-list { margin: 12px 0 0 30px; padding: 0 0 0 16px; display: grid; gap: 6px; }
+.lhdn-reject-list li { line-height: 1.45; overflow-wrap: anywhere; }
+.lhdn-reject-none { margin: 10px 0 0 30px; }
+@media (max-width: 640px) {
+  .lhdn-reject-head { flex-wrap: wrap; }
+  .lhdn-reject-btn { margin-left: 30px; }
+  .lhdn-reject-list, .lhdn-reject-none { margin-left: 0; }
+}

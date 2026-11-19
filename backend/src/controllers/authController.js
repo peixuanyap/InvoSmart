@@ -27,6 +27,8 @@ import {
   markInvitationAcceptedService,
   revokeInvitationService,
   updateInvitationTokenService,
+  companyHasActiveOwner,
+  COMPANY_INACTIVE_MESSAGE,
 } from '../models/userModel.js';
 
 import {
@@ -309,6 +311,11 @@ export const login = async (req, res, next) => {
     const isMatch = await comparePasswords(password, user.password);
     if (!isMatch) {
       return handleResponse(res, 401, 'Invalid email or password');
+    }
+
+    // A company with no active owner is locked for everyone in it.
+    if (!(await companyHasActiveOwner(user.company_id))) {
+      return handleResponse(res, 403, COMPANY_INACTIVE_MESSAGE, { code: 'COMPANY_INACTIVE' });
     }
 
     if (!user.is_verified) {

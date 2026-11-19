@@ -148,6 +148,7 @@ export class NotificationService {
       lhdn_cancelled: 'block',
       adjustment_created: 'note_add',
       user_joined: 'person_add',
+      ownership_transferred: 'admin_panel_settings',
       user_invited: 'mail',
       validation_failed: 'report_problem',
     };

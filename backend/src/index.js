@@ -20,7 +20,7 @@ import errorHandling from './middlewares/errorHandler.js';
 import initDatabase from './data/initDatabase.js';
 import runMigrations from './data/migrate.js';
 
-import { getAccessToken, validateTaxpayer, buildUblJson, submitDocument } from './services/lhdnService.js';
+import { getAccessToken, validateTaxpayer, buildUblJson, submitDocument, runAsCompany } from './services/lhdnService.js';
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -69,6 +69,14 @@ app.get('/', async (req, res) => {
   }
 });
 
+// ── Developer test routes ────────────────────────────────────────────────────
+// These answer without a login (one returns a live LHDN token, one any
+// invoice's full document), so they exist only when ENABLE_TEST_ROUTES=true is
+// set in .env. Never set it on a deployed server.
+const testRoutesOnly = (req, res, next) =>
+  process.env.ENABLE_TEST_ROUTES === 'true' ? next() : res.status(404).json({ message: 'Not found' });
+app.use(['/test-db', '/test-token', '/test-tin', '/test-ubl'], testRoutesOnly);
+
 app.get('/test-db', async (req, res) => {
   try {
     const client = await pool.connect();
@@ -81,9 +89,10 @@ app.get('/test-db', async (req, res) => {
   }
 });
 
+// LHDN calls use a company's own saved credentials: add ?company=<company id>.
 app.get('/test-token', async (req, res) => {
   try {
-    const token = await getAccessToken();
+    const token = await runAsCompany(req.query.company, () => getAccessToken());
     res.status(200).json({ token });
   } catch (error) {
     res.status(500).json({
@@ -111,7 +120,7 @@ app.get('/test-tin', async (req, res) => {
     });
   }
   try {
-    const result = await validateTaxpayer(tin, idType, idValue);
+    const result = await runAsCompany(req.query.company, () => validateTaxpayer(tin, idType, idValue));
     res.json({
       success: true,
       message: 'TIN is valid and matches the provided ID',

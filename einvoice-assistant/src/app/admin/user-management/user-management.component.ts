@@ -142,6 +142,65 @@ export class UserManagementComponent implements OnInit {
     canManageUsers = computed(() => this.isSuperAdmin() || this.isAdmin() || this.perms.canManageUsers());
     canInviteUsers = computed(() => this.isSuperAdmin() || this.isAdmin() || this.perms.canInviteUsers());
 
+    // ── Transfer ownership (owner only) ──────────────────────────────────
+    showTransfer = signal(false);
+    transferBusy = signal(false);
+    transferError = signal('');
+    transferTo: number | null = null;
+    transferPassword = '';
+    transferUnderstood = false;
+
+    /** Active admins of this company: the only people ownership can go to. */
+    transferCandidates = computed(() =>
+        this.users().filter((u: any) => u.role === 'admin' && u.is_active && !this.isCurrentUser(u)));
+
+    openTransfer() {
+        this.transferTo = this.transferCandidates().length === 1 ? this.transferCandidates()[0].id : null;
+        this.transferPassword = '';
+        this.transferUnderstood = false;
+        this.transferError.set('');
+        this.showTransfer.set(true);
+    }
+
+    closeTransfer() {
+        if (this.transferBusy()) return;
+        this.transferPassword = '';
+        this.showTransfer.set(false);
+    }
+
+    confirmTransfer() {
+        if (this.transferBusy()) return;
+        if (!this.transferTo) { this.transferError.set('Choose the admin who will become the owner.'); return; }
+        if (!this.transferPassword) { this.transferError.set('Enter your password to confirm.'); return; }
+        if (!this.transferUnderstood) { this.transferError.set('Tick the box to confirm you understand.'); return; }
+        this.transferBusy.set(true);
+        this.transferError.set('');
+        this.auth.transferOwnership(Number(this.transferTo), this.transferPassword).subscribe({
+            next: (res: any) => {
+                this.transferBusy.set(false);
+                this.transferPassword = '';
+                this.showTransfer.set(false);
+                this.perms.loadFromRole('admin');
+                this.successMsg.set(res?.message || 'Ownership transferred.');
+                this.loadUsers();
+                setTimeout(() => this.successMsg.set(''), 6000);
+            },
+            error: (err: any) => {
+                this.transferBusy.set(false);
+                this.transferError.set(err?.error?.message || 'Ownership could not be transferred.');
+            },
+        });
+    }
+
+    /**
+     * Same rule as the backend: nobody changes the company owner, only the
+     * owner changes an admin, and nobody changes their own row here.
+     */
+    canManage(row: { role: string }): boolean {
+        if (!this.canManageUsers() || row.role === 'super_admin' || this.isCurrentUser(row as any)) return false;
+        return row.role !== 'admin' || this.isSuperAdmin();
+    }
+
     inviteForm: any;
     editForm: any;
 

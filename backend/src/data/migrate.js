@@ -234,6 +234,32 @@ const migrations = [
     `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS consolidation_batch_id
         INTEGER REFERENCES consolidation_batch(id) ON DELETE SET NULL`,
 
+    // Why LHDN marked a document Invalid (JSON array of reasons), shown on the
+    // document so the author can fix it and submit again.
+    `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS lhdn_validation_errors TEXT`,
+
+    // Who handed a company's ownership to whom, and when.
+    `CREATE TABLE IF NOT EXISTS ownership_transfers (
+        id            SERIAL PRIMARY KEY,
+        company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+        from_user_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        to_user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at    TIMESTAMP NOT NULL DEFAULT NOW()
+    )`,
+
+    // Each company's own MyInvois API credentials. The secrets are encrypted
+    // by the backend before they are stored (services/lhdnCredentials.js).
+    `CREATE TABLE IF NOT EXISTS company_lhdn_credentials (
+        company_id          INTEGER PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+        environment         VARCHAR(20) NOT NULL DEFAULT 'sandbox'
+                              CHECK (environment IN ('sandbox', 'production')),
+        client_id           VARCHAR(255) NOT NULL,
+        client_secret1_enc  TEXT NOT NULL,
+        client_secret2_enc  TEXT,
+        updated_by          INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        updated_at          TIMESTAMP NOT NULL DEFAULT NOW()
+    )`,
+
 ];
 
 const runMigrations = async () => {

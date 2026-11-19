@@ -3,9 +3,11 @@
 // turn them off (tests, or when a second instance is running).
 
 import { runConsolidationReminders } from './consolidationReminders.js';
-import { runLhdnStatusSync } from './lhdnStatusSync.js';
+import { runVerdictSync, runDocumentSync } from './lhdnStatusSync.js';
 
 const MINUTE = 60 * 1000;
+export const VERDICT_SYNC_MINUTES = 2;
+export const DOCUMENT_SYNC_MINUTES = 15;
 
 const safely = (name, fn) => async () => {
   try {
@@ -18,9 +20,15 @@ const safely = (name, fn) => async () => {
 export const startBackgroundJobs = () => {
   if (process.env.DISABLE_JOBS === 'true') return;
   const reminders = safely('consolidationReminders', runConsolidationReminders);
-  const sync = safely('lhdnStatusSync', runLhdnStatusSync);
+  // Verdicts for documents LHDN is still validating: every 2 minutes, so a
+  // late Valid/Invalid reaches the user quickly. Everything read through Get
+  // Recent Documents (rate-limited by LHDN): every 15 minutes.
+  const verdicts = safely('lhdnVerdictSync', runVerdictSync);
+  const documents = safely('lhdnDocumentSync', runDocumentSync);
   setTimeout(reminders, MINUTE);
-  setTimeout(sync, 2 * MINUTE);
+  setTimeout(verdicts, MINUTE);
+  setTimeout(documents, 2 * MINUTE);
   setInterval(reminders, 60 * MINUTE).unref();
-  setInterval(sync, 30 * MINUTE).unref();
+  setInterval(verdicts, VERDICT_SYNC_MINUTES * MINUTE).unref();
+  setInterval(documents, DOCUMENT_SYNC_MINUTES * MINUTE).unref();
 };

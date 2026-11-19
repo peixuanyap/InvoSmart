@@ -13,16 +13,17 @@ import { AuthService } from '../core/services/auth.service';
 import { PermissionsService } from '../core/services/permissions.service';
 import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
 import { LhdnCodePipe } from '../core/services/lhdn-code.pipe';
+import { LhdnConnectionComponent } from './lhdn-connection/lhdn-connection.component';
 
 @Component({
     selector: 'app-profile',
     standalone: true,
-    imports: [CommonModule, ReactiveFormsModule, RouterModule, FormsModule, LhdnCodePipe],
+    imports: [CommonModule, ReactiveFormsModule, RouterModule, FormsModule, LhdnCodePipe, LhdnConnectionComponent],
     templateUrl: './profile.component.html',
     styleUrls: ['./profile.component.css'],
 })
 export class ProfileComponent implements OnInit {
-    activeSection = signal<'profile' | 'company' | 'invoice'>('profile');
+    activeSection = signal<'profile' | 'company' | 'invoice' | 'lhdn'>('profile');
     savingProfile = signal(false);
     savingCompany = signal(false);
     savingInvoice = signal(false);
@@ -260,7 +261,7 @@ export class ProfileComponent implements OnInit {
         });
     }
 
-    scrollTo(section: 'profile' | 'company' | 'invoice') {
+    scrollTo(section: 'profile' | 'company' | 'invoice' | 'lhdn') {
         this.activeSection.set(section);
         const el = document.getElementById(`section-${section}`);
         el?.scrollIntoView({ behavior: 'smooth', block: 'start' });

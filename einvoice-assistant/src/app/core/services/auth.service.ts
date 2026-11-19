@@ -169,6 +169,22 @@ export class AuthService {
     return this.http.delete(`${this.adminUrl}/invite/${id}`);
   }
  
+  /**
+   * Owner only: hand the company to another admin. On success this user is an
+   * admin from now on, so the stored profile is updated to match.
+   */
+  transferOwnership(userId: number, password: string): Observable<any> {
+    return this.http.post(`${this.adminUrl}/transfer-ownership`, { userId, password }).pipe(
+      tap(() => {
+        const me = this.currentUser();
+        if (!me) return;
+        const updated = { ...me, role: 'admin' };
+        if (this.isBrowser) localStorage.setItem('user', JSON.stringify(updated));
+        this.currentUser.set(updated as any);
+      }),
+    );
+  }
+
   deactivateUser(id: number): Observable<any> {
     return this.http.patch(`${this.adminUrl}/users/${id}/deactivate`, {});
   }

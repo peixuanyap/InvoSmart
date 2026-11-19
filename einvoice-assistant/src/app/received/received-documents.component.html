@@ -13,7 +13,7 @@
   </div>
 
   @if (!configured()) {
-    <div class="note note-warn"><span class="material-icons">cloud_off</span>MyInvois is not configured on this server, so nothing new can be fetched.</div>
+    <div class="note note-warn"><span class="material-icons">cloud_off</span>LHDN is not connected for this company yet, so nothing new can be fetched. The company owner can add the MyInvois Client ID and Secret under Profile, LHDN Connection.</div>
   }
   @if (message(); as m) {
     <div class="note" [class]="'note note-' + (m.tone === 'ok' ? 'ok' : m.tone === 'error' ? 'error' : 'info')">
