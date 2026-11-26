@@ -75,21 +75,21 @@
       <span class="ds-msg">{{ loadError() }}</span>
       <button class="btn-retry" (click)="load()">Retry</button>
     </div>
-  } @else if (isEmpty()) {
-    <div class="dash-state dash-empty">
-      <span class="material-icons">receipt_long</span>
-      <div class="ds-msg">
-        <div class="de-title">No documents in {{ periodLabel() }}</div>
-        <div class="de-sub">Nothing was issued in this period. Pick another period above, or create an invoice.</div>
-      </div>
+  }
+
+  <!-- Everything below renders once data has arrived; with no documents in the
+       period every figure and chart shows 0 rather than disappearing. -->
+  @if (!loading() && !loadError()) {
+
+  @if (isEmpty()) {
+    <div class="empty-note">
+      <span class="material-icons">info</span>
+      <span class="en-txt">No documents in {{ periodLabel() }} yet, so every figure below is 0.</span>
       @if (canUpload()) {
-        <button class="btn-retry" (click)="nav('/invoices/new')">Create invoice</button>
+        <button class="btn-link" (click)="nav('/invoices/new')">Create invoice</button>
       }
     </div>
   }
-
-  <!-- Everything below renders only once real data has arrived. -->
-  @if (!loading() && !loadError() && !isEmpty()) {
 
   <div class="stats-grid">
     @for (s of stats(); track s.label) {
@@ -114,16 +114,18 @@
       <div class="kpi-left">
         <div class="kpi-label">LHDN Validation Pass Rate</div>
         <div class="kpi-big" style="color:#16A34A">{{ passRate() }}%</div>
-        <div class="kpi-hint">{{ passRate() >= 90 ? '✓ Excellent compliance' : passRate() >= 75 ? '⚠ Room for improvement' : '✗ Needs attention' }}</div>
+        <div class="kpi-hint">{{ totals().submitted === 0 ? 'Nothing submitted yet' : passRate() >= 90 ? '✓ Excellent compliance' : passRate() >= 75 ? '⚠ Room for improvement' : '✗ Needs attention' }}</div>
       </div>
       <div class="gauge-wrap">
         <svg viewBox="0 0 120 70" class="gauge-svg">
           <!-- Background arc -->
           <path d="M10,60 A50,50 0 0,1 110,60" fill="none" stroke="#E5E7EB" stroke-width="12" stroke-linecap="round"/>
           <!-- Fill arc — passRate maps 0–100 to 0–180° of the semicircle -->
-          <path d="M10,60 A50,50 0 0,1 110,60" fill="none"
-                stroke="#16A34A" stroke-width="12" stroke-linecap="round"
-                [attr.stroke-dasharray]="(passRate() * 1.57) + ' 200'"/>
+          @if (passRate() > 0) {
+            <path d="M10,60 A50,50 0 0,1 110,60" fill="none"
+                  stroke="#16A34A" stroke-width="12" stroke-linecap="round"
+                  [attr.stroke-dasharray]="(passRate() * 1.57) + ' 200'"/>
+          }
           <text x="60" y="58" text-anchor="middle" font-size="14" font-weight="700" fill="#111">{{ passRate() }}%</text>
         </svg>
       </div>
@@ -241,7 +243,7 @@
         </div>
       </div>
       <div class="bar-list">
-        @for (t of typeBreakdown(); track t.code) {
+        @for (t of typeRows(); track t.code) {
           <div class="bar-row">
             <div class="bar-meta">
               <span class="type-badge" [style.background]="t.color+'22'" [style.color]="t.color">{{ t.code }}</span>
@@ -286,6 +288,8 @@
               <span class="code-txt">{{ c.label }}</span>
               <span class="code-pct">{{ c.value }}%</span>
             </div>
+          } @empty {
+            <div class="zero-row">No items classified yet · 0%</div>
           }
         </div>
       </div>
@@ -313,6 +317,8 @@
             </div>
             <span class="cl-count">{{ c.count }}</span>
           </div>
+        } @empty {
+          <div class="zero-row">No clients invoiced yet · 0</div>
         }
       </div>
     </div>
@@ -344,6 +350,8 @@
             </div>
             <button class="btn-fix" (click)="nav('/invoices/'+a.id+'/edit')">Fix →</button>
           </div>
+        } @empty {
+          <div class="zero-row zero-ok"><span class="material-icons">check_circle</span>Nothing needs attention</div>
         }
       </div>
     </div>
@@ -374,6 +382,8 @@
               <td class="td-amt">{{ fmt(inv.amount) }}</td>
               <td><span class="sbadge" [class]="stCls(inv.status)">{{ inv.status }}</span></td>
             </tr>
+          } @empty {
+            <tr><td colspan="4" class="zero-row">No submissions in {{ periodLabel() }}</td></tr>
           }
         </tbody>
       </table>

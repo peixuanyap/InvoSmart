@@ -157,7 +157,6 @@
 .msic-trigger { width: 100%; min-height: 46px; }
 .msic-trigger-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; color: var(--gray-900); }
 .msic-trigger-text.msic-placeholder { color: var(--gray-400); }
-.msic-chevron { font-size: 20px !important; width: 20px; overflow: hidden; }
 /* A long MSIC label is cut with "…" instead of widening the form on a phone */
 .field-row-2 > .field-group, .field-row-3 > .field-group, .msic-dropdown { min-width: 0; }
 .msic-panel { border-color: var(--purple-500); }

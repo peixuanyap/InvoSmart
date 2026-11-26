@@ -400,3 +400,20 @@
 }
 
 @keyframes dash-spin { to { transform: rotate(360deg); } }
+
+/* ── No documents in the period: a note, and every chart at 0 ── */
+.empty-note {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 16px; padding: 10px 14px;
+  background: #EEF2FF; border: 1px solid #E0E7FF; border-radius: 10px;
+  color: #4338CA; font-size: 0.85rem;
+}
+.empty-note .material-icons { font-size: 18px; }
+.empty-note .en-txt { flex: 1; min-width: 200px; }
+.zero-row {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 18px 8px; color: #9CA3AF; font-size: 0.82rem; text-align: center;
+}
+td.zero-row { display: table-cell; }
+.zero-ok { color: #16A34A; }
+.zero-ok .material-icons { font-size: 18px; }

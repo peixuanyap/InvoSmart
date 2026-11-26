@@ -177,16 +177,35 @@ export class DashboardComponent implements OnInit {
   validData      = computed(() => this.data()?.monthly.valid ?? []);
 
   /** Donut slices, with the count pre-formatted for the legend. */
-  statusDonut = computed(() =>
-    (this.data()?.statusBreakdown ?? []).map((s: StatusSlice) => ({
-      label: s.label,
-      value: s.value,
-      count: this.count(s.value),
-      color: s.color,
-    })),
-  );
+  statusDonut = computed(() => {
+    const got = new Map((this.data()?.statusBreakdown ?? []).map((s: StatusSlice) => [s.label, s]));
+    return this.STATUSES.map(({ label, color }) => {
+      const value = got.get(label)?.value ?? 0;
+      return { label, value, count: this.count(value), color: got.get(label)?.color ?? color };
+    });
+  });
 
   typeBreakdown = computed<TypeSlice[]>(() => this.data()?.typeBreakdown ?? []);
+
+  /** The type bars; with no documents, the four main types at 0. */
+  typeRows = computed<TypeSlice[]>(() => {
+    const rows = this.typeBreakdown();
+    if (rows.length) return rows;
+    return [
+      { code: '01', label: 'Standard Invoice', count: 0, pct: 0, color: '#6366F1' },
+      { code: '02', label: 'Credit Note',      count: 0, pct: 0, color: '#EC4899' },
+      { code: '03', label: 'Debit Note',       count: 0, pct: 0, color: '#F59E0B' },
+      { code: '04', label: 'Refund Note',      count: 0, pct: 0, color: '#3B82F6' },
+    ] as TypeSlice[];
+  });
+
+  /** The four LHDN statuses, always listed (0 when there are none). */
+  private readonly STATUSES = [
+    { label: 'Valid', color: '#22C55E' }, { label: 'Pending', color: '#EAB308' },
+    { label: 'Invalid', color: '#EF4444' }, { label: 'Cancelled', color: '#9CA3AF' },
+  ];
+  /** Grey ring drawn by a donut that has nothing to show. */
+  private readonly ZERO_RING = '#E5E7EB';
 
   /** Resolves each LHDN classification code to its human-readable description. */
   classBreakdown = computed(() =>
@@ -258,34 +277,36 @@ export class DashboardComponent implements OnInit {
   }));
 
   statusChart = computed<DonutChartOptions>(() => {
-    const slices = this.statusDonut();
+    const slices = this.statusDonut().filter((s) => s.value > 0);
+    const none = slices.length === 0;              // nothing yet: one grey ring, no tooltip
     return {
-      series: slices.map((s) => s.value),
-      labels: slices.map((s) => s.label),
-      colors: slices.map((s) => s.color),
+      series: none ? [1] : slices.map((s) => s.value),
+      labels: none ? ['No documents'] : slices.map((s) => s.label),
+      colors: none ? [this.ZERO_RING] : slices.map((s) => s.color),
       chart: { type: 'donut', height: 160, fontFamily: 'inherit', animations: { speed: 400 } },
       plotOptions: { pie: { donut: { size: '62%' }, expandOnClick: false } },
-      stroke: { width: 2, colors: ['#fff'] },
+      stroke: { width: none ? 0 : 2, colors: ['#fff'] },
       dataLabels: { enabled: false },
       legend: { show: false },
       states: { hover: { filter: { type: 'lighten' } } },
-      tooltip: { ...this.tooltipTheme, y: { formatter: (v: number) => `${v} invoices` } },
+      tooltip: { ...this.tooltipTheme, enabled: !none, y: { formatter: (v: number) => `${v} invoices` } },
     };
   });
 
   classChart = computed<DonutChartOptions>(() => {
     const slices = this.classBreakdown();
+    const none = slices.length === 0;
     return {
-      series: slices.map((c) => c.value),
-      labels: slices.map((c) => c.label),
-      colors: slices.map((c) => c.color),
+      series: none ? [1] : slices.map((c) => c.value),
+      labels: none ? ['No items'] : slices.map((c) => c.label),
+      colors: none ? [this.ZERO_RING] : slices.map((c) => c.color),
       chart: { type: 'donut', height: 130, fontFamily: 'inherit', animations: { speed: 400 } },
       plotOptions: { pie: { donut: { size: '55%' }, expandOnClick: false } },
-      stroke: { width: 2, colors: ['#fff'] },
+      stroke: { width: none ? 0 : 2, colors: ['#fff'] },
       dataLabels: { enabled: false },
       legend: { show: false },
       states: { hover: { filter: { type: 'lighten' } } },
-      tooltip: { ...this.tooltipTheme, y: { formatter: (v: number) => `${v}%` } },
+      tooltip: { ...this.tooltipTheme, enabled: !none, y: { formatter: (v: number) => `${v}%` } },
     };
   });
 

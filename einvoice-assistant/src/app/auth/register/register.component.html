@@ -215,13 +215,13 @@
               <!-- Searchable dropdown (as on the Profile page): a <datalist> shows
                    nothing on most phones. -->
               <div class="msic-dropdown">
-                <button type="button" class="msic-trigger field-input-plain"
+                <!-- field-select: the same ▼ arrow as ID Type, State and Country -->
+                <button type="button" class="msic-trigger field-input-plain field-select"
                         [class.input-error-plain]="inv2('msic_code')"
                         [attr.aria-expanded]="msicOpen" (click)="toggleMsic()">
                   <span class="msic-trigger-text" [class.msic-placeholder]="!msicLabel()">
                     {{ msicLabel() || 'Search a code or activity, e.g. 47111' }}
                   </span>
-                  <span class="material-icons msic-chevron">{{ msicOpen ? 'expand_less' : 'expand_more' }}</span>
                 </button>
                 @if (msicOpen) {
                   <div class="msic-panel">
