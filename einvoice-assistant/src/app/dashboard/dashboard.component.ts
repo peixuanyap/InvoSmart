@@ -157,31 +157,88 @@ export class DashboardComponent implements OnInit {
 
   totals = computed<DashboardTotals>(() => this.data()?.totals ?? this.EMPTY_TOTALS);
 
-  stats = computed(() => {
+  /** The name in the greeting (the whole name: in many Malaysian names the first word is the surname). */
+  firstName = computed(() => this.currentUser()?.name?.trim() || 'there');
+
+  /**
+   * The hero: how documents move from a draft to accepted by LHDN, with the
+   * count at each step. Each step opens the list where it can be acted on.
+   */
+  journey = computed(() => {
     const t = this.totals();
     return [
-      { label: 'Total Submitted',   value: this.count(t.submitted), sub: `${t.thisMonth} this month`, icon: 'send',         bg: '#EEF2FF', clr: '#6366F1' },
-      { label: 'Valid',             value: this.count(t.valid),     sub: 'LHDN accepted',             icon: 'check_circle', bg: '#DCFCE7', clr: '#16A34A' },
-      { label: 'Pending',           value: this.count(t.pending),   sub: 'Awaiting LHDN',             icon: 'schedule',     bg: '#FEF9C3', clr: '#CA8A04' },
-      { label: 'Rejected/Invalid',  value: this.count(t.invalid),   sub: 'Need attention',            icon: 'cancel',       bg: '#FEE2E2', clr: '#DC2626' },
+      { key: 'draft',     icon: 'edit_note',     label: 'Drafts',            value: this.count(t.drafts),          hint: 'Not sent yet',            link: '/invoices' },
+      { key: 'approval',  icon: 'how_to_reg',    label: 'Awaiting approval', value: this.count(t.pendingApproval), hint: 'A manager must approve',  link: '/pending-approvals' },
+      { key: 'submitted', icon: 'send',          label: 'Submitted',         value: this.count(t.submitted),       hint: `${this.count(t.thisMonth)} this month`, link: '/invoices' },
+      { key: 'valid',     icon: 'verified',      label: 'Valid at LHDN',     value: this.count(t.valid),           hint: 'Accepted by MyInvois',    link: '/invoices' },
     ];
   });
 
+  /** The line under the journey: how much of what was submitted is valid. */
+  journeyFoot = computed(() => {
+    const t = this.totals();
+    if (!t.submitted) return { pct: 0, text: 'Nothing submitted to LHDN in this period yet.' };
+    const rest = Math.max(t.submitted - t.valid, 0);
+    return {
+      pct: Math.round((t.valid / t.submitted) * 100),
+      text: `${this.count(t.valid)} of ${this.count(t.submitted)} submitted documents are valid at LHDN`
+        + (rest ? `; ${this.count(rest)} are pending, invalid or cancelled.` : '.'),
+    };
+  });
+
   passRate   = computed(() => this.totals().passRate);
+
+  /** One line under the ring that says what the pass rate means. */
+  verdict = computed(() => {
+    const t = this.totals(), r = this.passRate();
+    if (t.submitted === 0) return { cls: 'rv-none', icon: 'hourglass_empty', text: 'Nothing submitted yet' };
+    if (r >= 90) return { cls: 'rv-good', icon: 'check_circle', text: 'Excellent: almost everything passes' };
+    if (r >= 75) return { cls: 'rv-warn', icon: 'error_outline', text: 'Some documents need fixing' };
+    return { cls: 'rv-bad', icon: 'cancel', text: 'Many documents fail: check Needs attention' };
+  });
+
+  // ── Compliance ring (SVG): one segment per LHDN status ────────
+  /** Circumference of the ring (r = 56). */
+  readonly RING_C = 2 * Math.PI * 56;
+  ringSegments = computed(() => {
+    const slices = this.statusDonut().filter((s) => s.value > 0);
+    const total = slices.reduce((a, s) => a + s.value, 0);
+    if (!total) return [];
+    const gap = slices.length > 1 ? 3 : 0;            // a small gap between segments
+    let offset = 0;
+    return slices.map((s) => {
+      const full = (s.value / total) * this.RING_C;
+      const seg = { label: s.label, color: s.color, len: Math.max(full - gap, 1.5), offset };
+      offset += full;
+      return seg;
+    });
+  });
   totalValue = computed(() => this.fmt(this.totals().totalValue));
   totalTax   = computed(() => this.fmt(this.totals().totalTax));
   cancelled  = computed(() => this.totals().cancelled);
 
-  months         = computed(() => this.data()?.monthly.labels ?? []);
-  submittedData  = computed(() => this.data()?.monthly.submitted ?? []);
-  validData      = computed(() => this.data()?.monthly.valid ?? []);
+  /**
+   * How many of the chart's buckets have happened: in the current period the
+   * line stops at today instead of dropping to 0 for days or months to come.
+   */
+  private elapsed = computed(() => {
+    const d = this.data(), n = d?.monthly.labels.length ?? 0, p = d?.period;
+    const today = this.today();
+    if (!p?.from || !p?.to || today > p.to || today < p.from) return n;
+    if (this.periodType() === 'year') return Math.min(Number(today.slice(5, 7)), n);
+    const days = Math.round((Date.parse(today) - Date.parse(p.from)) / 86400000) + 1;
+    return Math.min(Math.max(days, 1), n);
+  });
+  months         = computed(() => (this.data()?.monthly.labels ?? []).slice(0, this.elapsed()));
+  submittedData  = computed(() => (this.data()?.monthly.submitted ?? []).slice(0, this.elapsed()));
+  validData      = computed(() => (this.data()?.monthly.valid ?? []).slice(0, this.elapsed()));
 
   /** Donut slices, with the count pre-formatted for the legend. */
   statusDonut = computed(() => {
     const got = new Map((this.data()?.statusBreakdown ?? []).map((s: StatusSlice) => [s.label, s]));
     return this.STATUSES.map(({ label, color }) => {
       const value = got.get(label)?.value ?? 0;
-      return { label, value, count: this.count(value), color: got.get(label)?.color ?? color };
+      return { label, value, count: this.count(value), color };
     });
   });
 
@@ -199,10 +256,13 @@ export class DashboardComponent implements OnInit {
     ] as TypeSlice[];
   });
 
-  /** The four LHDN statuses, always listed (0 when there are none). */
+  /** Documents counted in the type breakdown. */
+  typeTotal = computed(() => this.count(this.typeBreakdown().reduce((a, t) => a + t.count, 0)));
+
+  /** The four LHDN statuses, always listed (0 when there are none), in the dashboard's colours. */
   private readonly STATUSES = [
-    { label: 'Valid', color: '#22C55E' }, { label: 'Pending', color: '#EAB308' },
-    { label: 'Invalid', color: '#EF4444' }, { label: 'Cancelled', color: '#9CA3AF' },
+    { label: 'Valid', color: '#16A34A' }, { label: 'Pending', color: '#D97706' },
+    { label: 'Invalid', color: '#DC2626' }, { label: 'Cancelled', color: '#94A3B8' },
   ];
   /** Grey ring drawn by a donut that has nothing to show. */
   private readonly ZERO_RING = '#E5E7EB';
@@ -222,11 +282,6 @@ export class DashboardComponent implements OnInit {
   attention  = computed<AttentionItem[]>(() => this.data()?.attention ?? []);
   recent     = computed<RecentItem[]>(() => this.data()?.recent ?? []);
 
-  /** Total shown in the middle of the status donut. */
-  statusTotal = computed(() =>
-    this.count(this.statusDonut().reduce((s, x) => s + x.value, 0)),
-  );
-
   // ── ApexCharts option objects ──────────────────────────────────
   // Computed rather than static: when the API response lands, the signals above
   // change and Apex re-renders. <apx-chart> owns the lifecycle, so there is no
@@ -243,20 +298,21 @@ export class DashboardComponent implements OnInit {
       { name: 'Validated', data: this.validData() },
     ],
     chart: {
-      type: 'area', height: 140, fontFamily: 'inherit',
+      type: 'area', height: 250, fontFamily: 'inherit',
       toolbar: { show: false }, zoom: { enabled: false },
       animations: { enabled: true, speed: 400 }, parentHeightOffset: 0,
     },
-    colors: ['#6366F1', '#22C55E'],
-    stroke: { curve: 'smooth', width: [2.5, 2], dashArray: [0, 5] },
+    colors: ['#7C3AED', '#16A34A'],
+    stroke: { curve: 'smooth', width: [3, 2], dashArray: [0, 6] },
     fill: {
-      type: 'gradient',
-      gradient: { shadeIntensity: 1, opacityFrom: 0.28, opacityTo: 0.02, stops: [0, 90, 100] },
+      type: ['gradient', 'solid'],
+      opacity: [1, 0],
+      gradient: { shadeIntensity: 1, opacityFrom: 0.22, opacityTo: 0, stops: [0, 95, 100] },
     },
     dataLabels: { enabled: false },
-    markers: { size: 0, hover: { size: 5 } },
+    markers: { size: 0, strokeWidth: 2, strokeColors: '#fff', hover: { size: 6 } },
     grid: {
-      borderColor: '#F3F4F6', strokeDashArray: 0,
+      borderColor: '#EEEDF5', strokeDashArray: 4,
       xaxis: { lines: { show: false } },
       padding: { top: 0, right: 0, bottom: 0, left: 4 },
     },
@@ -267,6 +323,8 @@ export class DashboardComponent implements OnInit {
       tooltip: { enabled: false },
     },
     yaxis: {
+      min: 0,
+      forceNiceScale: true,
       labels: {
         style: { colors: '#9CA3AF', fontSize: '11px' },
         formatter: (v: number) => `${Math.round(v)}`,
@@ -276,23 +334,6 @@ export class DashboardComponent implements OnInit {
     tooltip: { ...this.tooltipTheme, shared: true, intersect: false },
   }));
 
-  statusChart = computed<DonutChartOptions>(() => {
-    const slices = this.statusDonut().filter((s) => s.value > 0);
-    const none = slices.length === 0;              // nothing yet: one grey ring, no tooltip
-    return {
-      series: none ? [1] : slices.map((s) => s.value),
-      labels: none ? ['No documents'] : slices.map((s) => s.label),
-      colors: none ? [this.ZERO_RING] : slices.map((s) => s.color),
-      chart: { type: 'donut', height: 160, fontFamily: 'inherit', animations: { speed: 400 } },
-      plotOptions: { pie: { donut: { size: '62%' }, expandOnClick: false } },
-      stroke: { width: none ? 0 : 2, colors: ['#fff'] },
-      dataLabels: { enabled: false },
-      legend: { show: false },
-      states: { hover: { filter: { type: 'lighten' } } },
-      tooltip: { ...this.tooltipTheme, enabled: !none, y: { formatter: (v: number) => `${v} invoices` } },
-    };
-  });
-
   classChart = computed<DonutChartOptions>(() => {
     const slices = this.classBreakdown();
     const none = slices.length === 0;
@@ -300,8 +341,8 @@ export class DashboardComponent implements OnInit {
       series: none ? [1] : slices.map((c) => c.value),
       labels: none ? ['No items'] : slices.map((c) => c.label),
       colors: none ? [this.ZERO_RING] : slices.map((c) => c.color),
-      chart: { type: 'donut', height: 130, fontFamily: 'inherit', animations: { speed: 400 } },
-      plotOptions: { pie: { donut: { size: '55%' }, expandOnClick: false } },
+      chart: { type: 'donut', height: 150, fontFamily: 'inherit', animations: { speed: 400 } },
+      plotOptions: { pie: { donut: { size: '68%' }, expandOnClick: false } },
       stroke: { width: none ? 0 : 2, colors: ['#fff'] },
       dataLabels: { enabled: false },
       legend: { show: false },
@@ -323,6 +364,12 @@ export class DashboardComponent implements OnInit {
 
   stCls(s: string) {
     return ({Valid:'st-valid',Pending:'st-pending',Invalid:'st-invalid',Rejected:'st-rejected',Cancelled:'st-cancelled'} as any)[s] ?? 'st-pending';
+  }
+  /** LHDN document type code → name, for the code chip's hover text. */
+  typeName(code: string) {
+    return ({ '01': 'Invoice', '02': 'Credit note', '03': 'Debit note', '04': 'Refund note',
+              '11': 'Self-billed invoice', '12': 'Self-billed credit note', '13': 'Self-billed debit note',
+              '14': 'Self-billed refund note' } as Record<string, string>)[code] ?? 'Invoice';
   }
   attnCls(s: string) {
     return ({Invalid:'at-invalid',Pending:'at-pending',Rejected:'at-rejected'} as any)[s] ?? 'at-pending';

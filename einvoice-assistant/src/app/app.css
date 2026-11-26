@@ -720,3 +720,79 @@ a.nav-item {
   .notif-panel { position: fixed; top: 60px; left: 12px; right: 12px; width: auto; max-width: none; }
   .page-content { padding: 16px 12px; }
 }
+
+/* ══ MIDNIGHT SIDEBAR ═════════════════════════════════════════════
+   The navigation sits on the same deep indigo as the dashboard's invoice
+   journey; the current page is a solid violet pill. Later rules here
+   override the light colours above. */
+.sidebar {
+  --sb-bg: #16133A;
+  --sb-line: rgba(255, 255, 255, 0.07);
+  --sb-text: #FFFFFF;
+  --sb-icon: rgba(255, 255, 255, 0.85);
+  --sb-hover: rgba(255, 255, 255, 0.06);
+  --sb-active: #7C3AED;
+  background: var(--sb-bg);
+  border-right: 0;
+}
+.sidebar-logo { border-bottom-color: var(--sb-line); }
+.sidebar-logo-icon img { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.sidebar-app-name { color: #fff; }
+.sidebar-app-sub  { color: rgba(255, 255, 255, 0.6); }
+
+.sidebar-nav { padding: 12px 10px; gap: 4px; }
+.sidebar-nav::-webkit-scrollbar { width: 6px; }
+.sidebar-nav::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 6px; }
+
+.nav-item { color: var(--sb-text); font-weight: 500; }
+.nav-icon { color: var(--sb-icon); }
+.nav-item:hover { background: var(--sb-hover); color: #fff; }
+.nav-item:hover .nav-icon { color: #fff; }
+.nav-item:focus-visible { outline: 2px solid #C4B5FD; outline-offset: -2px; }
+.nav-item.active {
+  background: var(--sb-active);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(124, 58, 237, 0.35);
+}
+.nav-item.active .nav-icon { color: #fff; }
+
+/* Count badges */
+.nav-badge { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.nav-badge.nav-badge-active { background: rgba(255, 255, 255, 0.22); color: #fff; }
+.nav-badge-amber { background: rgba(245, 158, 11, 0.18); color: #FCD34D; }
+.nav-badge-amber.nav-badge-amber-active { background: rgba(255, 255, 255, 0.22); color: #fff; }
+
+/* Pending approvals keeps its amber meaning on the dark background */
+.nav-item-pending:hover { background: rgba(245, 158, 11, 0.12); color: #FDE68A; }
+.nav-item-pending:hover .nav-icon { color: #FCD34D; }
+.nav-item-pending.active { background: #F59E0B; color: #1F1500; box-shadow: 0 6px 16px rgba(245, 158, 11, 0.3); }
+.nav-item-pending.active .nav-icon { color: #1F1500; }
+.nav-item-pending.active .nav-badge-amber { background: rgba(0, 0, 0, 0.15); color: #1F1500; }
+
+/* Sections (e-Invoices, Settings) */
+.nav-group-head.child-active,
+.nav-group-head.child-active .nav-icon { color: #fff; }
+.nav-group:not(.open) .nav-group-head.child-active { background: rgba(124, 58, 237, 0.3); }
+.nav-chevron { color: var(--sb-icon); }
+.nav-children { border-left-color: #2E2A6B; }
+.nav-item.nav-child.active {
+  background: rgba(124, 58, 237, 0.24);
+  color: #fff;
+  box-shadow: none;
+}
+.nav-item.nav-child.active::before { background: #A78BFA; }
+
+/* User card at the bottom */
+.sidebar-user { border-top-color: var(--sb-line); }
+.sidebar-avatar { background: #7C3AED; border-radius: 10px; }
+.sidebar-user-name  { color: #fff; }
+.sidebar-user-email { color: rgba(255, 255, 255, 0.6); }
+.sidebar-logout { color: rgba(255, 255, 255, 0.7); }
+.sidebar-logout:hover { background: rgba(239, 68, 68, 0.15); color: #FCA5A5; }
+
+/* Phones: the drawer casts its shadow only while open, so no grey edge
+   shows at the left of the screen when it is closed. */
+@media (max-width: 900px) {
+  .sidebar, .sidebar-collapsed .sidebar { box-shadow: none; }
+  .mobile-nav-open .sidebar { box-shadow: 0 0 40px rgba(10, 8, 40, 0.45); }
+}
