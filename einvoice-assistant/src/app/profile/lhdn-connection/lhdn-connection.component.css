@@ -74,7 +74,7 @@
 .lc-link:hover { text-decoration: underline; }
 
 .lc-steps {
-  margin: 14px 0 8px; padding: 14px 16px 14px 34px; display: grid; gap: 8px; line-height: 1.5;
+  margin: 0 0 10px; padding: 14px 16px 14px 34px; display: grid; gap: 8px; line-height: 1.5;
   background: #faf5ff; border: 1px solid #ede9fe; border-radius: 12px;
 }
 .lc-steps li::marker { color: #7c3aed; font-weight: 700; }
@@ -87,3 +87,48 @@ code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 0.7
   .lc-block { padding: 14px; }
   .lc-facts { grid-template-columns: 1fr; }
 }
+
+/* ⓘ beside a section title: hover shows the title, click opens the how-to */
+.lc-label { display: flex; align-items: center; gap: 4px; }
+.lc-info {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; padding: 0; border: none; border-radius: 50%;
+  background: none; color: #8b5cf6; cursor: pointer; transition: background 0.15s, color 0.15s;
+}
+.lc-info .material-icons { font-size: 18px; }
+.lc-info:hover, .lc-info:focus-visible { background: #f5f3ff; color: #6d28d9; outline: none; }
+.lc-info::after {
+  content: attr(data-tip);
+  position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%) translateY(4px);
+  padding: 6px 10px; border-radius: 8px; background: #1f2937; color: #fff;
+  font-size: 0.72rem; font-weight: 500; white-space: nowrap; pointer-events: none;
+  opacity: 0; transition: opacity 0.15s, transform 0.15s; z-index: 5;
+}
+.lc-info::before {
+  content: ''; position: absolute; left: 50%; bottom: calc(100% + 3px); transform: translateX(-50%);
+  border: 5px solid transparent; border-top-color: #1f2937; border-bottom: 0;
+  opacity: 0; transition: opacity 0.15s; pointer-events: none; z-index: 5;
+}
+.lc-info:hover::after, .lc-info:focus-visible::after { opacity: 1; transform: translateX(-50%) translateY(0); }
+.lc-info:hover::before, .lc-info:focus-visible::before { opacity: 1; }
+
+/* How-to pop-up */
+.lc-modal-backdrop {
+  position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(17, 24, 39, 0.45); animation: lc-fade 0.15s ease-out;
+}
+.lc-modal {
+  width: min(560px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box;
+  padding: 20px; border-radius: 16px; background: #fff; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
+  font-size: 0.85rem; color: #374151; animation: lc-pop 0.18s ease-out;
+}
+.lc-modal-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.lc-modal-head h3 { flex: 1; margin: 0; font-size: 1rem; font-weight: 700; color: #111827; }
+.lc-modal-x {
+  width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;
+  border: none; border-radius: 8px; background: none; color: #6b7280; cursor: pointer;
+}
+.lc-modal-x:hover { background: #f3f4f6; color: #111827; }
+.lc-modal-foot { display: flex; justify-content: flex-end; margin-top: 16px; }
+@keyframes lc-fade { from { opacity: 0; } }
+@keyframes lc-pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } }

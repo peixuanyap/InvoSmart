@@ -11,7 +11,12 @@
       <div class="lc-head">
         <span class="lc-icon"><span class="material-icons">vpn_key</span></span>
         <div>
-          <div class="lc-label">MyInvois API</div>
+          <div class="lc-label">MyInvois API
+            <button type="button" class="lc-info" data-tip="How to get a Client ID and Secret"
+                    aria-label="How to get a Client ID and Secret" (click)="openHelp('credentials')">
+              <span class="material-icons">info_outline</span>
+            </button>
+          </div>
           <div class="lc-desc">{{ environmentLabel() }}</div>
         </div>
       </div>
@@ -55,9 +60,6 @@
             </button>
           }
         }
-        <button type="button" class="lc-link" (click)="toggleHelp('credentials')">
-          How to get a Client ID and Secret
-        </button>
       </div>
       @if (!c.canEdit) {
         <div class="lc-muted lc-gap">Only the company owner (the person who registered the company) can add or change these credentials.</div>
@@ -89,21 +91,10 @@
         <div class="lc-actions">
           <button type="submit" class="lc-btn lc-btn-pri" [disabled]="saving()">{{ saving() ? 'Checking with MyInvois…' : 'Check and save' }}</button>
           <button type="button" class="lc-link" (click)="cancelEdit()" [disabled]="saving()">Cancel</button>
-          <button type="button" class="lc-link" (click)="toggleHelp('credentials')">How to get a Client ID and Secret</button>
         </div>
       </form>
     }
 
-    @if (help() === 'credentials') {
-      <ol class="lc-steps">
-        <li>Sign in to the MyInvois portal as this company (sandbox: preprod.myinvois.hasil.gov.my, live: myinvois.hasil.gov.my).</li>
-        <li>Open <strong>View Taxpayer Profile</strong>, go to <strong>Representatives</strong>, choose <strong>ERP</strong>, then <strong>Register ERP</strong>.</li>
-        <li>Give it a name (for example InvoSmart) and a validity period, then register.</li>
-        <li>Copy the <strong>Client ID</strong>, <strong>Client Secret 1</strong> and <strong>Client Secret 2</strong> straight away. The portal shows the secrets once only.</li>
-        <li>The company owner enters them here and presses Check and save.</li>
-      </ol>
-      <div class="lc-muted">Sandbox and live credentials are different. The TIN in Company Information must be the taxpayer that registered the ERP.</div>
-    }
   </div>
 
   <!-- Digital signature -->
@@ -112,7 +103,12 @@
       <div class="lc-head">
         <span class="lc-icon"><span class="material-icons">draw</span></span>
         <div>
-          <div class="lc-label">Digital signature</div>
+          <div class="lc-label">Digital signature
+            <button type="button" class="lc-info" data-tip="How to add a certificate"
+                    aria-label="How to add a certificate" (click)="openHelp('certificate')">
+              <span class="material-icons">info_outline</span>
+            </button>
+          </div>
           <div class="lc-desc">Next document will be sent as version {{ c.signing.documentVersion }}</div>
         </div>
       </div>
@@ -137,20 +133,6 @@
       <span class="material-icons">{{ c.signing.documentVersion === '1.1' ? 'check_circle' : 'info' }}</span>{{ signingSummary() }}
     </div>
 
-    <div class="lc-actions">
-      <button type="button" class="lc-link" (click)="toggleHelp('certificate')">How to add a certificate</button>
-    </div>
-
-    @if (help() === 'certificate') {
-      <ol class="lc-steps">
-        <li>Buy an organisation certificate for LHDN e-Invoice from a licensed Malaysian certification authority (Pos Digicert, MSC Trustgate, Raffcomm or Telekom Applied Business). It must carry the company's TIN and registration number.</li>
-        <li>It usually arrives as one <code>.p12</code> or <code>.pfx</code> file with a password. Convert it to two PEM files with OpenSSL (the commands are in <code>backend/.env.example</code>).</li>
-        <li>Point <code>LHDN_CERT_PATH</code> and <code>LHDN_KEY_PATH</code> in the backend's <code>.env</code> at the two files (or paste them into <code>LHDN_CERT_PEM</code> and <code>LHDN_KEY_PEM</code> on a hosting service), then restart the backend.</li>
-        <li>Switch on <strong>Digital signature (v1.1)</strong> under Invoice Templates and save.</li>
-        <li>Come back here: the certificate details appear and the next document is sent signed.</li>
-      </ol>
-      <div class="lc-muted">Keep the key file out of the project folder and out of Git.</div>
-    }
   </div>
 
   <!-- Status updates -->
@@ -175,5 +157,41 @@
     @if (c.sync.lastError) {
       <div class="lc-note lc-bad"><span class="material-icons">error_outline</span>The last background check failed: {{ c.sync.lastError }}</div>
     }
+  </div>
+}
+
+<!-- How-to pop-up, opened from the ⓘ next to "MyInvois API" or "Digital signature".
+     Closes with ✕, "Got it", a click outside, or Esc. -->
+@if (help(); as which) {
+  <div class="lc-modal-backdrop" (click)="closeHelp()">
+    <div class="lc-modal" role="dialog" aria-modal="true" aria-labelledby="lc-help-title" (click)="$event.stopPropagation()">
+      <div class="lc-modal-head">
+        <span class="lc-icon"><span class="material-icons">{{ which === 'credentials' ? 'vpn_key' : 'draw' }}</span></span>
+        <h3 id="lc-help-title">{{ which === 'credentials' ? 'How to get a Client ID and Secret' : 'How to add a certificate' }}</h3>
+        <button type="button" class="lc-modal-x" aria-label="Close" (click)="closeHelp()"><span class="material-icons">close</span></button>
+      </div>
+      @if (which === 'credentials') {
+        <ol class="lc-steps">
+          <li>Sign in to the MyInvois portal as this company (sandbox: preprod.myinvois.hasil.gov.my, live: myinvois.hasil.gov.my).</li>
+          <li>Open <strong>View Taxpayer Profile</strong>, go to <strong>Representatives</strong>, choose <strong>ERP</strong>, then <strong>Register ERP</strong>.</li>
+          <li>Give it a name (for example InvoSmart) and a validity period, then register.</li>
+          <li>Copy the <strong>Client ID</strong>, <strong>Client Secret 1</strong> and <strong>Client Secret 2</strong> straight away. The portal shows the secrets once only.</li>
+          <li>The company owner enters them here and presses Check and save.</li>
+        </ol>
+        <div class="lc-muted">Sandbox and live credentials are different. The TIN in Company Information must be the taxpayer that registered the ERP.</div>
+      } @else {
+        <ol class="lc-steps">
+          <li>Buy an organisation certificate for LHDN e-Invoice from a licensed Malaysian certification authority (Pos Digicert, MSC Trustgate, Raffcomm or Telekom Applied Business). It must carry the company's TIN and registration number.</li>
+          <li>It usually arrives as one <code>.p12</code> or <code>.pfx</code> file with a password. Convert it to two PEM files with OpenSSL (the commands are in <code>backend/.env.example</code>).</li>
+          <li>Point <code>LHDN_CERT_PATH</code> and <code>LHDN_KEY_PATH</code> in the backend's <code>.env</code> at the two files (or paste them into <code>LHDN_CERT_PEM</code> and <code>LHDN_KEY_PEM</code> on a hosting service), then restart the backend.</li>
+          <li>Switch on <strong>Digital signature (v1.1)</strong> under Invoice Templates and save.</li>
+          <li>Come back here: the certificate details appear and the next document is sent signed.</li>
+        </ol>
+        <div class="lc-muted">Keep the key file out of the project folder and out of Git.</div>
+      }
+      <div class="lc-modal-foot">
+        <button type="button" class="lc-btn lc-btn-pri" (click)="closeHelp()">Got it</button>
+      </div>
+    </div>
   </div>
 }

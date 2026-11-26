@@ -9,7 +9,7 @@
 //   - Secrets go to the backend once, are stored encrypted, and never come
 //     back: this page shows their state, never their values.
 // ─────────────────────────────────────────────────────────────────────────────
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { InvoiceService, LhdnConnection } from '../../core/services/invoice.service';
@@ -61,9 +61,12 @@ export class LhdnConnectionComponent implements OnInit {
 
   test() { this.load(true); }
 
-  toggleHelp(which: 'credentials' | 'certificate') {
-    this.help.set(this.help() === which ? null : which);
-  }
+  /** The how-to pop-up (from the ⓘ beside a section title). */
+  openHelp(which: 'credentials' | 'certificate') { this.help.set(which); }
+  closeHelp() { this.help.set(null); }
+
+  @HostListener('document:keydown.escape')
+  onEscape() { if (this.help()) this.closeHelp(); }
 
   startEdit() {
     const env = this.info()?.environment;
