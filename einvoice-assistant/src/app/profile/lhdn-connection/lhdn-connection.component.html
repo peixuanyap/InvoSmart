@@ -48,11 +48,11 @@
     @if (!editing()) {
       <div class="lc-actions">
         <button type="button" class="lc-btn" (click)="test()" [disabled]="testing() || !c.configured">
-          <span class="material-icons">sync</span>{{ testing() ? 'Testing…' : 'Test connection' }}
+          {{ testing() ? 'Testing…' : 'Test connection' }}
         </button>
         @if (c.canEdit) {
           <button type="button" class="lc-btn lc-btn-pri" (click)="startEdit()">
-            <span class="material-icons">key</span>{{ c.source === 'company' ? 'Replace credentials' : "Add this company's credentials" }}
+            {{ c.source === 'company' ? 'Replace credentials' : "Add this company's credentials" }}
           </button>
           @if (c.source === 'company') {
             <button type="button" class="lc-link lc-danger" (click)="remove()" [disabled]="saving()">
