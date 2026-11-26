@@ -68,6 +68,13 @@ const rule =
 
 // ── Individual validators ────────────────────────────────────────────────────
 
+/**
+ * Like Validators.required, but a value of only spaces counts as empty too
+ * (Validators.required accepts "   ", and the format rules skip blank values).
+ */
+export const notBlank: ValidatorFn = (control) =>
+  isBlank(control.value) ? { required: true } : null;
+
 export const tinValidator: ValidatorFn = (control) => {
   const raw = control.value;
   if (isBlank(raw)) return null;

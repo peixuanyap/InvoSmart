@@ -37,6 +37,7 @@ import {
   sendOTPEmail,
   sendInvitationEmail
 } from '../services/emailService.js';
+import { FIELD_VALIDATORS, validateRegistration } from '../services/lhdnValidation.js';
 
 // Standardized response function
 const handleResponse = (res, statusCode, message, data = null) => {
@@ -214,21 +215,54 @@ export const checkCompanyTaxProfile = ({ msicCode, businessDescription, sst, sst
   return null;
 };
 
+/**
+ * The company details a new company registers with: required fields (a value of
+ * only spaces counts as missing) and LHDN's formats, the same rules as the
+ * Angular form (lhdn.validators.ts) and the invoice checks (lhdnValidation.js).
+ * @returns {string|null} the first problem, as a message for the user
+ */
+export const checkCompanyDetails = (b = {}) => {
+  const s = (v) => String(v ?? '').trim();
+  const required = [
+    ['companyName', 'Company name'], ['tin', 'TIN'], ['reg_type', 'ID type'],
+    ['reg_no', 'Registration number'], ['phone', 'Company phone'], ['email', 'Company email'],
+    ['add_line1', 'Address line 1'], ['city', 'City'], ['state', 'State'], ['postcode', 'Postcode'],
+  ];
+  for (const [k, label] of required) if (!s(b[k])) return `${label} is required`;
+  if (s(b.companyName).length < 2) return 'Company name must be at least 2 characters';
+  if (!['BRN', 'NRIC', 'PASSPORT', 'ARMY'].includes(s(b.reg_type).toUpperCase())) return 'Choose a valid ID type (BRN, NRIC, passport or army)';
+  const checks = [
+    FIELD_VALIDATORS.tin(b.tin),
+    validateRegistration(b.reg_type, b.reg_no),
+    FIELD_VALIDATORS.phone(b.phone),
+    FIELD_VALIDATORS.email(b.email),
+    FIELD_VALIDATORS.postcode(b.postcode),
+    FIELD_VALIDATORS.state(b.state),
+  ];
+  if (b.sst_registered !== false) checks.push(FIELD_VALIDATORS.sst(b.sst));
+  return checks.find((r) => !r.valid)?.message ?? null;
+};
+
 // Submit company details and create company
 export const registerCompany = async (req, res, next) => {
   try {
+    // Trimmed: a stray space must not be saved or sent to LHDN.
+    const body = Object.fromEntries(Object.entries(req.body || {})
+      .map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]));
     const { 
-      userId, companyName, tin, reg_type, reg_no, 
+      userId, companyName, reg_type, reg_no, 
       sst, phone, email, 
       tourism_tax_registration_no, msic_code, business_description,
-      add_line1, add_line2, add_line3, city, state, postcode, country,
+      add_line1, add_line2, add_line3, city, state, postcode,
       sst_registered,
-    } = req.body;
+    } = body;
+    const tin = String(body.tin || '').toUpperCase();
+    const country = body.country || 'MYS';
 
-    // Input validation
-    if (!userId || !companyName || !tin || !reg_type || !reg_no || !phone || !email || !add_line1 || !city || !state || !postcode || !country) {
-      return handleResponse(res, 400, 'All company details are required');
-    }
+    // Input validation: present, not just spaces, and in LHDN's formats
+    if (!userId) return handleResponse(res, 400, 'All company details are required');
+    const detailsError = checkCompanyDetails(body);
+    if (detailsError) return handleResponse(res, 400, detailsError);
     // Every e-Invoice carries the supplier's MSIC code and business activity,
     // and the SST number or "NA" — so the profile must answer all three.
     const companyCheck = checkCompanyTaxProfile({ msicCode: msic_code, businessDescription: business_description, sst, sstRegistered: sst_registered });

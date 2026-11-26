@@ -168,7 +168,7 @@
                    placeholder="e.g. Acme Corporation Sdn Bhd"
                    class="field-input-plain" [class.input-error-plain]="inv2('companyName')">
             @if (inv2('companyName')) {
-              <span class="field-hint-err">Company name is required</span>
+              <span class="field-hint-err">{{ err2('companyName') }}</span>
             }
           </div>
 
@@ -179,7 +179,7 @@
                      placeholder="e.g. C1234567890"
                      class="field-input-plain" [class.input-error-plain]="inv2('tin')">
               @if (inv2('tin')) {
-                <span class="field-hint-err">TIN is required</span>
+                <span class="field-hint-err">{{ err2('tin') }}</span>
               }
             </div>
             <div class="field-group">
@@ -194,7 +194,7 @@
                 <option value="ARMY">Army / Police</option>
               </select>
               @if (inv2('reg_type')) {
-                <span class="field-hint-err">ID type is required</span>
+                <span class="field-hint-err">{{ err2('reg_type') }}</span>
               }
             </div>
           </div>
@@ -205,24 +205,51 @@
                    placeholder="e.g. 201234567890"
                    class="field-input-plain" [class.input-error-plain]="inv2('reg_no')">
             @if (inv2('reg_no')) {
-              <span class="field-hint-err">Registration number is required</span>
+              <span class="field-hint-err">{{ err2('reg_no') }}</span>
             }
           </div>
 
           <div class="field-row-2">
             <div class="field-group">
               <label class="field-label">MSIC Code <span class="req">*</span></label>
-              <input type="text" list="msic-list" [value]="msicLabel()"
-                     (change)="onMsicInput($any($event.target).value)"
-                     placeholder="Type a code or activity, e.g. 47111"
-                     class="field-input-plain" [class.input-error-plain]="inv2('msic_code')">
-              <datalist id="msic-list">
-                @for (m of lhdn.msicCodes; track m.Code) {
-                  <option [value]="m.Code + ' — ' + m.Description"></option>
+              <!-- Searchable dropdown (as on the Profile page): a <datalist> shows
+                   nothing on most phones. -->
+              <div class="msic-dropdown">
+                <button type="button" class="msic-trigger field-input-plain"
+                        [class.input-error-plain]="inv2('msic_code')"
+                        [attr.aria-expanded]="msicOpen" (click)="toggleMsic()">
+                  <span class="msic-trigger-text" [class.msic-placeholder]="!msicLabel()">
+                    {{ msicLabel() || 'Search a code or activity, e.g. 47111' }}
+                  </span>
+                  <span class="material-icons msic-chevron">{{ msicOpen ? 'expand_less' : 'expand_more' }}</span>
+                </button>
+                @if (msicOpen) {
+                  <div class="msic-panel">
+                    <div class="msic-search-wrap">
+                      <span class="material-icons msic-search-icon">search</span>
+                      <input #msicSearchBox type="text" class="msic-search-input"
+                             [value]="msicSearch" (input)="msicSearch = $any($event.target).value"
+                             placeholder="Code or activity, e.g. 47111 or retail"
+                             autocomplete="off" inputmode="search">
+                    </div>
+                    <div class="msic-options">
+                      @for (m of filteredMsic(); track m.Code) {
+                        <button type="button" class="msic-option"
+                                [class.msic-selected]="f2('msic_code')?.value === m.Code"
+                                (click)="selectMsic(m.Code)">
+                          <span class="msic-code">{{ m.Code }}</span>
+                          <span class="msic-desc">{{ m.Description }}</span>
+                        </button>
+                      } @empty {
+                        <div class="msic-empty">No MSIC code matches "{{ msicSearch }}"</div>
+                      }
+                    </div>
+                  </div>
+                  <div class="msic-backdrop" (click)="closeMsic()"></div>
                 }
-              </datalist>
+              </div>
               @if (inv2('msic_code')) {
-                <span class="field-hint-err">Choose your 5-digit MSIC code</span>
+                <span class="field-hint-err">{{ err2('msic_code') }}</span>
               }
             </div>
             <div class="field-group">
@@ -231,7 +258,7 @@
                      placeholder="e.g. Retail sale of groceries"
                      class="field-input-plain" [class.input-error-plain]="inv2('business_description')">
               @if (inv2('business_description')) {
-                <span class="field-hint-err">Describe your business activity</span>
+                <span class="field-hint-err">{{ err2('business_description') }}</span>
               }
             </div>
           </div>
@@ -243,7 +270,7 @@
                    [readonly]="!f2('sst_registered')?.value"
                    class="field-input-plain" [class.input-error-plain]="inv2('sst')">
             @if (inv2('sst')) {
-              <span class="field-hint-err">Enter your SST number, or tick "Not SST-registered"</span>
+              <span class="field-hint-err">{{ err2('sst') }}</span>
             }
             <label class="check-option">
               <input type="checkbox" [checked]="!f2('sst_registered')?.value"
@@ -255,9 +282,12 @@
           <div class="field-row-2">
             <div class="field-group">
               <label class="field-label">Company Phone <span class="req">*</span></label>
-              <input formControlName="phone" type="tel"
+              <input formControlName="phone" type="tel" inputmode="tel" autocomplete="tel"
                      placeholder="60312345678"
-                     class="field-input-plain">
+                     class="field-input-plain" [class.input-error-plain]="inv2('phone')">
+              @if (inv2('phone')) {
+                <span class="field-hint-err">{{ err2('phone') }}</span>
+              }
             </div>
             <div class="field-group">
               <label class="field-label">Company Email <span class="req">*</span></label>
@@ -265,7 +295,7 @@
                      placeholder="info@company.com"
                      class="field-input-plain" [class.input-error-plain]="inv2('email')">
               @if (inv2('email')) {
-                <span class="field-hint-err">Valid email required</span>
+                <span class="field-hint-err">{{ err2('email') }}</span>
               }
             </div>
           </div>
@@ -276,7 +306,7 @@
                    placeholder="e.g. No. 123, Jalan Ampang"
                    class="field-input-plain" [class.input-error-plain]="inv2('add_line1')">
             @if (inv2('add_line1')) {
-              <span class="field-hint-err">Street address is required</span>
+              <span class="field-hint-err">{{ err2('add_line1') }}</span>
             }
           </div>
 
@@ -300,16 +330,16 @@
                      placeholder="e.g. Kuala Lumpur"
                      class="field-input-plain" [class.input-error-plain]="inv2('city')">
               @if (inv2('city')) {
-                <span class="field-hint-err">City is required</span>
+                <span class="field-hint-err">{{ err2('city') }}</span>
               }
             </div>
             <div class="field-group">
               <label class="field-label">Postcode <span class="req">*</span></label>
               <input formControlName="postcode" type="text"
-                     placeholder="50000" maxlength="5"
+                     placeholder="50000" maxlength="5" inputmode="numeric"
                      class="field-input-plain" [class.input-error-plain]="inv2('postcode')">
               @if (inv2('postcode')) {
-                <span class="field-hint-err">Postcode is required</span>
+                <span class="field-hint-err">{{ err2('postcode') }}</span>
               }
             </div>
           </div>
@@ -325,7 +355,7 @@
                 }
               </select>
               @if (inv2('state')) {
-                <span class="field-hint-err">State is required</span>
+                <span class="field-hint-err">{{ err2('state') }}</span>
               }
             </div>
             <div class="field-group">

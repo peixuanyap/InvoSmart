@@ -1,4 +1,4 @@
-import { Component, OnInit, signal, Inject } from "@angular/core";
+import { Component, OnInit, signal, Inject, ViewChild, ElementRef } from "@angular/core";
 import { CommonModule } from "@angular/common";
 import { ReactiveFormsModule, FormBuilder, Validators, AbstractControl, ValidationErrors } from "@angular/forms";
 import { Router, RouterModule } from '@angular/router'
@@ -7,6 +7,10 @@ import { PermissionsService } from '../../core/services/permissions.service';
 import { PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
+import {
+    notBlank, tinValidator, registrationValidator, sstValidator, phoneValidator,
+    emailValidator, msicValidator, postcodeValidator, errorMessageOf,
+} from '../../core/validators/lhdn.validators';
 
 function passwordStrength(control: AbstractControl): ValidationErrors | null {
     const v = control.value as string;
@@ -67,47 +71,84 @@ export class RegisterComponent implements OnInit {
             confirmPassword: ['', Validators.required],
         }, { validators: passwordMatch });
 
+        // The same LHDN format rules as the Profile page and the backend
+        // (lhdn.validators.ts). notBlank: a field of only spaces is empty.
         this.companyForm = this.fb.group({
-            companyName: ['', [Validators.required, Validators.minLength(2)]],
-            tin: ['', Validators.required],
+            companyName: ['', [notBlank, Validators.minLength(2), Validators.maxLength(300)]],
+            tin: ['', [notBlank, tinValidator]],
             reg_type: ['', Validators.required],
-            reg_no: ['', Validators.required],
-            phone: ['', [ Validators.required, Validators.pattern(/^\+?[0-9\s\-]{8,15}$/)]],
-            email: ['', [ Validators.required, Validators.email]],
-            add_line1: ['', Validators.required],
+            // The number's format depends on the ID type chosen above.
+            reg_no: ['', [notBlank, registrationValidator(() => this.regType)]],
+            phone: ['', [notBlank, phoneValidator]],
+            email: ['', [notBlank, emailValidator]],
+            add_line1: ['', notBlank],
             add_line2: [''],
             add_line3: [''],
-            city: ['', Validators.required],
+            city: ['', notBlank],
             state: ['', Validators.required],
-            postcode: ['', [ Validators.required, Validators.pattern(/^\d{5}$/)]],
+            postcode: ['', [notBlank, postcodeValidator]],
             country: ['MYS'],
             // Every e-Invoice carries the supplier's MSIC code, business
             // activity and SST number (or NA), so the profile needs all three.
-            msic_code: ['', [Validators.required, Validators.pattern(/^\d{5}$/)]],
-            business_description: ['', Validators.required],
+            msic_code: ['', [Validators.required, msicValidator]],
+            business_description: ['', notBlank],
             sst: [''],
             sst_registered: [true],
         });
         this.companyForm.get('sst_registered').valueChanges.subscribe((on: boolean) => this.applySstRule(on));
         this.applySstRule(true);
+        // Re-check the number when the ID type changes (a BRN and an NRIC differ).
+        this.companyForm.get('reg_type').valueChanges.subscribe((t: string) => {
+            this.regType = t || '';
+            this.companyForm.get('reg_no').updateValueAndValidity();
+        });
     }
 
-    /** SST number is required unless the business is not SST-registered. */
+    /** Mirrors reg_type for the registration-number validator. */
+    private regType = '';
+
+    /** SST number is required (and must be well-formed) unless not SST-registered. */
     private applySstRule(registered: boolean) {
         const sst = this.companyForm.get('sst');
-        sst.setValidators(registered ? Validators.required : null);
+        sst.setValidators(registered ? [notBlank, sstValidator] : null);
         if (!registered) sst.setValue('', { emitEvent: false });
         sst.updateValueAndValidity({ emitEvent: false });
     }
 
-    /** MSIC search box: "47111 — Retail sale…" picks the code and fills the activity. */
-    onMsicInput(raw: string) {
-        const code = (raw.match(/^\s*(\d{5})/) || [])[1] || '';
+    // ── MSIC dropdown (searchable; works on phones, unlike <datalist>) ──
+    msicOpen = false;
+    msicSearch = '';
+    @ViewChild('msicSearchBox') private msicSearchBox?: ElementRef<HTMLInputElement>;
+
+    /** Up to 50 matches by code or activity; the first 50 when nothing is typed. */
+    filteredMsic() {
+        const q = this.msicSearch.trim().toLowerCase();
+        const list = q
+            ? this.lhdn.msicCodes.filter(m => m.Code.includes(q) || m.Description.toLowerCase().includes(q))
+            : this.lhdn.msicCodes;
+        return list.slice(0, 50);
+    }
+
+    toggleMsic() {
+        if (this.msicOpen) { this.closeMsic(); return; }
+        this.msicOpen = true;
+        this.msicSearch = '';
+        setTimeout(() => this.msicSearchBox?.nativeElement.focus());
+    }
+
+    closeMsic() {
+        this.msicOpen = false;
+        this.companyForm.get('msic_code').markAsTouched();
+    }
+
+    /** Picks the code and, if the activity is still empty, fills it in. */
+    selectMsic(code: string) {
         this.companyForm.patchValue({ msic_code: code });
-        const desc = code ? this.lhdn.getMsic(code) : '';
-        if (code && desc !== code && !this.companyForm.get('business_description').value) {
+        const desc = this.lhdn.getMsic(code);
+        if (desc !== code && !this.companyForm.get('business_description').value) {
             this.companyForm.patchValue({ business_description: desc });
         }
+        this.closeMsic();
     }
 
     msicLabel(): string {
@@ -232,7 +273,9 @@ export class RegisterComponent implements OnInit {
         this.error.set('');
         this.needsVerification.set(false);
 
-        const v = this.companyForm.value;
+        // Trim what people type; a stray space must not reach LHDN.
+        const v: any = Object.fromEntries(Object.entries(this.companyForm.value)
+            .map(([k, val]) => [k, typeof val === 'string' ? val.trim() : val]));
 
         this.auth.createCompanyAccount({
             userId: this.userId,
@@ -294,6 +337,27 @@ export class RegisterComponent implements OnInit {
     f2(n: string) { return this.companyForm.get(n); }
     inv1(n: string) { const c = this.f1(n); return c?.invalid && c?.touched; }
     inv2(n: string) { const c = this.f2(n); return c?.invalid && c?.touched; }
+    /** The message under a company field: what is missing, or what is wrong with the format. */
+    err2(n: string): string {
+        const c = this.f2(n);
+        if (!c?.invalid || !c.touched) return '';
+        return c.errors?.['required'] ? (RegisterComponent.REQUIRED[n] ?? 'This field is required') : errorMessageOf(c);
+    }
+    private static readonly REQUIRED: Record<string, string> = {
+        companyName: 'Company name is required',
+        tin: 'TIN is required',
+        reg_type: 'Choose the ID type',
+        reg_no: 'Registration number is required',
+        msic_code: 'Choose your 5-digit MSIC code',
+        business_description: 'Describe your business activity',
+        sst: 'Enter your SST number, or tick "Not SST-registered"',
+        phone: 'Company phone is required',
+        email: 'Company email is required',
+        add_line1: 'Street address is required',
+        city: 'City is required',
+        postcode: 'Postcode is required',
+        state: 'Choose the state',
+    };
     
     // Password strength hints
     get pwValue() { return this.f1('password')?.value || ''; }
