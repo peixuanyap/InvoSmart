@@ -38,13 +38,21 @@ const fileForm = (buffer, mimeType, fileName) => {
  * @param {string} path     ai-service path, e.g. "/extract" or "/learning/stats"
  * @param {object} options  { method, form, json, query, timeoutMs }
  */
+/**
+ * The secret the ai-service checks on every call (its AI_SERVICE_TOKEN).
+ * Deployed, the ai-service has a public address, and only this backend may
+ * use it. Unset locally: nothing is sent and nothing is checked.
+ */
+export const aiHeaders = (env = process.env) =>
+  env.AI_SERVICE_TOKEN ? { 'X-AI-Token': env.AI_SERVICE_TOKEN } : {};
+
 const callAi = async (path, { method = 'GET', form, json, query, timeoutMs = AI_TIMEOUT_MS } = {}) => {
   const qs = query ? `?${new URLSearchParams(query)}` : '';
-  const init = { method, signal: AbortSignal.timeout(timeoutMs) };
+  const init = { method, signal: AbortSignal.timeout(timeoutMs), headers: { ...aiHeaders() } };
   if (form) init.body = form;
   if (json !== undefined) {
     init.body = JSON.stringify(json);
-    init.headers = { 'Content-Type': 'application/json' };
+    init.headers['Content-Type'] = 'application/json';
   }
 
   let res;

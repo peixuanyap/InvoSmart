@@ -38,6 +38,9 @@ const readTestDbSettings = () => {
   return {
     DB_HOST: env.TEST_DB_HOST, DB_PORT: env.TEST_DB_PORT, DB_NAME: env.TEST_DB_NAME,
     DB_USER: env.TEST_DB_USER, DB_PASSWORD: env.TEST_DB_PASSWORD || "",
+    // Never the deployed database: a DATABASE_URL in backend/.env would win
+    // over the DB_* settings above, and these tests empty every table.
+    DATABASE_URL: "", DB_SSL: "false",
   };
 };
 

@@ -1,0 +1,55 @@
+# Render Blueprint: one web service for the InvoSmart backend AND the Angular app.
+# Render → New → Blueprint → this repository. Secrets marked `sync: false` are
+# asked for when the Blueprint is created (values: see DEPLOYMENT.md).
+services:
+  - type: web
+    name: invosmart
+    runtime: node
+    plan: free                 # "starter" ($7/month) keeps it awake and allows SMTP email
+    region: singapore
+    # Builds the Angular app (its build tools are dev dependencies, hence
+    # --include=dev), then installs the backend, which serves the built app.
+    buildCommand: >-
+      cd einvoice-assistant && npm ci --include=dev && npm run build &&
+      cd ../backend && npm ci --omit=dev
+    startCommand: cd backend && npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Database: Supabase → Connect → Session pooler connection string
+      - key: DATABASE_URL
+        sync: false
+      # Supabase's free pooler allows few connections; the ai-service uses some too.
+      - key: DB_POOL_MAX
+        value: "5"
+      # The Render address of this service, e.g. https://invosmart.onrender.com
+      - key: FRONTEND_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      # Encrypts each company's saved LHDN secrets. Generated once; never change
+      # it afterwards, or the saved secrets become unreadable.
+      - key: CREDENTIALS_KEY
+        generateValue: true
+      # The ai-service on Cloud Run, and the secret shared with it
+      - key: AI_SERVICE_URL
+        sync: false
+      - key: AI_SERVICE_TOKEN
+        sync: false
+      - key: AI_SERVICE_TIMEOUT_MS
+        value: "120000"
+      # Email: SMTP is blocked on the free plan, so Brevo's API
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_FROM_NAME
+        value: InvoSmart
+      - key: ENABLE_TEST_ROUTES
+        value: "false"
+      - key: LHDN_DEBUG
+        value: "false"

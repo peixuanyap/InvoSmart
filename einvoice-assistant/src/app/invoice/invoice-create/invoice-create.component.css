@@ -949,9 +949,9 @@ select option[value="__add__"] {
 .llm-seg-on { background: #fff; color: #4c1d95; box-shadow: 0 1px 3px rgba(76,29,149,0.2); }
 .llm-seg-btn:disabled { color: #a5a3b8; cursor: not-allowed; }
 .llm-seg-btn:focus-visible { outline: 2px solid #8b5cf6; outline-offset: 1px; }
-.llm-warn, .llm-note { display: flex; align-items: flex-start; gap: 6px; margin-top: 9px; font-size: 0.74rem; line-height: 1.4; }
+.llm-warn, .llm-note { display: flex; align-items: center; gap: 6px; margin-top: 9px; font-size: 0.74rem; line-height: 1.4; }
 .llm-warn { color: #9a3412; }
-.llm-warn .material-icons { font-size: 15px; margin-top: 1px; }
+.llm-warn .material-icons { font-size: 15px; flex-shrink: 0; }
 .llm-note { color: #6b7280; }
 
 .llm-report {

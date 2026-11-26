@@ -17,6 +17,7 @@ import exchangeRateRoutes from './routes/exchangeRateRoutes.js';
 import captureRoutes from './routes/captureRoutes.js';
 import { startBackgroundJobs } from './jobs/index.js';
 import errorHandling from './middlewares/errorHandler.js';
+import { mountFrontend } from './frontend.js';
 import initDatabase from './data/initDatabase.js';
 import runMigrations from './data/migrate.js';
 
@@ -58,14 +59,15 @@ initDatabase()
   .then(() => runMigrations())
   .then(() => startBackgroundJobs());
 
-// Testing POSTGRESQL connection
-app.get('/', async (req, res) => {
+// Is the service up and can it reach the database? Render's health check
+// calls this; it says nothing about the data.
+app.get('/healthz', async (req, res) => {
   try {
-    const result = await pool.query('SELECT current_database()');
-    res.send(`The database name is: ${result.rows[0].current_database}`);
+    await pool.query('SELECT 1');
+    res.json({ status: 'ok', database: 'ok' });
   } catch (err) {
-    console.error(err);
-    res.status(500).send('Database error');
+    console.error('Health check: database unreachable:', err.message);
+    res.status(503).json({ status: 'error', database: 'unreachable' });
   }
 });
 
@@ -187,6 +189,15 @@ app.get('/test-ubl/:id', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+// ── The Angular app (deployed: one service for the app and its API) ─────────
+// With no build present (local development with `ng serve`), nothing is
+// mounted and "/" just says so.
+if (mountFrontend(app)) {
+  console.log('Serving the built frontend from this backend');
+} else {
+  app.get('/', (req, res) => res.send('InvoSmart API is running. The app runs separately (ng serve) in development.'));
+}
 
 // Error handling middleware
 // Handle body too large (e.g. base64 attachments exceeding limit)
