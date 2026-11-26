@@ -196,10 +196,15 @@ export class RegisterComponent implements OnInit {
                 const { is_verified, has_company } = res.data;
 
                 if (has_company) {
-                    // Already registered — clear pending keys and go to login
+                    // Already registered (e.g. finished on another device): clear
+                    // the pending keys AND this device's saved login, whose copy of
+                    // the user still has no company. Otherwise the page guard sends
+                    // it back here, this page sends it to login, login (seeing a
+                    // token) to the dashboard, and round again. logout() clears
+                    // the saved login and opens the sign-in page.
                     sessionStorage.removeItem('pendingCompanyUserId');
                     sessionStorage.removeItem('pendingCompanyEmail');
-                    this.router.navigate(['/login']);
+                    this.auth.logout();
                     return;
                 }
 
