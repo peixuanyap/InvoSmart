@@ -1,6 +1,8 @@
 /* src/styles.css — Global only. Component styles live in their own .css files. */
 
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+/* Inter with its optical-size axis: large text automatically uses the tighter
+   "Display" letter shapes, like Apple's SF Pro Display. */
+@import url('https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap');
 @import url('https://fonts.googleapis.com/icon?family=Material+Icons');
 
 /* ── Design tokens shared by every page ── */
@@ -62,7 +64,10 @@
 
 html, body {
   height: 100%;
-  font-family: 'DM Sans', 'Inter', 'Segoe UI', system-ui, sans-serif;
+  /* Apple devices use their own San Francisco font; everyone else gets Inter. */
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+  font-optical-sizing: auto;
+  letter-spacing: -0.006em;   /* Inter reads best slightly tight at UI sizes */
   font-size: 14px;
   color: #111827;
   background: #F5F5FA;

@@ -18,8 +18,11 @@
   --bad: #DC2626; --bad-50: #FEF1F1;
   --void: #94A3B8; --void-50: #F1F5F9;
   display: block;
-  font-variant-numeric: tabular-nums;
 }
+/* Aligned digits only where figures are compared (in Inter, tabular-nums on
+   all text would also widen hyphens in "e-invoices" or "INV-2026-0331"). */
+.jm-val, .jr-num, .ring-pct, .rl-val, .tl-val, .tl-pct, .code-pct, .cl-count,
+.count-pill, .td-amt, .td-date, .period-label { font-variant-numeric: tabular-nums; }
 
 .page-wrap { padding: 24px 28px 40px; max-width: 1480px; margin: 0 auto; }
 
@@ -28,7 +31,7 @@
   display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
   gap: 16px; margin-bottom: 20px;
 }
-.dash-title { margin: 0 0 4px; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; color: var(--text); }
+.dash-title { margin: 0 0 4px; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.035em; color: var(--text); }
 .dash-sub   { margin: 0; font-size: 0.9rem; color: var(--muted); }
 .dh-tools   { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; --ctl-h: 42px; }
 /* The period switch, the period stepper and New invoice share one height. */
@@ -62,7 +65,7 @@
   background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px;
 }
 .card-hdr { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-.card-title { margin: 0 0 3px; font-size: 0.98rem; font-weight: 700; color: var(--text); }
+.card-title { margin: 0 0 3px; font-size: 0.98rem; font-weight: 650; letter-spacing: -0.02em; color: var(--text); }
 .card-sub   { margin: 0; font-size: 0.76rem; color: var(--faint); }
 
 .btn-ghost {
@@ -89,12 +92,12 @@
   border-radius: 50%; border: 44px solid rgba(124, 58, 237, 0.16); pointer-events: none;
 }
 .jr-head { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 18px; }
-.jr-title { margin: 0 0 4px; font-size: 1.15rem; font-weight: 700; letter-spacing: -0.01em; }
+.jr-title { margin: 0 0 4px; font-size: 1.15rem; font-weight: 650; letter-spacing: -0.02em; }
 .jr-sub   { margin: 0; font-size: 0.8rem; color: #B9B5E6; }
 .jr-money { display: flex; gap: 28px; }
 .jm-item  { display: flex; flex-direction: column; gap: 2px; text-align: right; }
 .jm-lbl   { font-size: 0.74rem; color: #B9B5E6; }
-.jm-val   { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+.jm-val   { font-size: 1.6rem; font-weight: 650; letter-spacing: -0.04em; line-height: 1.15; }
 .jm-small { font-size: 1.15rem; color: #DDD9FF; padding-top: 6px; }
 
 .jr-steps {
@@ -116,7 +119,7 @@
   border-radius: 9px; background: rgba(255, 255, 255, 0.1); color: #C4B5FD;
 }
 .jr-ico .material-icons { font-size: 18px; }
-.jr-num  { font-size: 1.75rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
+.jr-num  { font-size: 1.75rem; font-weight: 650; line-height: 1.1; letter-spacing: -0.04em; }
 .jr-lbl  { font-size: 0.8rem; font-weight: 600; color: #E4E1FF; }
 .jr-hint { font-size: 0.7rem; color: #9C97D3; }
 /* The last step is the goal: it lights up green. */
@@ -149,7 +152,7 @@
 .ring-center {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
-.ring-pct { font-size: 2rem; font-weight: 700; letter-spacing: -0.03em; color: var(--text); line-height: 1; }
+.ring-pct { font-size: 2rem; font-weight: 650; letter-spacing: -0.045em; color: var(--text); line-height: 1; }
 .ring-pct small { font-size: 0.95rem; font-weight: 600; margin-left: 1px; color: var(--muted); }
 .ring-cap { margin-top: 4px; font-size: 0.72rem; color: var(--faint); }
 .ring-legend { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 9px; }

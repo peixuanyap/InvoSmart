@@ -15,7 +15,7 @@
 
   display: block;
   min-height: 100dvh;
-  font-family: 'DM Sans', 'Inter', system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
 }
 
 /* ── Background ── */

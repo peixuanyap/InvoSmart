@@ -2,7 +2,7 @@
   display: block;
   min-height: 100dvh;
   background: linear-gradient(160deg, #f0f0ff 0%, #f8f6ff 45%, #eef1ff 100%);
-  font-family: 'DM Sans', 'Inter', 'Segoe UI', system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
   color: #111827;
 }
 .pc { max-width: 440px; margin: 0 auto; padding: 16px 16px 32px; }
