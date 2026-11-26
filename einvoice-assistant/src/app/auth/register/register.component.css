@@ -153,6 +153,24 @@
 
 .req { color: var(--red-500); }
 
+/* A tick-box option under a field (e.g. "Not SST-registered") */
+.check-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--gray-700);
+  cursor: pointer;
+  width: fit-content;
+}
+.check-option input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--purple-500, #7c3aed);
+  cursor: pointer;
+}
+
 /* Input — same style as login but without the icon wrapper */
 .field-input-plain {
   padding: 0 14px;
@@ -200,7 +218,9 @@ input[type="password"]::-webkit-strong-password-auto-fill-button {
   display: none !important;
 }
 
-input::-webkit-textfield-decoration-container { display: none !important; }
+/* Never hide ::-webkit-textfield-decoration-container: when the browser adds
+   an icon to a password box, it holds the typed text too, and hiding it hides
+   the dots. The rules above hide only the browser's own icons. */
 
 /* Password strength box */
 .pw-strength-box {

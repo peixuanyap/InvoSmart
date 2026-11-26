@@ -319,8 +319,9 @@ input[type="password"]::-webkit-strong-password-auto-fill-button {
   display: none !important;
 }
 
-/* Suppress Chrome/Edge built-in eye */
-input::-webkit-textfield-decoration-container { display: none !important; }
+/* Never hide ::-webkit-textfield-decoration-container: when the browser adds
+   an icon to a password box, it holds the typed text too, and hiding it hides
+   the dots. The rules above hide only the browser's own icons. */
 
 /* ── Shared animation ── */
 @keyframes fadeUp {

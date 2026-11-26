@@ -236,24 +236,20 @@
             </div>
           </div>
 
-          <div class="field-row-2">
-            <div class="field-group">
-              <label class="field-label">SST Registration No. @if (f2('sst_registered')?.value) { <span class="req">*</span> }</label>
-              <input formControlName="sst" type="text"
-                     [placeholder]="f2('sst_registered')?.value ? 'e.g. W10-1808-32000001' : 'NA'"
-                     [readonly]="!f2('sst_registered')?.value"
-                     class="field-input-plain" [class.input-error-plain]="inv2('sst')">
-              @if (inv2('sst')) {
-                <span class="field-hint-err">Enter your SST number, or tick "Not SST-registered"</span>
-              }
-            </div>
-            <div class="field-group" style="justify-content:flex-end">
-              <label class="field-label" style="display:flex;gap:8px;align-items:center;cursor:pointer">
-                <input type="checkbox" [checked]="!f2('sst_registered')?.value"
-                       (change)="f2('sst_registered')?.setValue(!$any($event.target).checked)">
-                Not SST-registered (e-Invoices will show NA)
-              </label>
-            </div>
+          <div class="field-group">
+            <label class="field-label">SST Registration No. @if (f2('sst_registered')?.value) { <span class="req">*</span> }</label>
+            <input formControlName="sst" type="text"
+                   [placeholder]="f2('sst_registered')?.value ? 'e.g. W10-1808-32000001' : 'NA'"
+                   [readonly]="!f2('sst_registered')?.value"
+                   class="field-input-plain" [class.input-error-plain]="inv2('sst')">
+            @if (inv2('sst')) {
+              <span class="field-hint-err">Enter your SST number, or tick "Not SST-registered"</span>
+            }
+            <label class="check-option">
+              <input type="checkbox" [checked]="!f2('sst_registered')?.value"
+                     (change)="f2('sst_registered')?.setValue(!$any($event.target).checked)">
+              Not SST-registered (e-Invoices will show NA)
+            </label>
           </div>
 
           <div class="field-row-2">
