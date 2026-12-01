@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, signal, computed, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, signal, computed, inject, ElementRef, DestroyRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule, FormBuilder, FormArray, Validators, FormGroup } from '@angular/forms';
 import { positiveNumber } from '../../core/validators/lhdn.validators';
@@ -229,6 +229,58 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
  
   // ── Form step nav ───────────────────────────────────────────────
   activeSection = signal<string>('billing');
+
+  // ── Section menu follows the scroll ───────────────────────────────
+  // The page scrolls inside the app shell's <main class="page-content">. While
+  // a menu click is scrolling smoothly to its section, the scroll position is
+  // not used to change the highlight (it would flicker through the sections
+  // in between).
+  private host = inject(ElementRef);
+  private destroyRef = inject(DestroyRef);
+  private scroller: HTMLElement | null = null;
+  private navScrolling = false;
+  private navTimer: ReturnType<typeof setTimeout> | undefined;
+  private static readonly SECTIONS = ['billing', 'general', 'items', 'payment', 'additional', 'attachments'];
+
+  constructor() {
+    afterNextRender(() => {
+      this.scroller = (this.host.nativeElement as HTMLElement).closest('.page-content') as HTMLElement | null;
+      const target: HTMLElement | Window = this.scroller ?? window;
+      const onScroll = () => {
+        if (this.navScrolling) { this.releaseNavSoon(150); return; }
+        this.spy();
+      };
+      target.addEventListener('scroll', onScroll, { passive: true });
+      this.destroyRef.onDestroy(() => {
+        target.removeEventListener('scroll', onScroll);
+        clearTimeout(this.navTimer);
+      });
+    });
+  }
+
+  private releaseNavSoon(ms: number) {
+    clearTimeout(this.navTimer);
+    this.navTimer = setTimeout(() => { this.navScrolling = false; }, ms);
+  }
+
+  /** The section being read: the last one whose top has passed a line near the
+   *  top of the scrolling area; at the very bottom, the last section. */
+  private spy() {
+    const present = InvoiceCreateComponent.SECTIONS
+      .map((id) => ({ id, el: document.getElementById(`sec-${id}`) }))
+      .filter((s): s is { id: string; el: HTMLElement } => !!s.el);
+    if (!present.length) return;
+    const sc = this.scroller;
+    const top = sc ? sc.getBoundingClientRect().top : 0;
+    const height = sc ? sc.clientHeight : window.innerHeight;
+    const line = top + Math.min(160, height * 0.3);
+    let current = present[0].id;
+    for (const s of present) if (s.el.getBoundingClientRect().top <= line) current = s.id;
+    const atBottom = sc ? sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4
+                        : window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4;
+    if (atBottom && (sc ? sc.scrollTop : window.scrollY) > 0) current = present[present.length - 1].id;
+    if (current !== this.activeSection()) this.activeSection.set(current);
+  }
  
   // ── Lookup data ─────────────────────────────────────────────────
   clients = signal<Client[]>([]);
@@ -358,6 +410,10 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   ngOnInit() {
     this.loadLlmOptions();
     this.subscribeFormSync();
+    // A "no client yet" message goes away once a client is chosen or added.
+    this.form.get('clientId')!.valueChanges.subscribe((v) => {
+      if (v && this.error().includes('Billing & Shipping')) this.error.set('');
+    });
     this.loadClients();
     this.loadCompany();
     this.form.get('typeCode')?.valueChanges.subscribe((t) => this.applyTypeCode(t || '01'));
@@ -1099,6 +1155,15 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     return this.llmOptions().find((o) => o.id === id)?.reason || '';
   }
 
+  /** One line under the switch: the reason when one AI option is down,
+   *  or just which ones when both are ("Ollama and Gemini are not available."). */
+  llmDownNote(): string {
+    const down = this.llmOptions().filter((o) => o.id !== 'off' && !this.llmAvailable(o.id));
+    if (!down.length) return '';
+    if (down.length === 1) return this.llmReason(down[0].id) || this.llmLabels[down[0].id] + ' is not available.';
+    return down.map((o) => this.llmLabels[o.id]).join(' and ') + ' are not available.';
+  }
+
   setLlmChoice(id: LlmChoice) {
     if (!this.llmAvailable(id)) return;
     this.llmChoice.set(id);
@@ -1675,7 +1740,20 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   // ── Nav helpers ───────────────────────────────────────────────────
   scrollTo(section: string) {
     this.activeSection.set(section);
+    this.navScrolling = true;
+    this.releaseNavSoon(900);                 // released early by the scroll events of the glide
     document.getElementById(`sec-${section}`)?.scrollIntoView({ behavior:'smooth', block:'start' });
+  }
+
+  /**
+   * Why there is no client yet, in words the user can act on: a customer read
+   * from the receipt still has to be ADDED as a client before anything is saved.
+   */
+  private noClientMessage(action: string): string {
+    const name = this.unmatchedName();
+    return name
+      ? `“${name}” from the receipt isn't saved as a ${this.partyWord()} yet. In Billing & Shipping, click “Add as new ${this.partyWord()}” (or choose an existing one), then ${action} again.`
+      : `Choose a ${this.partyWord()} in Billing & Shipping, then ${action} again.`;
   }
  
   // ── Submit ────────────────────────────────────────────────────────
@@ -1683,8 +1761,16 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     const inv = this.form.get('invoiceNumber');
     const cid = this.form.get('clientId');
     // Draft only requires invoice number and a client to associate it with
-    if (!inv?.value || !cid?.value) {
-      this.error.set('Please enter an invoice number and select a client before saving as draft.');
+    if (!cid?.value) {
+      cid?.markAsTouched();
+      this.error.set(this.noClientMessage('save the draft'));
+      this.scrollTo('billing');
+      return;
+    }
+    if (!inv?.value) {
+      inv?.markAsTouched();
+      this.error.set('Enter an invoice number in General Info, then save the draft again.');
+      this.scrollTo('general');
       return;
     }
     this.error.set('');
@@ -1694,7 +1780,9 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   submit() {
     this.form.markAllAsTouched();
     if (this.form.invalid) {
-      if (this.form.get('selfBilledReason')?.invalid) this.error.set('Choose why the seller cannot issue the e-Invoice.');
+      if (this.form.get('clientId')?.invalid) this.error.set(this.noClientMessage('create the invoice'));
+      else if (this.form.get('selfBilledReason')?.invalid) this.error.set('Choose why the seller cannot issue the e-Invoice.');
+      else this.error.set('Some required fields are missing. They are marked in red.');
       this.scrollTo('billing'); return;
     }
     this.postInvoice(false);

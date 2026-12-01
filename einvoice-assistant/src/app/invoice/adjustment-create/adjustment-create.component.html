@@ -669,6 +669,15 @@
           </div>
         </div>
 
+        <!-- Why a save did not happen, next to the buttons that were clicked
+             (the banner at the top is out of view from here) -->
+        @if (error()) {
+          <div class="error-banner" role="alert">
+            <span class="material-icons" style="font-size: 16px">error_outline</span>
+            {{ error() }}
+          </div>
+        }
+
         <!-- Bottom actions -->
         <div class="bottom-actions">
           <button type="button" class="btn-cancel" (click)="cancel()">Cancel</button>

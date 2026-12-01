@@ -1,5 +1,5 @@
 // src/app/invoices/adjustment-create/adjustment-create.component.ts
-import { Component, OnInit, signal, computed, inject } from '@angular/core';
+import { Component, OnInit, signal, computed, inject, ElementRef, DestroyRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   ReactiveFormsModule,
@@ -630,8 +630,59 @@ export class AdjustmentCreateComponent implements OnInit {
   }
 
   // ── Nav ───────────────────────────────────────────────────────────
+  // The menu highlights the section being read as the page scrolls (inside the
+  // app shell's <main class="page-content">). While a menu click glides to its
+  // section, the scroll position does not change the highlight.
+  private host = inject(ElementRef);
+  private destroyRef = inject(DestroyRef);
+  private scroller: HTMLElement | null = null;
+  private navScrolling = false;
+  private navTimer: ReturnType<typeof setTimeout> | undefined;
+  private static readonly SECTIONS = ['reference', 'docinfo', 'items', 'refundpay', 'additional'];
+
+  constructor() {
+    afterNextRender(() => {
+      this.scroller = (this.host.nativeElement as HTMLElement).closest('.page-content') as HTMLElement | null;
+      const target: HTMLElement | Window = this.scroller ?? window;
+      const onScroll = () => {
+        if (this.navScrolling) { this.releaseNavSoon(150); return; }
+        this.spy();
+      };
+      target.addEventListener('scroll', onScroll, { passive: true });
+      this.destroyRef.onDestroy(() => {
+        target.removeEventListener('scroll', onScroll);
+        clearTimeout(this.navTimer);
+      });
+    });
+  }
+
+  private releaseNavSoon(ms: number) {
+    clearTimeout(this.navTimer);
+    this.navTimer = setTimeout(() => { this.navScrolling = false; }, ms);
+  }
+
+  /** The last section whose top has passed a line near the top; at the bottom, the last one. */
+  private spy() {
+    const present = AdjustmentCreateComponent.SECTIONS
+      .map((id) => ({ id, el: document.getElementById(`sec-${id}`) }))
+      .filter((s): s is { id: string; el: HTMLElement } => !!s.el);
+    if (!present.length) return;
+    const sc = this.scroller;
+    const top = sc ? sc.getBoundingClientRect().top : 0;
+    const height = sc ? sc.clientHeight : window.innerHeight;
+    const line = top + Math.min(160, height * 0.3);
+    let current = present[0].id;
+    for (const s of present) if (s.el.getBoundingClientRect().top <= line) current = s.id;
+    const atBottom = sc ? sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4
+                        : window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4;
+    if (atBottom && (sc ? sc.scrollTop : window.scrollY) > 0) current = present[present.length - 1].id;
+    if (current !== this.activeSection()) this.activeSection.set(current);
+  }
+
   scrollTo(section: string) {
     this.activeSection.set(section);
+    this.navScrolling = true;
+    this.releaseNavSoon(900);
     document
       .getElementById(`sec-${section}`)
       ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -639,14 +690,19 @@ export class AdjustmentCreateComponent implements OnInit {
 
   // ── Submit ────────────────────────────────────────────────────────
   saveAsDraft() {
-    if (!this.form.get('docNumber')?.value) {
-      this.error.set('Document number is required before saving as draft.');
-      return;
-    }
     if (!this.form.get('origInvoiceId')?.value && !this.editMode()) {
-      this.error.set('Please select an original invoice before saving as draft.');
+      this.form.get('origInvoiceId')?.markAsTouched();
+      this.error.set('Choose the invoice this document adjusts, under Original invoice, then save the draft again.');
+      this.scrollTo('reference');
       return;
     }
+    if (!this.form.get('docNumber')?.value) {
+      this.form.get('docNumber')?.markAsTouched();
+      this.error.set('Enter a document number under Document info, then save the draft again.');
+      this.scrollTo('docinfo');
+      return;
+    }
+    this.error.set('');
     this.postAdjustment(true);
   }
 
@@ -660,9 +716,13 @@ export class AdjustmentCreateComponent implements OnInit {
       return;
     }
     if (this.form.invalid) {
+      this.error.set(!this.f('origInvoiceId')?.value && !this.editMode()
+        ? 'Choose the invoice this document adjusts, under Original invoice.'
+        : 'Some required fields are missing. They are marked in red.');
       this.scrollTo('reference');
       return;
     }
+    this.error.set('');
     this.postAdjustment(false);
   }
 

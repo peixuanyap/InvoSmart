@@ -949,10 +949,8 @@ select option[value="__add__"] {
 .llm-seg-on { background: #fff; color: #4c1d95; box-shadow: 0 1px 3px rgba(76,29,149,0.2); }
 .llm-seg-btn:disabled { color: #a5a3b8; cursor: not-allowed; }
 .llm-seg-btn:focus-visible { outline: 2px solid #8b5cf6; outline-offset: 1px; }
-.llm-warn, .llm-note { display: flex; align-items: center; gap: 6px; margin-top: 9px; font-size: 0.74rem; line-height: 1.4; }
-.llm-warn { color: #9a3412; }
-.llm-warn .material-icons { font-size: 15px; flex-shrink: 0; }
-.llm-note { color: #6b7280; }
+.llm-note { display: flex; align-items: center; gap: 6px; margin-top: 9px; font-size: 0.74rem; line-height: 1.4; color: #6b7280; }
+.llm-note .material-icons { font-size: 15px; flex-shrink: 0; }
 
 .llm-report {
   display: flex; align-items: flex-start; gap: 9px; margin-bottom: 12px; padding: 10px 12px;
@@ -977,3 +975,18 @@ select option[value="__add__"] {
   background: #ede9fe; color: #6d28d9; font-size: 0.64rem; font-weight: 800; letter-spacing: 0.04em; vertical-align: 1px;
 }
 
+
+/* Why a save did not happen (shown under the top and bottom buttons) */
+.form-error {
+  display: flex; align-items: flex-start; gap: 10px; margin: 0 0 16px; padding: 12px 14px;
+  border: 1px solid #FECACA; border-radius: 12px; background: #FEF2F2; color: #991B1B;
+  font-size: 0.86rem; line-height: 1.45;
+}
+.form-error > .material-icons { font-size: 20px; color: #DC2626; flex-shrink: 0; }
+.fe-text { flex: 1; min-width: 0; }
+.fe-close {
+  flex-shrink: 0; display: flex; padding: 2px; border: none; border-radius: 6px;
+  background: transparent; color: #991B1B; cursor: pointer;
+}
+.fe-close:hover { background: #FEE2E2; }
+.fe-close .material-icons { font-size: 18px; }

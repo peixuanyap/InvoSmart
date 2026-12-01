@@ -158,13 +158,11 @@
               </button>
             }
           </div>
-          @if (llmChoice() === 'gemini') {
-            <div class="llm-warn">
-              <span class="material-icons">privacy_tip</span>
-              Sends this document to Google. Use sample invoices only, not a real customer's.
+          @if (llmDownNote(); as note) {
+            <div class="llm-note">
+              <span class="material-icons">info</span>
+              {{ note }}
             </div>
-          } @else if (!llmAvailable('ollama') && !llmAvailable('gemini')) {
-            <div class="llm-note">{{ llmReason('gemini') || llmReason('ollama') }}</div>
           }
         </div>
         <div class="upload-card-title">Document preview</div>
@@ -541,6 +539,14 @@
         </button>
       </div>
     </div>
+    <!-- Why a save did not happen: shown under both rows of buttons -->
+    @if (error()) {
+      <div class="form-error" role="alert">
+        <span class="material-icons">error_outline</span>
+        <span class="fe-text">{{ error() }}</span>
+        <button type="button" class="fe-close" aria-label="Dismiss" (click)="error.set('')"><span class="material-icons">close</span></button>
+      </div>
+    }
 
     @if (uploadMethod() !== 'manual' && !editMode()) {
       <div class="stepper">
@@ -1209,6 +1215,13 @@
           </div>
 
           <!-- Bottom actions -->
+          @if (error()) {
+            <div class="form-error" role="alert">
+              <span class="material-icons">error_outline</span>
+              <span class="fe-text">{{ error() }}</span>
+              <button type="button" class="fe-close" aria-label="Dismiss" (click)="error.set('')"><span class="material-icons">close</span></button>
+            </div>
+          }
           <div class="bottom-actions">
             <button type="button" class="btn-cancel" (click)="cancel()">Cancel</button>
             <button type="button" class="btn-save-draft" [disabled]="saving()" (click)="saveAsDraft()">Save as Draft</button>
