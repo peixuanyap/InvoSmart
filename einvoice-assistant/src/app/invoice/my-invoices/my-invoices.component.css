@@ -453,3 +453,7 @@
     width: 100%;
   }
 }
+
+/* Submit to LHDN (same as the document lists) */
+.icon-btn-lhdn { color: #6366F1; }
+.icon-btn-lhdn:hover { background: #EEF2FF; }

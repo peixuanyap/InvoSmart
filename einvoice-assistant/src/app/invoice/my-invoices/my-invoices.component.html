@@ -257,6 +257,16 @@
                       </button>
                     }
 
+                    @if (canSendToLhdn(doc)) {
+                      <button
+                        class="icon-btn icon-btn-lhdn"
+                        title="Submit to LHDN"
+                        (click)="sendToLhdn(doc)"
+                      >
+                        <span class="material-icons">cloud_upload</span>
+                      </button>
+                    }
+
                     @if (canExport()) {
                       <div class="download-wrap" (click)="$event.stopPropagation()">
                         <button
@@ -338,3 +348,11 @@
     }
   </div>
 </div>
+
+<!-- The app's own confirm / result dialog (not the browser's) -->
+<app-confirm-modal
+  [open]="modalOpen()"
+  [config]="modalConfig()"
+  (confirmed)="onModalConfirm()"
+  (dismissed)="onModalDismiss()"
+/>

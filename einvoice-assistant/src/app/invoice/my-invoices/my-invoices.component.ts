@@ -5,8 +5,12 @@ import { Router, RouterModule } from '@angular/router';
 import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 import { InvoiceService } from '../../core/services/invoice.service';
 import { AuthService } from '../../core/services/auth.service';
+import { TourService } from '../../core/tour/tour.service';
 import { PermissionsService } from '../../core/services/permissions.service';
 import { InvoicePdfService } from '../../core/services/invoice-pdf.service';
+import { ConfirmModalComponent, ModalConfig } from '../../core/components/confirm-modal.component';
+import { canSubmitToLhdn } from '../../core/services/document-route';
+import { approvalResultModal, APPROVING_MODAL } from '../../core/einvoice/approval-result';
 
 type TypeFilter = 'all' | '01' | '02' | '03' | '04';
 
@@ -62,7 +66,7 @@ const STATUSES = [
 @Component({
   selector: 'app-my-invoices',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, ConfirmModalComponent],
   templateUrl: './my-invoices.component.html',
   styleUrls: ['./my-invoices.component.css'],
 })
@@ -72,6 +76,7 @@ export class MyInvoicesComponent implements OnInit {
   private readonly perms = inject(PermissionsService);
   private readonly router = inject(Router);
   private readonly pdfSvc = inject(InvoicePdfService);
+  private readonly tour = inject(TourService);   // first-visit tips
 
   // ── Exposed constants for template ──────────────────────────────
   readonly TABS = TABS;
@@ -177,6 +182,7 @@ export class MyInvoicesComponent implements OnInit {
         );
         this.totalItems.set(res.total);
         this.loading.set(false);
+        if (this.allDocs().length) this.tour.offer('my-documents');
       },
       error: () => {
         this.allDocs.set([]);
@@ -306,28 +312,122 @@ export class MyInvoicesComponent implements OnInit {
     this.router.navigate([doc.editRoute, doc.id, 'edit']);
   }
 
-  submitDocument(doc: DocRow) {
-    if (!confirm(`Submit ${doc.docNumber} for approval?`)) return;
-    this.invoiceSvc.submitForApproval(doc.id).subscribe({
-      next: () => this.loadDocuments(),
-      error: (e) => alert(e.error?.message || 'Failed to submit'),
+  // ── Confirmation / result dialog ─────────────────────────────────
+  // The app's own dialog (as on the document lists), not the browser's
+  // confirm() / alert() boxes, which cannot be styled.
+  modalOpen = signal(false);
+  modalConfig = signal<ModalConfig>({ title: '' });
+  private onConfirmAction: (() => void) | null = null;
+
+  private askConfirm(config: ModalConfig, action: () => void) {
+    this.onConfirmAction = action;
+    this.modalConfig.set(config);
+    this.modalOpen.set(true);
+  }
+
+  private showMessage(config: ModalConfig) {
+    this.onConfirmAction = null;
+    this.modalConfig.set({ ...config, acknowledgeOnly: true });
+    this.modalOpen.set(true);
+  }
+
+  onModalConfirm() {
+    const action = this.onConfirmAction;
+    this.onConfirmAction = null;
+    this.modalOpen.set(false);
+    action?.();
+  }
+
+  onModalDismiss() {
+    this.onConfirmAction = null;
+    this.modalOpen.set(false);
+  }
+
+  private failed(title: string, err: any, fallback: string) {
+    const d = err?.error?.data;
+    const inner = d?.lhdnError?.details || d?.lhdnError?.innerError;
+    this.showMessage({
+      icon: 'error_outline',
+      variant: 'danger',
+      title,
+      message: err?.error?.message || err?.message || fallback,
+      details: Array.isArray(d?.errors)
+        ? d.errors.map((e: any) => e.message || String(e))
+        : Array.isArray(inner)
+          ? inner.map((e: any) => `${e.propertyPath ? e.propertyPath + ': ' : ''}${e.message || e.code || ''}`)
+          : [],
     });
+  }
+
+  submitDocument(doc: DocRow) {
+    this.askConfirm(
+      { icon: 'send', variant: 'info', title: 'Submit for approval',
+        message: `Send ${doc.docNumber} to an approver for review?`, confirmLabel: 'Submit' },
+      () => this.invoiceSvc.submitForApproval(doc.id).subscribe({
+        next: () => this.loadDocuments(),
+        error: (e) => this.failed('Could not submit', e, 'Failed to submit for approval.'),
+      }),
+    );
   }
 
   approveDocument(doc: DocRow) {
-    if (!confirm(`Approve ${doc.docNumber}?`)) return;
-    this.invoiceSvc.approveInvoice(doc.id).subscribe({
-      next: () => this.loadDocuments(),
-      error: (e) => alert(e.error?.message || 'Failed to approve'),
-    });
+    this.askConfirm(
+      { icon: 'check_circle', variant: 'success', title: 'Approve for LHDN',
+        message: `Approve ${doc.docNumber}? It can then be submitted to LHDN.`, confirmLabel: 'Approve' },
+      () => {
+        this.modalConfig.set(APPROVING_MODAL);
+        this.modalOpen.set(true);
+        this.invoiceSvc.approveInvoice(doc.id).subscribe({
+          next: (d) => {
+            this.modalOpen.set(false);
+            this.loadDocuments();
+            const m = approvalResultModal(d?.lhdn);   // sent to LHDN too, when switched on
+            if (m) this.showMessage(m);
+          },
+          error: (e) => this.failed('Could not approve', e, 'Failed to approve this document.'),
+        });
+      },
+    );
   }
 
   cancelDocument(doc: DocRow) {
-    if (!confirm(`Cancel ${doc.docNumber}? This cannot be undone.`)) return;
-    this.invoiceSvc.cancelInvoice(doc.id).subscribe({
-      next: () => this.loadDocuments(),
-      error: (e) => alert(e.error?.message || 'Failed to cancel'),
-    });
+    this.askConfirm(
+      { icon: 'cancel', variant: 'danger', title: 'Cancel document',
+        message: `Cancel ${doc.docNumber}? This cannot be undone.`, confirmLabel: 'Cancel document', cancelLabel: 'Keep it' },
+      () => this.invoiceSvc.cancelInvoice(doc.id).subscribe({
+        next: () => this.loadDocuments(),
+        error: (e) => this.failed('Could not cancel', e, 'Failed to cancel this document.'),
+      }),
+    );
+  }
+
+  /** Approved → LHDN. Same flow and wording as the document lists. */
+  sendToLhdn(doc: DocRow) {
+    this.askConfirm(
+      { icon: 'cloud_upload', variant: 'info', title: 'Submit to LHDN',
+        message: `Submit ${doc.docNumber} to LHDN MyInvois?\n\nOnce validated it cannot be edited — changes would need a credit, debit or refund note.`,
+        confirmLabel: 'Submit to LHDN' },
+      () => {
+        this.modalConfig.set({ icon: 'cloud_upload', variant: 'info', title: 'Submitting to LHDN…',
+          message: 'Waiting for the validation result. This usually takes a few seconds.',
+          acknowledgeOnly: true, confirmLabel: 'Please wait', busy: true });
+        this.modalOpen.set(true);
+        this.invoiceSvc.submitToLhdn(doc.id).subscribe({
+          next: (r) => {
+            this.loadDocuments();
+            this.showMessage(r.pending
+              ? { icon: 'schedule', variant: 'warning', title: 'Accepted, still validating',
+                  message: `LHDN accepted ${doc.docNumber} but has not finished validating it. Check back shortly for the final status.`,
+                  details: [`UUID: ${r.uuid ?? '\u2014'}`] }
+              : { icon: 'verified', variant: 'success', title: 'Validated by LHDN',
+                  message: `${doc.docNumber} was accepted and validated.`,
+                  details: [`UUID: ${r.uuid ?? '\u2014'}`, ...(r.longId ? [`Long ID: ${r.longId}`] : []),
+                            ...(r.signed ? ['Digitally signed (document version 1.1)'] : [])] });
+          },
+          error: (e) => this.failed('LHDN rejected this document', e, 'The submission was not accepted.'),
+        });
+      },
+    );
   }
 
   toggleDownloadMenu(id: number, e: MouseEvent) {
@@ -365,7 +465,7 @@ export class MyInvoicesComponent implements OnInit {
           a.click();
         }
       },
-      error: () => alert('Failed to load document for download'),
+      error: (e) => this.failed('Download failed', e, 'Could not load this document for download.'),
     });
   }
 
@@ -381,6 +481,10 @@ export class MyInvoicesComponent implements OnInit {
   }
   canApproveDoc(doc: DocRow) {
     return this.canApprove() && doc.status === 'pending';
+  }
+  /** Approved documents, for users who may approve (managers): not only the author. */
+  canSendToLhdn(doc: DocRow) {
+    return this.canApprove() && canSubmitToLhdn(doc.status);
   }
   canCancelDoc(doc: DocRow) {
     return this.isAuthor(doc) && ['draft', 'pending', 'approved', 'rejected'].includes(doc.status);
