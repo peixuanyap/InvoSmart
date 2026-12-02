@@ -23,6 +23,8 @@ import {
     getDashboard,
     searchInvoices,
     getSigningStatus,
+    uploadSigningCertificate,
+    removeSigningCertificate,
     previewSignature,
     getLhdnWindow,
     cancelInvoiceInLhdn,
@@ -47,6 +49,9 @@ router.get('/lhdn-connection', requireAdmin, getLhdnConnection);
 // The company's own MyInvois Client ID and Secret: owner only, never readable.
 router.put('/lhdn-credentials', requireOwner, saveLhdnCredentials);
 router.delete('/lhdn-credentials', requireOwner, removeLhdnCredentials);
+// The company's own digital signature certificate (owner only).
+router.put('/lhdn-certificate', requireOwner, express.json({ limit: '200kb' }), uploadSigningCertificate);
+router.delete('/lhdn-certificate', requireOwner, removeSigningCertificate);
 router.post('/validate-field', validateSingleField);
 
 // Read a receipt with the ai-service and return a prefilled draft (nothing is

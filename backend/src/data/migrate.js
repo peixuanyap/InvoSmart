@@ -266,6 +266,26 @@ const migrations = [
     `ALTER TABLE company_lhdn_credentials ADD COLUMN IF NOT EXISTS last_check_at TIMESTAMP`,
     `ALTER TABLE company_lhdn_credentials ADD COLUMN IF NOT EXISTS last_check_message TEXT`,
 
+    // Each company's own digital signature certificate (version 1.1). LHDN
+    // only accepts a signature whose certificate carries the seller's TIN and
+    // BRN, so it is kept per company, like the Client ID and Secret. The
+    // private key is encrypted (services/signingCertificates.js); the
+    // certificate is public. Uploaded on Profile → MyInvois API.
+    `CREATE TABLE IF NOT EXISTS company_signing_certificates (
+        company_id     INTEGER PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+        cert_pem       TEXT NOT NULL,
+        key_pem_enc    TEXT NOT NULL,
+        subject        TEXT,
+        issuer         TEXT,
+        serial_number  TEXT,
+        cert_tin       VARCHAR(50),
+        cert_brn       VARCHAR(50),
+        valid_from     TIMESTAMPTZ,
+        valid_to       TIMESTAMPTZ,
+        uploaded_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        uploaded_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+
     // Pending Approvals: when a document was sent for approval (its "waiting
     // since", not when the draft was first saved) and when it was approved
     // ("Approved today" must keep counting it after it is sent to LHDN).

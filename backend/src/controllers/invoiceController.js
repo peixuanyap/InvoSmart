@@ -8,6 +8,7 @@ import {
 import {
   ENVIRONMENTS,
   canEncrypt,
+  resolveCredentials,
   cleanCredentialInput,
   saveCredentials,
   deleteCredentials,
@@ -37,10 +38,15 @@ import { buildUblFile, buildUblJson } from "../services/ublBuilder.js";
 import {
   signDocument,
   verifySignedDocument,
-  isSigningConfigured,
-  loadSigningCredentials,
   readCertificateInfo,
 } from "../services/signatureService.js";
+import {
+  resolveSigningCredentials,
+  describeCompanyCertificate,
+  saveCompanyCertificate,
+  deleteCompanyCertificate,
+  MAX_CERT_BYTES,
+} from "../services/signingCertificates.js";
 import { validateInvoiceForSubmission, validateField } from "../services/lhdnValidation.js";
 import {
   notifyInvoiceSubmittedForApproval,
@@ -549,9 +555,59 @@ export const approveInvoice = async (req, res, next) => {
       );
     notifyInvoiceApproved(approved, req.user.id, req.user.name);
 
-    handleResponse(res, 200, "Invoice approved for LHDN submission", approved);
+    // Invoice Defaults → "Auto-validate upon approval": send it to LHDN now.
+    const lhdn = await autoSubmitAfterApproval(approved.id, req.user.company_id);
+    handleResponse(
+      res,
+      200,
+      lhdn?.message || "Invoice approved for LHDN submission",
+      { ...approved, lhdn },
+    );
   } catch (err) {
     next(err);
+  }
+};
+
+/**
+ * After an approval: when the company has "Auto-validate upon approval" on
+ * (the default, as the setting shows) and is connected to MyInvois, submit
+ * the document straight away. Returns what happened, or null when it was not
+ * sent (the switch is off). The approval itself always stands: a failed
+ * submission leaves the document approved, or "rejected" with LHDN's reasons,
+ * exactly as pressing Submit to LHDN would.
+ */
+export const autoSubmitAfterApproval = async (invoiceId, companyId) => {
+  const { rows } = await pool.query(`SELECT invoice_settings FROM companies WHERE id = $1`, [companyId]);
+  if (rows[0]?.invoice_settings?.autoValidateLhdn === false) return null;
+  if (!(await resolveCredentials(companyId).catch(() => null))) {
+    return {
+      outcome: "not_connected",
+      message: "Approved. It was not sent to LHDN because this company is not connected to MyInvois yet; " +
+        "use Submit to LHDN once the MyInvois API credentials are added.",
+    };
+  }
+  try {
+    const invoice = await loadInvoiceForUbl(invoiceId, companyId);
+    const r = await submitApprovedInvoice(invoice);
+    if (r.outcome === "invalid_local") {
+      return { outcome: "invalid_local", errors: r.errors,
+        message: `Approved, but not sent to LHDN: fix ${r.errors.length} issue${r.errors.length === 1 ? "" : "s"} first.` };
+    }
+    if (r.outcome === "rejected") {
+      return { outcome: "rejected", reasons: r.reasons || [], uuid: r.uuid || null,
+        message: `Approved and sent, but LHDN rejected it: ${r.message}` };
+    }
+    const validated = r.outcome === "validated";
+    return {
+      outcome: r.outcome, uuid: r.uuid, longId: r.longId || null, signed: !!r.signed, pending: !validated,
+      message: validated
+        ? `Approved and validated by LHDN (${invoice.invoice_number}).`
+        : `Approved and sent to LHDN; ${invoice.invoice_number} is still being validated.`,
+    };
+  } catch (err) {
+    console.error("Auto-submit after approval failed:", err.response?.data || err.message);
+    return { outcome: "error",
+      message: "Approved, but it could not be sent to LHDN just now. Use Submit to LHDN to try again." };
   }
 };
 
@@ -937,7 +993,8 @@ export const searchInvoices = async (req, res, next) => {
 // seeing it on the settings page.
 export const getSigningStatus = async (req, res, next) => {
   try {
-    if (!isSigningConfigured()) {
+    const creds = await resolveSigningCredentials(req.user.company_id);
+    if (!creds) {
       return handleResponse(res, 200, "No signing certificate configured", {
         configured: false,
         valid: false,
@@ -947,8 +1004,7 @@ export const getSigningStatus = async (req, res, next) => {
       });
     }
 
-    const { certPem } = loadSigningCredentials();
-    const info = readCertificateInfo(certPem);
+    const info = readCertificateInfo(creds.certPem);
     const daysLeft = Math.floor(
       (new Date(info.validTo) - Date.now()) / 86_400_000,
     );
@@ -989,14 +1045,15 @@ export const previewSignature = async (req, res, next) => {
     );
     if (!invoice) return handleResponse(res, 404, "Invoice not found");
 
-    if (!isSigningConfigured()) {
-      return handleResponse(res, 400, "No signing certificate configured", {
+    const creds = await resolveSigningCredentials(req.user.company_id);
+    if (!creds) {
+      return handleResponse(res, 400, "This company has no signing certificate. Upload one on Profile → MyInvois API.", {
         configured: false,
       });
     }
 
     const doc = buildUblJson(invoice);
-    const result = signDocument(doc);
+    const result = signDocument(doc, creds);
     const check = verifySignedDocument(result.document);
 
     return handleResponse(
@@ -1048,21 +1105,25 @@ export const getLhdnWindow = async (req, res, next) => {
 export const getLhdnConnection = async (req, res, next) => {
   try {
     const connection = await checkConnection({ test: req.query.test === "1" });
+    // This company's own certificate (uploaded on this tab), or the server's
+    // .env certificate when it was issued to this company.
     let certificate = { configured: false };
-    if (isSigningConfigured()) {
-      try {
-        const info = readCertificateInfo(loadSigningCredentials().certPem);
-        certificate = {
-          configured: true,
-          valid: !info.isExpired,
-          subject: info.subjectName,
-          issuer: info.issuerName,
-          validTo: info.validTo,
-          daysLeft: Math.floor((new Date(info.validTo) - Date.now()) / 86_400_000),
-        };
-      } catch (err) {
-        certificate = { configured: true, valid: false, error: err.message };
+    try {
+      certificate = await describeCompanyCertificate(req.user.company_id);
+      if (!certificate.configured) {
+        const creds = await resolveSigningCredentials(req.user.company_id);
+        if (creds) {
+          const info = readCertificateInfo(creds.certPem);
+          certificate = {
+            configured: true, source: "server", valid: !info.isExpired,
+            subject: info.subjectName, issuer: info.issuerName, tin: info.tin || null, brn: info.brn || null,
+            validTo: info.validTo, daysLeft: Math.floor((new Date(info.validTo) - Date.now()) / 86_400_000),
+            problems: [],
+          };
+        }
       }
+    } catch (err) {
+      certificate = { configured: true, valid: false, error: err.message };
     }
     const mode = signingMode();
     const { rows } = await pool.query(
@@ -1082,7 +1143,8 @@ export const getLhdnConnection = async (req, res, next) => {
         certificate,
         // What the next submission will be sent as.
         documentVersion:
-          mode !== "off" && requested && certificate.configured && certificate.valid !== false ? "1.1" : "1.0",
+          mode !== "off" && requested && certificate.configured && certificate.valid !== false &&
+          !(certificate.problems || []).length ? "1.1" : "1.0",
       },
       sync: {
         verdictMinutes: VERDICT_SYNC_MINUTES,
@@ -1156,6 +1218,40 @@ export const removeLhdnCredentials = async (req, res, next) => {
     clearTokenCache(companyId);
     if (removed) console.log(`LHDN credentials removed for company ${companyId} by user ${req.user.id}`);
     handleResponse(res, 200, removed ? "This company's LHDN credentials were removed." : "There were no saved credentials.");
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── PUT /api/invoices/lhdn-certificate ────────────────────────────────────────
+// Company owner only. Body: { file: <base64 of the .p12 / .pfx / .pem>, password }.
+// The certificate is checked (password, key, dates, TIN and BRN) before it is
+// kept; the private key is stored encrypted and the password is not stored.
+export const uploadSigningCertificate = async (req, res, next) => {
+  try {
+    const companyId = req.user.company_id;
+    if (!companyId) return handleResponse(res, 400, "Account not linked to a company");
+    const b64 = String(req.body?.file || "").replace(/^data:[^,]*,/, "");
+    if (b64.length > MAX_CERT_BYTES * 1.4) return handleResponse(res, 400, "This file is too large to be a certificate.");
+    const file = Buffer.from(b64, "base64");
+    const saved = await saveCompanyCertificate(companyId, req.user.id, file, req.body?.password);
+    console.log(`Signing certificate uploaded for company ${companyId} by user ${req.user.id} (valid to ${saved.validTo})`);
+    handleResponse(res, 200, "Certificate saved. Documents can now be signed and sent as version 1.1.", saved);
+  } catch (err) {
+    if (err.statusCode === 400) return handleResponse(res, 400, err.message, err.problems ? { problems: err.problems } : null);
+    if (err.statusCode === 500) return handleResponse(res, 500, err.message);
+    next(err);
+  }
+};
+
+// ── DELETE /api/invoices/lhdn-certificate ─────────────────────────────────────
+export const removeSigningCertificate = async (req, res, next) => {
+  try {
+    const removed = await deleteCompanyCertificate(req.user.company_id);
+    if (removed) console.log(`Signing certificate removed for company ${req.user.company_id} by user ${req.user.id}`);
+    handleResponse(res, 200, removed
+      ? "Certificate removed. Documents will be sent unsigned, as version 1.0."
+      : "There was no certificate to remove.");
   } catch (err) {
     next(err);
   }

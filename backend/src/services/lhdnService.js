@@ -1,6 +1,7 @@
 import axios from "axios";
 import { buildUblJson } from "./ublBuilder.js";
-import { signDocument, isSigningConfigured } from "./signatureService.js";
+import { signDocument } from "./signatureService.js";
+import { resolveSigningCredentials } from "./signingCertificates.js";
 import crypto from "crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { resolveCredentials, describeCredentials, recordCheck } from "./lhdnCredentials.js";
@@ -282,8 +283,10 @@ export const submitDocument = async (invoice) => {
     signingMode() !== "off" &&
     (String(invoice.version || "1.0") === "1.1" || invoice.sign_requested === true);
   if (wantsSignature) {
-    if (isSigningConfigured()) {
-      const result = signDocument(ublDoc);
+    // The issuing company's own certificate (Profile → MyInvois API).
+    const creds = await resolveSigningCredentials(invoice.company_id ?? currentCompanyId());
+    if (creds) {
+      const result = signDocument(ublDoc, creds);
       ublDoc = result.document;
       signed = true;
       console.log(
@@ -292,8 +295,8 @@ export const submitDocument = async (invoice) => {
       );
     } else {
       console.warn(
-        `  ⚠ ${invoice.invoice_number} is version 1.1 but no signing certificate ` +
-          `is configured — submitting as unsigned v1.0 instead.`,
+        `  ⚠ ${invoice.invoice_number} is version 1.1 but this company has no signing ` +
+          `certificate — submitting as unsigned v1.0 instead.`,
       );
       if (ublDoc.Invoice?.[0]?.InvoiceTypeCode?.[0]) {
         ublDoc.Invoice[0].InvoiceTypeCode[0].listVersionID = "1.0";
