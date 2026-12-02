@@ -49,6 +49,47 @@
         </div>
       </div>
 
+      <!-- MyInvois 72-hour window: cancel within it, correct with another note after -->
+      @if (lhdnWindow(); as w) {
+        @if (w.rejectionRequestedAt) {
+          <div class="lhdn-panel lhdn-panel-alert">
+            <span class="material-icons">feedback</span>
+            <div>
+              <strong>The buyer asked to reject this document</strong> on {{ w.rejectionRequestedAt | date:'d MMM y, h:mm a' }}.
+              Reason: {{ w.rejectionReason || 'not given' }}.
+              @if (w.open) { If they are right, cancel it in MyInvois and issue a corrected one. Otherwise it stays valid. }
+            </div>
+          </div>
+        }
+        @if (d.status === 'validated') {
+          <div class="lhdn-panel" data-tour="lhdn-window">
+            <span class="material-icons">{{ w.open ? 'timer' : 'lock_clock' }}</span>
+            <div style="flex:1">
+              @if (w.open) {
+                <strong>{{ w.hoursLeft }} hours left to cancel in MyInvois</strong>
+                <div class="lhdn-panel-sub">LHDN allows cancellation within 72 hours of validation (until {{ w.closesAt | date:'d MMM, h:mm a' }}).</div>
+                @if (showCancelLhdn()) {
+                  <textarea class="lhdn-reason" rows="2" maxlength="300" [(ngModel)]="cancelReason"
+                            placeholder="Reason for cancelling (sent to LHDN and the buyer)"></textarea>
+                  <div class="lhdn-actions">
+                    <button type="button" class="btn-lhdn-ghost" (click)="showCancelLhdn.set(false)">Keep it</button>
+                    <button type="button" class="btn-lhdn-danger" [disabled]="!cancelReason.trim() || cancellingLhdn()" (click)="cancelInLhdn()">
+                      {{ cancellingLhdn() ? 'Cancelling…' : 'Cancel in MyInvois' }}
+                    </button>
+                  </div>
+                }
+              } @else {
+                <strong>No longer cancellable</strong>
+                <div class="lhdn-panel-sub">{{ w.reason }}</div>
+              }
+            </div>
+            @if (w.open && !showCancelLhdn() && canApprovePerm()) {
+              <button type="button" class="btn-lhdn-danger" (click)="showCancelLhdn.set(true)">Cancel in MyInvois</button>
+            }
+          </div>
+        }
+      }
+
       <!-- Rejection banner -->
       @if (d.rejection_reason) {
         <div class="rejection-banner">
@@ -105,30 +146,30 @@
 
       <div class="action-bar">
         @if (canEdit()) {
-          <button class="btn" (click)="edit()">
+          <button class="btn" data-tour="edit" (click)="edit()">
             <span class="material-icons">edit_note</span> Edit
           </button>
         }
-        <button class="btn" [disabled]="checking()" (click)="runValidation()">
+        <button class="btn" data-tour="check" [disabled]="checking()" (click)="runValidation()">
           @if (checking()) { <span class="btn-spin"></span> }
           @else { <span class="material-icons">fact_check</span> }
           Check for LHDN
         </button>
         @if (canSubmit()) {
-          <button class="btn btn-pri" [disabled]="submitting()" (click)="submit()">
+          <button class="btn btn-pri" data-tour="submit" [disabled]="submitting()" (click)="submit()">
             @if (submitting()) { <span class="btn-spin"></span> }
             <span class="material-icons">send</span> Submit for Approval
           </button>
         }
         @if (canApprove()) {
-          <button class="btn btn-approve" [disabled]="approving()" (click)="approve()">
+          <button class="btn btn-approve" data-tour="approve" [disabled]="approving()" (click)="approve()">
             @if (approving()) { <span class="btn-spin btn-spin-dk"></span> }
             <span class="material-icons">check_circle</span> Approve
           </button>
         }
         <!-- Submit to LHDN — approved documents only -->
         @if (canSendToLhdn()) {
-          <button class="btn btn-lhdn" [disabled]="sendingToLhdn()" (click)="sendToLhdn()">
+          <button class="btn btn-lhdn" data-tour="send" [disabled]="sendingToLhdn()" (click)="sendToLhdn()">
             @if (sendingToLhdn()) { <span class="btn-spin"></span> }
             <span class="material-icons">cloud_upload</span> Submit to LHDN
           </button>
@@ -136,16 +177,16 @@
 
         <!-- Check what LHDN says about a document already lodged -->
         @if (inv_lhdn_uuid) {
-          <button class="btn" (click)="viewLhdnDetails()">
+          <button class="btn" data-tour="lhdn-status" (click)="viewLhdnDetails()">
             <span class="material-icons">fact_check</span> LHDN Status
           </button>
         }
         @if (canExport()) {
           <div class="act-sep"></div>
-          <button class="btn" (click)="openPdf()">
+          <button class="btn" data-tour="pdf" (click)="openPdf()">
             <span class="material-icons">picture_as_pdf</span> View PDF
           </button>
-          <div class="dl-wrap">
+          <div class="dl-wrap" data-tour="download">
             <button
               class="btn"
               [class.dl-open]="downloadMenuOpen()"
@@ -208,7 +249,7 @@
         }
         <div class="act-sep"></div>
         @if (canCancel()) {
-          <button class="btn btn-danger" [disabled]="cancelling()" (click)="cancel()">
+          <button class="btn btn-danger" data-tour="cancel" [disabled]="cancelling()" (click)="cancel()">
             @if (cancelling()) { <span class="btn-spin"></span> }
             <span class="material-icons">cancel</span> Cancel
           </button>

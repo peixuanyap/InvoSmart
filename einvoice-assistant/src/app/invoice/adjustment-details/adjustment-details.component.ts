@@ -1,14 +1,18 @@
 import { Component, OnInit, signal, inject, computed, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import {
   InvoiceService,
   InvoiceDetail,
+  LhdnWindow,
   UblFormat,
   ValidationResult,
   saveBlob,
 } from '../../core/services/invoice.service';
 import { canSubmitToLhdn } from '../../core/services/document-route';
+import { approvalResultModal, APPROVING_MODAL } from '../../core/einvoice/approval-result';
+import { TourService } from '../../core/tour/tour.service';
 import {
   ConfirmModalComponent, ModalConfig,
 } from '../../core/components/confirm-modal.component';
@@ -31,7 +35,7 @@ const ADJ_META: Record<string, { label: string; editBase: string; listBase: stri
 @Component({
   selector: 'app-adjustment-details',
   standalone: true,
-  imports: [CommonModule, RouterModule, LhdnCodePipe, ConfirmModalComponent],
+  imports: [CommonModule, FormsModule, RouterModule, LhdnCodePipe, ConfirmModalComponent],
   templateUrl: './adjustment-details.component.html',
   styleUrls: ['./adjustment-details.component.css'],
 })
@@ -68,6 +72,7 @@ export class AdjustmentDetailsComponent implements OnInit {
       next: (d) => {
         this.doc.set(d);
         this.loading.set(false);
+        this.loadLhdnWindow();
         // Fetch original invoice for context if referenced
         if (d.original_invoice_id) {
           this.loadingOrig.set(true);
@@ -152,9 +157,11 @@ export class AdjustmentDetailsComponent implements OnInit {
       () => {
         this.approving.set(true);
         this.invoiceSvc.approveInvoice(this.d.id).subscribe({
-      next: () => {
+      next: (res) => {
         this.approving.set(false);
         this.reload();
+        const m = approvalResultModal(res?.lhdn);   // sent to LHDN too, when switched on
+        if (m) this.showMessage(m);
       },
       error: (err) => {
         this.approving.set(false);
@@ -208,8 +215,55 @@ export class AdjustmentDetailsComponent implements OnInit {
       next: (d) => {
         this.doc.set(d);
         this.loading.set(false);
+        this.loadLhdnWindow();
       },
       error: () => this.loading.set(false),
+    });
+  }
+
+  // ── 72-hour MyInvois window (e-Invoice Guideline v4.8 §2.3.6) ─────
+  // A validated credit, debit or refund note can be cancelled in MyInvois
+  // within 72 hours of validation, the same as an invoice.
+  lhdnWindow = signal<LhdnWindow | null>(null);
+  showCancelLhdn = signal(false);
+  cancelReason = '';
+  cancellingLhdn = signal(false);
+
+  loadLhdnWindow() {
+    const d = this.doc();
+    if (!d || !['validated', 'cancelled'].includes(d.status)) { this.lhdnWindow.set(null); this.offerTour(); return; }
+    this.invoiceSvc.getLhdnWindow(d.id).subscribe({
+      next: (w) => { this.lhdnWindow.set(w); this.offerTour(); },
+      error: () => this.offerTour(),
+    });
+  }
+
+  /** First time a document at this stage is opened: what each button does. */
+  private readonly tour = inject(TourService);
+  private offerTour() {
+    const s = this.doc()?.status;
+    if (s) this.tour.offer('document-details:' + s);
+  }
+
+  cancelInLhdn() {
+    const reason = this.cancelReason.trim();
+    if (!reason) return;
+    this.cancellingLhdn.set(true);
+    this.invoiceSvc.cancelInLhdn(this.d.id, reason).subscribe({
+      next: (res) => {
+        this.cancellingLhdn.set(false);
+        this.showCancelLhdn.set(false);
+        this.showMessage({ icon: 'check_circle', variant: 'success', title: 'Cancelled in MyInvois', message: res.message });
+        this.reload();
+      },
+      error: (err) => {
+        this.cancellingLhdn.set(false);
+        this.showMessage({
+          icon: 'error_outline', variant: 'danger', title: 'Could not cancel in MyInvois',
+          message: this.errorText(err, 'Could not cancel.'), details: this.errorDetails(err),
+        });
+        this.loadLhdnWindow();
+      },
     });
   }
 
