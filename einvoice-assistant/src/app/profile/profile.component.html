@@ -1,583 +1,594 @@
 <!-- profile.component.html -->
-<div class="page-wrap">
+<div class="workspace-shell">
 
-  <!-- ── Header: who is signed in, for which company ───────── -->
-  <header class="hero">
-    <div class="hero-avatar">{{ initials() }}</div>
-    <div class="hero-main">
-      <div class="hero-eyebrow">Settings</div>
-      <h1 class="hero-name">{{ currentUser()?.name || 'Your profile' }}</h1>
-      <div class="hero-meta">
-        <span class="hero-chip role-{{ currentUser()?.role }}">
-          <span class="material-icons">verified_user</span>{{ roleLabel() }}
-        </span>
-        <span class="hero-chip">
-          <span class="material-icons">mail</span>{{ currentUser()?.email }}
-        </span>
-      </div>
-    </div>
-    @if (f2('name')?.value) {
-      <div class="hero-company">
-        <span class="material-icons hero-company-icon">apartment</span>
-        <div>
-          <div class="hero-company-name">{{ f2('name')?.value }}</div>
-          <div class="hero-company-sub">
-            TIN {{ f2('tin')?.value || '—' }}
-            @if (f2('registrationNo')?.value) { · Reg. {{ f2('registrationNo')?.value }} }
+  <!-- ── Top Header & Identity Bar ───────────────────────── -->
+  <header class="ws-header">
+    <div class="ws-header-inner">
+      <div class="ws-top-row">
+        <div class="ws-user-cluster">
+          <div class="ws-monogram">{{ initials() }}</div>
+          <div>
+            <div class="ws-title-line">
+              <h1 class="ws-title">{{ currentUser()?.name || 'Account Settings' }}</h1>
+              <span class="ws-role-tag">{{ roleLabel() }}</span>
+            </div>
+            <div class="ws-meta-line">
+              <span>{{ currentUser()?.email }}</span>
+              @if (f2('name')?.value) {
+                <span class="ws-sep">·</span>
+                <span class="ws-company-inline">{{ f2('name')?.value }}</span>
+              }
+              @if (f2('tin')?.value) {
+                <span class="ws-tin-chip">TIN {{ f2('tin')?.value }}</span>
+              }
+            </div>
           </div>
         </div>
+
+        <!-- Contextual Primary Save Action in Header -->
+        <div class="ws-header-actions">
+          @if (activeSection() === 'profile') {
+            <button type="button" class="ws-btn-primary"
+                    [disabled]="savingProfile()" (click)="saveProfile()">
+              @if (savingProfile()) { <span class="ws-spinner"></span> }
+              Save Profile
+            </button>
+          }
+          @if (activeSection() === 'company' && canEditCompany()) {
+            <button type="button" class="ws-btn-primary"
+                    [disabled]="savingCompany()" (click)="saveCompany()">
+              @if (savingCompany()) { <span class="ws-spinner"></span> }
+              Save Company
+            </button>
+          }
+          @if (activeSection() === 'invoice' && isAdmin()) {
+            <button type="button" class="ws-btn-primary"
+                    [disabled]="savingInvoice()" (click)="saveInvoice()">
+              @if (savingInvoice()) { <span class="ws-spinner"></span> }
+              Save Defaults
+            </button>
+          }
+        </div>
       </div>
-    }
-  </header>
 
-  <!-- Success / Error banners -->
-  @if (successMsg()) {
-    <div class="banner-success">
-      <span class="material-icons" style="font-size:16px">check_circle</span>
-      {{ successMsg() }}
-    </div>
-  }
-  @if (errorMsg()) {
-    <div class="banner-error">
-      <span class="material-icons" style="font-size:16px">error_outline</span>
-      {{ errorMsg() }}
-    </div>
-  }
-
-  <div class="profile-layout">
-
-    <!-- ══ LEFT: Sticky nav, follows the scroll ═══════════════ -->
-    <aside class="profile-nav">
-      <div class="nav-caption">On this page</div>
-      <nav>
-        <button type="button" class="nav-item" [class.active]="activeSection() === 'profile'"
-                [attr.aria-current]="activeSection() === 'profile' ? 'true' : null"
-                (click)="scrollTo('profile')">
-          <span class="nav-tile"><span class="material-icons">person</span></span>
-          <span class="nav-text"><span class="nav-title">Profile</span><span class="nav-sub">Your name and sign-in</span></span>
+      <!-- Horizontal Tab Navigation -->
+      <nav class="ws-tabs" role="tablist" aria-label="Settings views">
+        <button type="button" role="tab" class="ws-tab"
+                [class.active]="activeSection() === 'profile'"
+                [attr.aria-selected]="activeSection() === 'profile'"
+                (click)="activeSection.set('profile')">
+          General
         </button>
-        <button type="button" class="nav-item" [class.active]="activeSection() === 'company'"
-                [attr.aria-current]="activeSection() === 'company' ? 'true' : null"
-                (click)="scrollTo('company')">
-          <span class="nav-tile"><span class="material-icons">business</span></span>
-          <span class="nav-text"><span class="nav-title">Company</span><span class="nav-sub">Printed on every e-Invoice</span></span>
+        <button type="button" role="tab" class="ws-tab"
+                [class.active]="activeSection() === 'company'"
+                [attr.aria-selected]="activeSection() === 'company'"
+                (click)="activeSection.set('company')">
+          Company &amp; Tax
+          <!-- Shown once the company has loaded, when LHDN-required details are empty -->
+          @if (companyLoaded() && (!f2('tin')?.value || !f2('msicCode')?.value)) {
+            <span class="ws-tab-dot" title="TIN or MSIC code missing: LHDN needs both"></span>
+          }
         </button>
-        <button type="button" class="nav-item" [class.active]="activeSection() === 'invoice'"
-                [attr.aria-current]="activeSection() === 'invoice' ? 'true' : null"
-                (click)="scrollTo('invoice')">
-          <span class="nav-tile"><span class="material-icons">receipt_long</span></span>
-          <span class="nav-text"><span class="nav-title">Invoice Templates</span><span class="nav-sub">Numbering, tax, payment</span></span>
+        <button type="button" role="tab" class="ws-tab"
+                [class.active]="activeSection() === 'invoice'"
+                [attr.aria-selected]="activeSection() === 'invoice'"
+                (click)="activeSection.set('invoice')">
+          Invoice Defaults
         </button>
         @if (isAdmin()) {
-          <button type="button" class="nav-item" [class.active]="activeSection() === 'lhdn'"
-                  [attr.aria-current]="activeSection() === 'lhdn' ? 'true' : null"
-                  (click)="scrollTo('lhdn')">
-            <span class="nav-tile"><span class="material-icons">cloud_sync</span></span>
-            <span class="nav-text"><span class="nav-title">LHDN Connection</span><span class="nav-sub">MyInvois API, signature</span></span>
+          <button type="button" role="tab" class="ws-tab"
+                  [class.active]="activeSection() === 'lhdn'"
+                  [attr.aria-selected]="activeSection() === 'lhdn'"
+                  (click)="activeSection.set('lhdn')">
+            MyInvois API
           </button>
         }
       </nav>
-    </aside>
+    </div>
+  </header>
 
-    <!-- ══ RIGHT: Sections ══════════════════════════════════ -->
-    <div class="profile-content">
+  <!-- Floating Status Toast -->
+  @if (successMsg()) {
+    <div class="ws-toast ws-toast-ok" role="status">
+      <span class="material-icons">check_circle</span>
+      <span>{{ successMsg() }}</span>
+    </div>
+  }
+  @if (errorMsg()) {
+    <div class="ws-toast ws-toast-err" role="alert">
+      <span class="material-icons">error_outline</span>
+      <span>{{ errorMsg() }}</span>
+    </div>
+  }
 
-      <!-- ════════════════════════════════════════════════════
-           SECTION 1 — User Profile
-      ════════════════════════════════════════════════════ -->
-      <section class="profile-card" id="section-profile">
-        <div class="card-head">
-          <!--<span class="card-icon"><span class="material-icons">person</span></span>-->
-          <div>
-            <h2 class="section-title">User Profile</h2>
-            <p class="section-sub">How your name appears to your team and on documents you create.</p>
+  <!-- ── Main Content Stage ──────────────────────────────── -->
+  <main class="ws-stage">
+
+    <!-- ════════════════════════════════════════════════════
+         TAB 1 — GENERAL (USER PROFILE)
+    ════════════════════════════════════════════════════ -->
+    @if (activeSection() === 'profile') {
+      <form [formGroup]="profileForm" (ngSubmit)="saveProfile()" novalidate class="ws-split-form">
+
+        <div class="ws-split-row">
+          <div class="ws-split-aside">
+            <h2 class="ws-row-title">Personal Name</h2>
+            <p class="ws-row-desc">Displayed across team activity logs, approval history, and generated audit trails.</p>
+          </div>
+          <div class="ws-split-main">
+            <div class="ws-grid-2">
+              <div class="ws-field">
+                <label class="ws-label">First Name <span class="req">*</span></label>
+                <input formControlName="firstName" type="text" placeholder="e.g. John"
+                       class="ws-input" [class.is-err]="inv1('firstName')">
+                @if (inv1('firstName')) {
+                  <span class="ws-err-msg">First name is required</span>
+                }
+              </div>
+              <div class="ws-field">
+                <label class="ws-label">Last Name</label>
+                <input formControlName="lastName" type="text" placeholder="e.g. Doe" class="ws-input">
+              </div>
+            </div>
           </div>
         </div>
 
-        <form [formGroup]="profileForm" (ngSubmit)="saveProfile()" novalidate>
-
-          <div class="field-row-2">
-            <div class="field-group">
-              <label class="field-label">First Name <span class="req">*</span></label>
-              <input formControlName="firstName" type="text"
-                     placeholder="e.g. John" class="field-input"
-                     [class.field-input-err]="inv1('firstName')">
-              @if (inv1('firstName')) {
-                <span class="field-hint-err">First name is required</span>
-              }
-            </div>
-            <div class="field-group">
-              <label class="field-label">Last Name</label>
-              <input formControlName="lastName" type="text"
-                     placeholder="e.g. Doe" class="field-input">
-            </div>
+        <div class="ws-split-row">
+          <div class="ws-split-aside">
+            <h2 class="ws-row-title">Sign-in Identity</h2>
+            <p class="ws-row-desc">Your email address is bound to your workspace authentication credentials.</p>
           </div>
-
-          <!-- Email — read-only, cannot be changed -->
-          <div class="field-group">
-            <label class="field-label">Email Address</label>
-            <div class="field-readonly">
-              <span class="material-icons readonly-icon">lock</span>
-              {{ currentUser()?.email }}
-              <span class="readonly-tag">Cannot be changed</span>
+          <div class="ws-split-main">
+            <div class="ws-field">
+              <label class="ws-label">Email Address</label>
+              <div class="ws-locked-box">
+                <span class="material-icons">lock_outline</span>
+                <span class="ws-locked-val">{{ currentUser()?.email }}</span>
+                <span class="ws-locked-pill">Verified · Locked</span>
+              </div>
             </div>
-          </div>
-
-          <div class="form-footer">
-            <button type="submit" class="btn-save" [disabled]="savingProfile()">
-              @if (savingProfile()) { <span class="btn-spinner"></span> }
-              Save Profile
-            </button>
-          </div>
-
-        </form>
-      </section>
-
-      <!-- ════════════════════════════════════════════════════
-           SECTION 2 — Company Information
-      ════════════════════════════════════════════════════ -->
-      <section class="profile-card" id="section-company">
-        <div class="card-head">
-          <!--<span class="card-icon"><span class="material-icons">business</span></span>-->
-          <div>
-            <h2 class="section-title">Company Information</h2>
-            <p class="section-sub">The supplier details LHDN checks on every e-Invoice you send.</p>
           </div>
         </div>
 
-        @if (!canEditCompany()) {
-          <div class="info-box info-amber">
-            <span class="material-icons" style="font-size:16px;margin-right:6px">info</span>
-            You can view company details but only admins can edit them.
-          </div>
-        }
 
-        <form [formGroup]="companyForm" (ngSubmit)="saveCompany()" novalidate>
-          <div class="subsection-label"><span class="material-icons">badge</span>Identity</div>
-          <div class="field-group">
-            <label class="field-label">Company Name <span class="req">*</span></label>
-            <input formControlName="name" type="text"
-                   placeholder="e.g. My Company Sdn Bhd"
-                   class="field-input" [class.field-input-err]="inv2('name')"
-                   [attr.readonly]="!canEditCompany() || null">
-            @if (inv2('name')) { <span class="field-hint-err">{{ err2('name') }}</span> }
-          </div>
+      </form>
+    }
 
-          <div class="field-row-2">
-            <div class="field-group">
-              <label class="field-label">TIN <span class="req">*</span></label>
-              <input formControlName="tin" type="text"
-                     placeholder="e.g. C2345678901"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null"
-                     [class.field-input-err]="inv2('tin')" [class.field-input-ok]="ok2('tin')">
-              @if (inv2('tin')) { <span class="field-hint-err">{{ err2('tin') }}</span> }
-              <span class="field-hint">Tax Identification Number from LHDN</span>
-            </div>
-            <div class="field-group">
-              <label class="field-label">ID Type <span class="req">*</span></label>
-              <select formControlName="registrationType"
-                      class="field-input field-select"
-                      [attr.disabled]="!canEditCompany() || null">
-                @for (t of registrationTypes; track t.value) {
-                  <option [value]="t.value">{{ t.label }}</option>
-                }
-              </select>
-            </div>
-          </div>
-
-          <div class="field-row-2">
-            <div class="field-group">
-              <label class="field-label">ID Number <span class="req">*</span></label>
-              <input formControlName="registrationNo" type="text"
-                     placeholder="e.g. 201234567890"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null"
-                     [class.field-input-err]="inv2('registrationNo')" [class.field-input-ok]="ok2('registrationNo')">
-              @if (inv2('registrationNo')) { <span class="field-hint-err">{{ err2('registrationNo') }}</span> }
-            </div>
-            <div class="field-group">
-              <label class="field-label">SST Reg No.</label>
-              <input formControlName="sst" type="text"
-                     placeholder="e.g. W10-1812-32000001 (or NA)"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null"
-                     [class.field-input-err]="inv2('sst')" [class.field-input-ok]="ok2('sst')">
-              @if (inv2('sst')) { <span class="field-hint-err">{{ err2('sst') }}</span> }
-              <label class="field-label" style="display:flex;gap:6px;align-items:center;font-weight:500;margin-top:4px">
-                <input type="checkbox" [checked]="!f2('sstRegistered')?.value" [disabled]="!canEditCompany()"
-                       (change)="f2('sstRegistered')?.setValue(!$any($event.target).checked); !$any($event.target).checked || f2('sst')?.setValue('')">
-                Not SST-registered (e-Invoices show NA)
-              </label>
-            </div>
-          </div>
-
-          <div class="subsection-label"><span class="material-icons">account_balance</span>Tax &amp; business activity</div>
-
-          <div class="field-row-2">
-            <div class="field-group">
-              <label class="field-label">Tourism Tax No.</label>
-              <input formControlName="tourismTaxRegNo" type="text" placeholder="NA if not applicable"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null"
-                     [class.field-input-err]="inv2('tourismTaxRegNo')" [class.field-input-ok]="ok2('tourismTaxRegNo')">
-              @if (inv2('tourismTaxRegNo')) { <span class="field-hint-err">{{ err2('tourismTaxRegNo') }}</span> }
-            </div>
-            <div class="field-group">
-              <label class="field-label">Business Activity <span class="req">*</span></label>
-              <input formControlName="businessDescription" type="text" placeholder="e.g. IT services"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null">
-            </div>
-          </div>
-
-          <div class="field-row-2">
-            <div class="field-group">
-              <label class="field-label">CertEX No.</label>
-              <input formControlName="certexNo" type="text"
-                     placeholder="e.g. CPT-CCN-W-211111-KL-000002"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null"
-                     [class.field-input-err]="inv2('certexNo')" [class.field-input-ok]="ok2('certexNo')">
-              @if (inv2('certexNo')) { <span class="field-hint-err">{{ err2('certexNo') }}</span> }
-              <span class="field-hint">
-                Certified Exporter authorisation number. Leave blank unless your company is
-                a certified exporter under a Free Trade Agreement.
-              </span>
-            </div>
-            <div class="field-group"></div>
-          </div>
-
-          <!-- ── MSIC Code — searchable dropdown ── -->
-          <div class="field-group">
-            <label class="field-label">MSIC Code <span class="req">*</span></label>
- 
-            @if (canEditCompany()) {
-              <!-- Custom searchable dropdown -->
-              <div class="msic-dropdown" [class.open]="msicOpen">
- 
-                <!-- Trigger button showing selected value -->
-                <button type="button" class="msic-trigger field-input"
-                        [class.field-input-err]="inv2('msicCode')"
-                        (click)="msicOpen = !msicOpen">
-                  <span [class.msic-placeholder]="!f2('msicCode')?.value">
-                    {{ selectedMsicLabel }}
-                  </span>
-                  <span class="material-icons msic-chevron">
-                    {{ msicOpen ? 'expand_less' : 'expand_more' }}
-                  </span>
-                </button>
- 
-                @if (msicOpen) {
-                  <!-- Dropdown panel -->
-                  <div class="msic-panel">
-                    <!-- Search box inside dropdown -->
-                    <div class="msic-search-wrap">
-                      <span class="material-icons msic-search-icon">search</span>
-                      <input type="text" [(ngModel)]="msicSearch" [ngModelOptions]="{standalone:true}"
-                             class="msic-search-input" placeholder="Search code or description…"
-                             (click)="$event.stopPropagation()" autofocus>
-                    </div>
- 
-                    <!-- Options list -->
-                    <div class="msic-options">
-                      @if (filteredMsic.length === 0) {
-                        <div class="msic-empty">No results found</div>
-                      }
-                      @for (m of filteredMsic; track m.Code) {
-                        <div class="msic-option"
-                             [class.msic-selected]="f2('msicCode')?.value === m.Code"
-                             (click)="selectMsic(m.Code)">
-                          <span class="msic-code">{{ m.Code }}</span>
-                          <span class="msic-desc">{{ m.Description }}</span>
-                          <span class="msic-cat">({{ m['MSIC Category Reference'] }})</span>
-                        </div>
-                      }
-                    </div>
-                  </div>
- 
-                  <!-- Click outside to close -->
-                  <div class="msic-backdrop" (click)="msicOpen = false"></div>
-                }
-              </div>
- 
-              @if (inv2('msicCode')) { <span class="field-hint-err">{{ err2('msicCode') }}</span> }
-              <span class="field-hint">Malaysia Standard Industrial Classification code</span>
- 
-            } @else {
-              <!-- Read-only view: show code + description -->
-              <div class="field-readonly">
-                {{ f2('msicCode')?.value }}
-                @if (f2('msicCode')?.value) {
-                  — {{ f2('msicCode')?.value | lhdnCode:'msic' }}
-                }
-              </div>
-            }
-          </div>
-
-          <div class="subsection-label"><span class="material-icons">call</span>Contact</div>
-
-          <div class="field-row-2">
-            <div class="field-group">
-              <label class="field-label">Phone</label>
-              <input formControlName="phone" type="tel"
-                     placeholder="60312345678"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null"
-                     [class.field-input-err]="inv2('phone')" [class.field-input-ok]="ok2('phone')">
-              @if (inv2('phone')) { <span class="field-hint-err">{{ err2('phone') }}</span> }
-            </div>
-            <div class="field-group">
-              <label class="field-label">Email</label>
-              <input formControlName="email" type="email"
-                     placeholder="info@company.com"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null"
-                     [class.field-input-err]="inv2('email')" [class.field-input-ok]="ok2('email')">
-              @if (inv2('email')) { <span class="field-hint-err">{{ err2('email') }}</span> }
-            </div>
-          </div>
-
-          <div class="subsection-label"><span class="material-icons">place</span>Address</div>
-
-          <div class="field-group">
-            <label class="field-label">Address Line 1</label>
-            <input formControlName="addLine1" type="text"
-                   placeholder="123 Business Street"
-                   class="field-input" [attr.readonly]="!canEditCompany() || null"
-                     [class.field-input-err]="inv2('addLine1')" [class.field-input-ok]="ok2('addLine1')">
-              @if (inv2('addLine1')) { <span class="field-hint-err">{{ err2('addLine1') }}</span> }
-          </div>
-          <div class="field-row-2">
-            <div class="field-group">
-              <label class="field-label">Address Line 2</label>
-              <input formControlName="addLine2" type="text"
-                    placeholder="Unit / Floor / Building (optional)"
-                    class="field-input" [attr.readonly]="!canEditCompany() || null">
-            </div>
-
-            <div class="field-group">
-              <label class="field-label">Address Line 3</label>
-              <input formControlName="addLine3" type="text"
-                    placeholder="Unit / Floor / Building (optional)"
-                    class="field-input" [attr.readonly]="!canEditCompany() || null">
-            </div>
-          </div>
-
-          <div class="field-row-4">
-            <div class="field-group">
-              <label class="field-label">City</label>
-              <input formControlName="city" type="text" placeholder="Kuala Lumpur"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null"
-                     [class.field-input-err]="inv2('city')" [class.field-input-ok]="ok2('city')">
-              @if (inv2('city')) { <span class="field-hint-err">{{ err2('city') }}</span> }
-            </div>
-            <div class="field-group">
-              <label class="field-label">Postcode</label>
-              <input formControlName="postcode" type="text" placeholder="50000"
-                     class="field-input" [attr.readonly]="!canEditCompany() || null"
-                     [class.field-input-err]="inv2('postcode')" [class.field-input-ok]="ok2('postcode')">
-              @if (inv2('postcode')) { <span class="field-hint-err">{{ err2('postcode') }}</span> }
-            </div>
-            <div class="field-group">
-              <label class="field-label">State</label>
-              @if (canEditCompany()) {
-                <select formControlName="state" class="field-input field-select">
-                  <option value="">Select state</option>
-                  @for (s of lhdn.stateCodes; track s.Code) {
-                    <option [value]="s.Code">{{ s.Description }}</option>
-                  }
-                </select>
-              } @else {
-                <div class="field-readonly">{{ f2('state')?.value | lhdnCode:'state' }}</div>
-              }
-            </div>
-            <div class="field-group">
-              <label class="field-label">Country <span class="req">*</span></label>
-              @if (canEditCompany()) {
-                <!-- Dropdown from lhdn.countryCodes — saves Code e.g. "MYS", displays "Malaysia" -->
-                <select formControlName="country" class="field-input field-select">
-                  @for (c of lhdn.countryCodes; track c.Code) {
-                    <option [value]="c.Code">{{ c.Description }}</option>
-                  }
-                </select>
-              } @else {
-                <div class="field-readonly">{{ f2('country')?.value | lhdnCode:'country' }}</div>
-              }
-            </div>
-          </div>
-
-          @if (canEditCompany()) {
-            <div class="form-footer">
-              <button type="submit" class="btn-save" [disabled]="savingCompany()">
-                @if (savingCompany()) { <span class="btn-spinner"></span> }
-                Save Company Details
-              </button>
-            </div>
-          }
-
-        </form>
-      </section>
-
-      <!-- ════════════════════════════════════════════════════
-           SECTION 3 — Invoice Settings
-      ════════════════════════════════════════════════════ -->
-      <section class="profile-card" id="section-invoice">
-        <div class="card-head">
-          <!--<span class="card-icon"><span class="material-icons">receipt_long</span></span>-->
-          <div>
-            <h2 class="section-title">Invoice Settings</h2>
-            <p class="section-sub">Defaults filled in on every new invoice. Each invoice can still change them.</p>
-          </div>
+    <!-- ════════════════════════════════════════════════════
+         TAB 2 — COMPANY & TAX
+    ════════════════════════════════════════════════════ -->
+    @if (activeSection() === 'company') {
+      @if (!canEditCompany()) {
+        <div class="ws-banner-warn">
+          <span class="material-icons">visibility</span>
+          <span>Read-only access — only workspace administrators can edit supplier tax identifiers.</span>
         </div>
-
-        @if (!isAdmin()) {
-          <div class="info-box info-amber">
-            <span class="material-icons" style="font-size:16px;margin-right:6px">info</span>
-            Invoice settings can only be changed by admins.
-          </div>
-        }
-
-        <form [formGroup]="invoiceForm" (ngSubmit)="saveInvoice()" novalidate>
-
-          <div class="subsection-label"><span class="material-icons">tag</span>Currency &amp; numbering</div>
-
-          <div class="field-row-2">
-            <div class="field-group">
-              <label class="field-label">Default Currency</label>
-              <select formControlName="defaultCurrency" class="field-input field-select"
-                      [attr.disabled]="!isAdmin() || null">
-                @for (c of lhdn.currencyCodes; track c.Code) {
-                  <option [value]="c.Code">{{ c.Code }} — {{ c.Description }}</option>
-                }
-              </select>
-              <span class="field-hint">Non-MYR invoices require an exchange rate</span>
-            </div>
-            <div class="field-group">
-              <label class="field-label">Invoice Prefix</label>
-              <input formControlName="invoicePrefix" type="text"
-                     placeholder="e.g. INV" maxlength="10"
-                     class="field-input" [attr.readonly]="!isAdmin() || null">
-              <span class="field-hint">Short code prepended to invoice numbers</span>
-            </div>
-          </div>
-
-          <div class="field-group">
-            <label class="field-label">Invoice Number Format</label>
-            <select formControlName="invoiceNumberFormat" class="field-input field-select"
-                    [attr.disabled]="!isAdmin() || null">
-              @for (f of numberFormats; track f.value) {
-                <option [value]="f.value">{{ f.label }}</option>
-              }
-            </select>
-            <span class="field-hint">
-              Preview:
-              <strong>{{ f3('invoicePrefix')?.value || 'INV' }}-2024-0001</strong>
-            </span>
-          </div>
-
-          <div class="subsection-label"><span class="material-icons">percent</span>Tax defaults (LHDN)</div>
-
-          <div class="field-row-2">
-            <div class="field-group">
-              <label class="field-label">Default Tax Type</label>
-              <select formControlName="defaultTaxType" class="field-input field-select"
-                      [attr.disabled]="!isAdmin() || null">
-                @for (t of lhdn.taxTypes; track t.Code) {
-                  <option [value]="t.Code">{{ t.Code }} — {{ t.Description }}</option>
-                }
-              </select>
-              <span class="field-hint">LHDN tax category code on new invoice lines</span>
-            </div>
-            <div class="field-group">
-              <label class="field-label">Default Tax Rate (%)</label>
-              <input formControlName="defaultTaxRate" type="number" min="0" max="100"
-                     placeholder="e.g. 6" class="field-input"
-                     [attr.readonly]="!isAdmin() || null">
-              <span class="field-hint">Applied to new invoice lines automatically</span>
-            </div>
-          </div>
-
-          <div class="subsection-label"><span class="material-icons">payments</span>Payment defaults</div>
-
-          <div class="field-row-2">
-            <div class="field-group">
-              <label class="field-label">Default Payment Mode</label>
-              <select formControlName="defaultPaymentMode" class="field-input field-select"
-                      [attr.disabled]="!isAdmin() || null">
-                @for (m of lhdn.paymentModes; track m.Code) {
-                  <option [value]="m.Code">{{ m.Code }} — {{ m.Description }}</option>
-                }
-              </select>
-              <span class="field-hint">LHDN PaymentMeansCode default</span>
-            </div>
-            <div class="field-group">
-              <label class="field-label">Payment Terms (days)</label>
-              <input formControlName="defaultPaymentTerms" type="number" min="0"
-                     placeholder="e.g. 30" class="field-input"
-                     [attr.readonly]="!isAdmin() || null">
-              <span class="field-hint">Net payment due in X days</span>
-            </div>
-          </div>
-
-          <div class="subsection-label"><span class="material-icons">send</span>Submission</div>
-
-          <div class="toggles-box">
-            <div class="toggle-row">
-              <div>
-                <div class="toggle-label">Auto-validate with LHDN</div>
-                <div class="toggle-desc">Automatically submit invoices to MyInvois after approval</div>
-              </div>
-              <button type="button" class="toggle-btn"
-                      [class.on]="f3('autoValidateLhdn')?.value"
-                      [disabled]="!isAdmin()"
-                      (click)="isAdmin() && f3('autoValidateLhdn')?.setValue(!f3('autoValidateLhdn')?.value)">
-              </button>
-            </div>
-            <div class="toggle-row">
-              <div>
-                <div class="toggle-label">Consolidated invoice mode</div>
-                <div class="toggle-desc">Allow creating consolidated invoices for multiple B2C receipts</div>
-              </div>
-              <button type="button" class="toggle-btn"
-                      [class.on]="f3('consolidatedInvoice')?.value"
-                      [disabled]="!isAdmin()"
-                      (click)="isAdmin() && f3('consolidatedInvoice')?.setValue(!f3('consolidatedInvoice')?.value)">
-              </button>
-            </div>
-            <div class="toggle-row">
-              <div>
-                <div class="toggle-label">Digital signature (v1.1)</div>
-                <div class="toggle-desc">Sign documents and send them as version 1.1. Needs a certificate, see LHDN Connection below.</div>
-              </div>
-              <button type="button" class="toggle-btn"
-                      [class.on]="f3('digitalSignature')?.value"
-                      [disabled]="!isAdmin()"
-                      (click)="isAdmin() && f3('digitalSignature')?.setValue(!f3('digitalSignature')?.value)">
-              </button>
-            </div>
-          </div>
-
-          @if (isAdmin()) {
-            <div class="form-footer">
-              <button type="submit" class="btn-save" [disabled]="savingInvoice()">
-                @if (savingInvoice()) { <span class="btn-spinner"></span> }
-                Save Changes
-              </button>
-            </div>
-          }
-
-        </form>
-      </section>
-
-      <!-- ════════════════════════════════════════════════════
-           SECTION 4 — LHDN Connection (admins)
-      ════════════════════════════════════════════════════ -->
-      @if (isAdmin()) {
-        <section class="profile-card" id="section-lhdn">
-          <div class="card-head">
-            <!--<span class="card-icon"><span class="material-icons">cloud_sync</span></span>-->
-            <div>
-              <h2 class="section-title">LHDN Connection</h2>
-              <p class="section-sub">How this company signs in to MyInvois and how documents are sent.</p>
-            </div>
-          </div>
-          <app-lhdn-connection />
-        </section>
       }
 
-    </div>
-  </div>
+      <form [formGroup]="companyForm" (ngSubmit)="saveCompany()" novalidate class="ws-split-form">
+
+        <!-- Row 1: Legal Entity + Live e-Invoice Header Preview -->
+        <div class="ws-split-row">
+          <div class="ws-split-aside">
+            <h2 class="ws-row-title">Supplier Identity</h2>
+            <p class="ws-row-desc">Validated by LHDN MyInvois against your registered SSM / taxpayer record.</p>
+
+            <!-- Live e-Invoice Supplier Preview Card -->
+            <div class="ws-preview-slip">
+              <div class="ws-slip-head">
+                <span>e-INVOICE SUPPLIER BLOCK</span>
+                <span class="ws-slip-badge">UBL 2.1</span>
+              </div>
+              <div class="ws-slip-name">{{ f2('name')?.value || 'Company Name Sdn Bhd' }}</div>
+              <div class="ws-slip-grid">
+                <div><span>TIN</span><strong>{{ f2('tin')?.value || '—' }}</strong></div>
+                <div><span>ID</span><strong>{{ f2('registrationNo')?.value || '—' }}</strong></div>
+                <div><span>SST</span><strong>{{ f2('sstRegistered')?.value ? (f2('sst')?.value || '—') : 'NA' }}</strong></div>
+                <div><span>MSIC</span><strong>{{ f2('msicCode')?.value || '—' }}</strong></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ws-split-main">
+            <div class="ws-field">
+              <label class="ws-label">Registered Entity Name <span class="req">*</span></label>
+              <input formControlName="name" type="text" placeholder="e.g. Acme Technologies Sdn Bhd"
+                     class="ws-input" [class.is-err]="inv2('name')"
+                     [attr.readonly]="!canEditCompany() || null">
+              @if (inv2('name')) { <span class="ws-err-msg">{{ err2('name') }}</span> }
+            </div>
+
+            <div class="ws-grid-2">
+              <div class="ws-field">
+                <label class="ws-label">Tax Identification Number (TIN) <span class="req">*</span></label>
+                <input formControlName="tin" type="text" placeholder="e.g. C2345678901"
+                       class="ws-input ws-mono" [attr.readonly]="!canEditCompany() || null"
+                       [class.is-err]="inv2('tin')" [class.is-ok]="ok2('tin')">
+                @if (inv2('tin')) { <span class="ws-err-msg">{{ err2('tin') }}</span> }
+              </div>
+
+              <div class="ws-field">
+                <label class="ws-label">Registration ID Type <span class="req">*</span></label>
+                <select formControlName="registrationType" class="ws-input ws-select"
+                        [attr.disabled]="!canEditCompany() || null">
+                  @for (t of registrationTypes; track t.value) {
+                    <option [value]="t.value">{{ t.label }}</option>
+                  }
+                </select>
+              </div>
+            </div>
+
+            <div class="ws-grid-2">
+              <div class="ws-field">
+                <label class="ws-label">Registration / BRN Number <span class="req">*</span></label>
+                <input formControlName="registrationNo" type="text" placeholder="e.g. 201234567890"
+                       class="ws-input ws-mono" [attr.readonly]="!canEditCompany() || null"
+                       [class.is-err]="inv2('registrationNo')" [class.is-ok]="ok2('registrationNo')">
+                @if (inv2('registrationNo')) { <span class="ws-err-msg">{{ err2('registrationNo') }}</span> }
+              </div>
+
+              <div class="ws-field">
+                <label class="ws-label">SST Registration No.</label>
+                <input formControlName="sst" type="text" placeholder="W10-1812-32000001"
+                       class="ws-input ws-mono" [attr.readonly]="!canEditCompany() || null"
+                       [class.is-err]="inv2('sst')" [class.is-ok]="ok2('sst')">
+                @if (inv2('sst')) { <span class="ws-err-msg">{{ err2('sst') }}</span> }
+                <label class="ws-check-row">
+                  <input type="checkbox" [checked]="!f2('sstRegistered')?.value" [disabled]="!canEditCompany()"
+                         (change)="f2('sstRegistered')?.setValue(!$any($event.target).checked); !$any($event.target).checked || f2('sst')?.setValue('')">
+                  <span>Exempt / Not SST-registered (sends <code>NA</code>)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 2: Industrial Classification & Exemptions -->
+        <div class="ws-split-row">
+          <div class="ws-split-aside">
+            <h2 class="ws-row-title">Classification &amp; Exemptions</h2>
+            <p class="ws-row-desc">5-digit MSIC business classification and optional FTA exporter or tourism tax numbers.</p>
+          </div>
+
+          <div class="ws-split-main">
+            <div class="ws-field">
+              <label class="ws-label">MSIC Code <span class="req">*</span></label>
+              @if (canEditCompany()) {
+                <div class="msic-dropdown" [class.open]="msicOpen">
+                  <button type="button" class="msic-trigger ws-input"
+                          [class.is-err]="inv2('msicCode')"
+                          (click)="msicOpen = !msicOpen">
+                    <span class="msic-trigger-text" [class.msic-placeholder]="!f2('msicCode')?.value">
+                      {{ selectedMsicLabel }}
+                    </span>
+                    <span class="material-icons msic-chevron">
+                      {{ msicOpen ? 'expand_less' : 'expand_more' }}
+                    </span>
+                  </button>
+
+                  @if (msicOpen) {
+                    <div class="msic-panel">
+                      <div class="msic-search-wrap">
+                        <span class="material-icons msic-search-icon">search</span>
+                        <input type="text" [(ngModel)]="msicSearch" [ngModelOptions]="{standalone:true}"
+                               class="msic-search-input" placeholder="Search 5-digit MSIC code or activity…"
+                               (click)="$event.stopPropagation()" autofocus>
+                      </div>
+                      <div class="msic-options">
+                        @if (filteredMsic.length === 0) {
+                          <div class="msic-empty">No matching MSIC codes</div>
+                        }
+                        @for (m of filteredMsic; track m.Code) {
+                          <div class="msic-option"
+                               [class.msic-selected]="f2('msicCode')?.value === m.Code"
+                               (click)="selectMsic(m.Code)">
+                            <span class="msic-code">{{ m.Code }}</span>
+                            <span class="msic-desc">{{ m.Description }}</span>
+                            <span class="msic-cat">{{ m['MSIC Category Reference'] }}</span>
+                          </div>
+                        }
+                      </div>
+                    </div>
+                    <div class="msic-backdrop" (click)="msicOpen = false"></div>
+                  }
+                </div>
+                @if (inv2('msicCode')) { <span class="ws-err-msg">{{ err2('msicCode') }}</span> }
+              } @else {
+                <div class="ws-locked-box">
+                  <span class="ws-mono">{{ f2('msicCode')?.value }}</span>
+                  @if (f2('msicCode')?.value) {
+                    <span>— {{ f2('msicCode')?.value | lhdnCode:'msic' }}</span>
+                  }
+                </div>
+              }
+            </div>
+
+            <div class="ws-field">
+              <label class="ws-label">Business Activity Description <span class="req">*</span></label>
+              <input formControlName="businessDescription" type="text"
+                     placeholder="e.g. Cloud software engineering and IT consultancy"
+                     class="ws-input" [attr.readonly]="!canEditCompany() || null">
+            </div>
+
+            <div class="ws-grid-2">
+              <div class="ws-field">
+                <label class="ws-label">Tourism Tax Reg. No.</label>
+                <input formControlName="tourismTaxRegNo" type="text" placeholder="NA if not applicable"
+                       class="ws-input ws-mono" [attr.readonly]="!canEditCompany() || null"
+                       [class.is-err]="inv2('tourismTaxRegNo')" [class.is-ok]="ok2('tourismTaxRegNo')">
+                @if (inv2('tourismTaxRegNo')) { <span class="ws-err-msg">{{ err2('tourismTaxRegNo') }}</span> }
+              </div>
+              <div class="ws-field">
+                <label class="ws-label">CertEX Authorisation No.</label>
+                <input formControlName="certexNo" type="text" placeholder="CPT-CCN-W-211111-KL-000002"
+                       class="ws-input ws-mono" [attr.readonly]="!canEditCompany() || null"
+                       [class.is-err]="inv2('certexNo')" [class.is-ok]="ok2('certexNo')">
+                @if (inv2('certexNo')) { <span class="ws-err-msg">{{ err2('certexNo') }}</span> }
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 3: Contact & Registered Address -->
+        <div class="ws-split-row">
+          <div class="ws-split-aside">
+            <h2 class="ws-row-title">Registered Address &amp; Contact</h2>
+            <p class="ws-row-desc">Official supplier address printed on PDF copies and transmitted in XML headers.</p>
+          </div>
+
+          <div class="ws-split-main">
+            <div class="ws-grid-2">
+              <div class="ws-field">
+                <label class="ws-label">Contact Phone</label>
+                <input formControlName="phone" type="tel" placeholder="60312345678"
+                       class="ws-input ws-mono" [attr.readonly]="!canEditCompany() || null"
+                       [class.is-err]="inv2('phone')" [class.is-ok]="ok2('phone')">
+                @if (inv2('phone')) { <span class="ws-err-msg">{{ err2('phone') }}</span> }
+              </div>
+              <div class="ws-field">
+                <label class="ws-label">Billing Email</label>
+                <input formControlName="email" type="email" placeholder="finance@company.com"
+                       class="ws-input" [attr.readonly]="!canEditCompany() || null"
+                       [class.is-err]="inv2('email')" [class.is-ok]="ok2('email')">
+                @if (inv2('email')) { <span class="ws-err-msg">{{ err2('email') }}</span> }
+              </div>
+            </div>
+
+            <div class="ws-field">
+              <label class="ws-label">Address Line 1</label>
+              <input formControlName="addLine1" type="text" placeholder="Level 18, Menara Prestige, Jalan Pinang"
+                     class="ws-input" [attr.readonly]="!canEditCompany() || null"
+                     [class.is-err]="inv2('addLine1')" [class.is-ok]="ok2('addLine1')">
+              @if (inv2('addLine1')) { <span class="ws-err-msg">{{ err2('addLine1') }}</span> }
+            </div>
+
+            <div class="ws-grid-2">
+              <div class="ws-field">
+                <label class="ws-label">Address Line 2</label>
+                <input formControlName="addLine2" type="text" placeholder="Suite / Floor (optional)"
+                       class="ws-input" [attr.readonly]="!canEditCompany() || null">
+              </div>
+              <div class="ws-field">
+                <label class="ws-label">Address Line 3</label>
+                <input formControlName="addLine3" type="text" placeholder="Area / District (optional)"
+                       class="ws-input" [attr.readonly]="!canEditCompany() || null">
+              </div>
+            </div>
+
+            <div class="ws-grid-4">
+              <div class="ws-field">
+                <label class="ws-label">City</label>
+                <input formControlName="city" type="text" placeholder="Kuala Lumpur"
+                       class="ws-input" [attr.readonly]="!canEditCompany() || null"
+                       [class.is-err]="inv2('city')" [class.is-ok]="ok2('city')">
+                @if (inv2('city')) { <span class="ws-err-msg">{{ err2('city') }}</span> }
+              </div>
+              <div class="ws-field">
+                <label class="ws-label">Postcode</label>
+                <input formControlName="postcode" type="text" placeholder="50450"
+                       class="ws-input ws-mono" [attr.readonly]="!canEditCompany() || null"
+                       [class.is-err]="inv2('postcode')" [class.is-ok]="ok2('postcode')">
+                @if (inv2('postcode')) { <span class="ws-err-msg">{{ err2('postcode') }}</span> }
+              </div>
+              <div class="ws-field">
+                <label class="ws-label">State</label>
+                @if (canEditCompany()) {
+                  <select formControlName="state" class="ws-input ws-select">
+                    <option value="">Select state</option>
+                    @for (s of lhdn.stateCodes; track s.Code) {
+                      <option [value]="s.Code">{{ s.Description }}</option>
+                    }
+                  </select>
+                } @else {
+                  <div class="ws-locked-box">{{ f2('state')?.value | lhdnCode:'state' }}</div>
+                }
+              </div>
+              <div class="ws-field">
+                <label class="ws-label">Country <span class="req">*</span></label>
+                @if (canEditCompany()) {
+                  <select formControlName="country" class="ws-input ws-select">
+                    @for (c of lhdn.countryCodes; track c.Code) {
+                      <option [value]="c.Code">{{ c.Description }}</option>
+                    }
+                  </select>
+                } @else {
+                  <div class="ws-locked-box">{{ f2('country')?.value | lhdnCode:'country' }}</div>
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+
+
+      </form>
+    }
+
+    <!-- ════════════════════════════════════════════════════
+         TAB 3 — INVOICE DEFAULTS
+    ════════════════════════════════════════════════════ -->
+    @if (activeSection() === 'invoice') {
+      @if (!isAdmin()) {
+        <div class="ws-banner-warn">
+          <span class="material-icons">visibility</span>
+          <span>Read-only access — invoice defaults and submission workflows are managed by admins.</span>
+        </div>
+      }
+
+      <form [formGroup]="invoiceForm" (ngSubmit)="saveInvoice()" novalidate class="ws-split-form">
+
+        <!-- Row 1: Currency & Sequencing -->
+        <div class="ws-split-row">
+          <div class="ws-split-aside">
+            <h2 class="ws-row-title">Currency &amp; Sequencing</h2>
+            <p class="ws-row-desc">Controls auto-incrementing document numbers and default currency codes.</p>
+          </div>
+          <div class="ws-split-main">
+            <div class="ws-grid-2">
+              <div class="ws-field">
+                <label class="ws-label">Default Currency</label>
+                <select formControlName="defaultCurrency" class="ws-input ws-select"
+                        [attr.disabled]="!isAdmin() || null">
+                  @for (c of lhdn.currencyCodes; track c.Code) {
+                    <option [value]="c.Code">{{ c.Code }} — {{ c.Description }}</option>
+                  }
+                </select>
+              </div>
+              <div class="ws-field">
+                <label class="ws-label">Number Prefix</label>
+                <input formControlName="invoicePrefix" type="text" placeholder="INV" maxlength="10"
+                       class="ws-input ws-mono" [attr.readonly]="!isAdmin() || null">
+              </div>
+            </div>
+
+            <div class="ws-field">
+              <label class="ws-label">Sequence Format</label>
+              <div class="ws-seq-wrap">
+                <select formControlName="invoiceNumberFormat" class="ws-input ws-select"
+                        [attr.disabled]="!isAdmin() || null">
+                  @for (f of numberFormats; track f.value) {
+                    <option [value]="f.value">{{ f.label }}</option>
+                  }
+                </select>
+                <div class="ws-seq-sample">
+                  <span>NEXT</span>
+                  <code>{{ f3('invoicePrefix')?.value || 'INV' }}-2026-0001</code>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 2: Tax & Payment Terms -->
+        <div class="ws-split-row">
+          <div class="ws-split-aside">
+            <h2 class="ws-row-title">Tax &amp; Payment Defaults</h2>
+            <p class="ws-row-desc">Pre-selected on new line items and payment terms; can be overridden per invoice.</p>
+          </div>
+          <div class="ws-split-main">
+            <div class="ws-grid-2">
+              <div class="ws-field">
+                <label class="ws-label">Default Tax Category</label>
+                <select formControlName="defaultTaxType" class="ws-input ws-select"
+                        [attr.disabled]="!isAdmin() || null">
+                  @for (t of lhdn.taxTypes; track t.Code) {
+                    <option [value]="t.Code">{{ t.Code }} — {{ t.Description }}</option>
+                  }
+                </select>
+              </div>
+              <div class="ws-field">
+                <label class="ws-label">Default Tax Rate (%)</label>
+                <input formControlName="defaultTaxRate" type="number" min="0" max="100" placeholder="6"
+                       class="ws-input ws-mono" [attr.readonly]="!isAdmin() || null">
+              </div>
+            </div>
+
+            <div class="ws-grid-2">
+              <div class="ws-field">
+                <label class="ws-label">Default Payment Means</label>
+                <select formControlName="defaultPaymentMode" class="ws-input ws-select"
+                        [attr.disabled]="!isAdmin() || null">
+                  @for (m of lhdn.paymentModes; track m.Code) {
+                    <option [value]="m.Code">{{ m.Code }} — {{ m.Description }}</option>
+                  }
+                </select>
+              </div>
+              <div class="ws-field">
+                <label class="ws-label">Net Terms (Days)</label>
+                <input formControlName="defaultPaymentTerms" type="number" min="0" placeholder="30"
+                       class="ws-input ws-mono" [attr.readonly]="!isAdmin() || null">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 3: Automation Policies -->
+        <div class="ws-split-row">
+          <div class="ws-split-aside">
+            <h2 class="ws-row-title">Submission Policies</h2>
+            <p class="ws-row-desc">Configure automatic MyInvois dispatch, B2C consolidation, and X.509 signing.</p>
+          </div>
+          <div class="ws-split-main">
+            <div class="ws-policy-list">
+              <div class="ws-policy-row">
+                <div>
+                  <div class="ws-policy-name">Auto-validate upon approval</div>
+                  <div class="ws-policy-sub">Immediately submit approved invoices to LHDN MyInvois API</div>
+                </div>
+                <button type="button" role="switch" class="ws-switch"
+                        [attr.aria-checked]="!!f3('autoValidateLhdn')?.value"
+                        [class.on]="f3('autoValidateLhdn')?.value"
+                        [disabled]="!isAdmin()"
+                        (click)="isAdmin() && f3('autoValidateLhdn')?.setValue(!f3('autoValidateLhdn')?.value)">
+                  <span></span>
+                </button>
+              </div>
+
+              <div class="ws-policy-row">
+                <div>
+                  <div class="ws-policy-name">Consolidated e-Invoice mode</div>
+                  <div class="ws-policy-sub">Allow batching multiple B2C retail receipts into a single monthly submission</div>
+                </div>
+                <button type="button" role="switch" class="ws-switch"
+                        [attr.aria-checked]="!!f3('consolidatedInvoice')?.value"
+                        [class.on]="f3('consolidatedInvoice')?.value"
+                        [disabled]="!isAdmin()"
+                        (click)="isAdmin() && f3('consolidatedInvoice')?.setValue(!f3('consolidatedInvoice')?.value)">
+                  <span></span>
+                </button>
+              </div>
+
+              <div class="ws-policy-row">
+                <div>
+                  <div class="ws-policy-name">
+                    Cryptographic Digital Signature
+                    <span class="ws-schema-chip">v1.1</span>
+                  </div>
+                  <div class="ws-policy-sub">Sign documents using your configured X.509 certificate before dispatch</div>
+                </div>
+                <button type="button" role="switch" class="ws-switch"
+                        [attr.aria-checked]="!!f3('digitalSignature')?.value"
+                        [class.on]="f3('digitalSignature')?.value"
+                        [disabled]="!isAdmin()"
+                        (click)="isAdmin() && f3('digitalSignature')?.setValue(!f3('digitalSignature')?.value)">
+                  <span></span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+
+      </form>
+    }
+
+    <!-- ════════════════════════════════════════════════════
+         TAB 4 — LHDN MYINVOIS CONNECTION
+    ════════════════════════════════════════════════════ -->
+    @if (activeSection() === 'lhdn' && isAdmin()) {
+      <div class="ws-lhdn-stage">
+        <app-lhdn-connection />
+      </div>
+    }
+
+  </main>
 </div>

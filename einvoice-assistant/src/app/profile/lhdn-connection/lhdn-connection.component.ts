@@ -51,11 +51,102 @@ export class LhdnConnectionComponent implements OnInit {
     const s = this.info()?.signing;
     if (!s) return '';
     if (s.mode === 'off') return 'Signing is switched off in the server settings (LHDN_SIGN=off). Documents go out unsigned, as version 1.0.';
-    if (!s.certificate.configured) return 'No certificate is loaded. Documents go out unsigned, as version 1.0, which LHDN still accepts.';
+    if (!s.certificate.configured) return 'No certificate yet. Documents go out unsigned, as version 1.0, which LHDN still accepts.';
     if (s.certificate.valid === false) return s.certificate.error || 'The certificate has expired. Documents go out unsigned, as version 1.0, until it is replaced.';
-    if (!s.requested) return 'A certificate is loaded but "Digital signature (v1.1)" is off under Invoice Templates. Documents go out unsigned, as version 1.0.';
-    return 'Documents are signed with this certificate and sent as version 1.1.';
+    if (s.certificate.problems?.length) return 'LHDN would reject signatures from this certificate (see above), so documents go out unsigned, as version 1.0. Upload the right one.';
+    if (!s.requested) return 'A certificate is ready, but "Cryptographic Digital Signature" is off under Invoice Defaults. Documents go out unsigned, as version 1.0.';
+    return 'Documents are signed with this company’s certificate and sent as version 1.1.';
   });
+
+  // ── The company's own certificate (owner only) ────────────────────────────
+  certEditing = signal(false);
+  certSaving = signal(false);
+  certConfirmRemove = signal(false);
+  certError = signal('');
+  certNotice = signal('');
+  certFile: File | null = null;
+  certPassword = '';
+
+  startCert() {
+    this.certFile = null;
+    this.certPassword = '';
+    this.certError.set('');
+    this.certNotice.set('');
+    this.certConfirmRemove.set(false);
+    this.certEditing.set(true);
+  }
+
+  cancelCert() {
+    this.certFile = null;
+    this.certPassword = '';          // never keep the password on the page
+    this.certEditing.set(false);
+    this.certError.set('');
+  }
+
+  certDragging = signal(false);
+
+  pickCert(e: Event) {
+    const input = e.target as HTMLInputElement;
+    this.setCertFile(input.files?.[0] ?? null);
+    input.value = '';                 // choosing the same file again still fires
+  }
+
+  dropCert(e: DragEvent) {
+    e.preventDefault();
+    this.certDragging.set(false);
+    this.setCertFile(e.dataTransfer?.files?.[0] ?? null);
+  }
+
+  clearCertFile() {
+    this.certFile = null;
+    this.certError.set('');
+  }
+
+  private setCertFile(f: File | null) {
+    this.certError.set('');
+    if (f && f.size > 64 * 1024) {
+      this.certError.set('This file is too large to be a certificate. Choose the .p12 or .pfx file from your certificate authority.');
+      this.certFile = null;
+      return;
+    }
+    if (f && !/\.(p12|pfx|pem|crt)$/i.test(f.name)) {
+      this.certError.set('Choose a .p12, .pfx or .pem certificate file.');
+      this.certFile = null;
+      return;
+    }
+    this.certFile = f;
+  }
+
+  async uploadCert() {
+    if (this.certSaving()) return;
+    if (!this.certFile) { this.certError.set('Choose the certificate file (.p12, .pfx or .pem).'); return; }
+    this.certSaving.set(true);
+    this.certError.set('');
+    const bytes = new Uint8Array(await this.certFile.arrayBuffer());
+    let bin = '';
+    for (const b of bytes) bin += String.fromCharCode(b);
+    this.invoiceSvc.uploadSigningCertificate(btoa(bin), this.certPassword).subscribe({
+      next: (message) => {
+        this.certSaving.set(false);
+        this.cancelCert();
+        this.certNotice.set(message);
+        this.load(false);
+      },
+      error: (err) => {
+        this.certSaving.set(false);
+        this.certError.set(err?.error?.message || 'The certificate could not be saved.');
+      },
+    });
+  }
+
+  removeCert() {
+    if (!this.certConfirmRemove()) { this.certConfirmRemove.set(true); return; }
+    this.certSaving.set(true);
+    this.invoiceSvc.removeSigningCertificate().subscribe({
+      next: (message) => { this.certSaving.set(false); this.certConfirmRemove.set(false); this.certNotice.set(message); this.load(false); },
+      error: (err) => { this.certSaving.set(false); this.certConfirmRemove.set(false); this.certError.set(err?.error?.message || 'The certificate could not be removed.'); },
+    });
+  }
 
   ngOnInit() { this.load(false); }
 

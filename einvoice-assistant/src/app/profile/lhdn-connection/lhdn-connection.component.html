@@ -1,196 +1,367 @@
 @if (loading()) {
-  <div class="lc-muted">Checking the connection…</div>
+  <div class="lc-loading">
+    <span class="lc-spinner"></span>
+    <span>Probing MyInvois connection…</span>
+  </div>
 } @else if (failed() || !info()) {
-  <div class="lc-note lc-bad">The connection status could not be loaded. Check that the backend is running.</div>
+  <div class="lc-alert lc-alert-err">
+    <span class="material-icons">error_outline</span>
+    <span>Unable to load connection status. Confirm that the backend API is reachable.</span>
+  </div>
 } @else {
   @let c = info()!;
 
-  <!-- API credentials -->
-  <div class="lc-block" [class.is-ok]="c.ok === true" [class.is-bad]="c.ok === false || !c.configured">
-    <div class="lc-row">
-      <div class="lc-head">
-        <span class="lc-icon"><span class="material-icons">vpn_key</span></span>
+  <div class="lc-rows">
+
+    <!-- ══ MyInvois API credentials ═════════════ -->
+    <section class="lc-pane">
+      <div class="lc-pane-head">
         <div>
-          <div class="lc-label">MyInvois API
-            <button type="button" class="lc-info" data-tip="How to get a Client ID and Secret"
+          <div class="lc-pane-title-row">
+            <h2 class="lc-pane-title">MyInvois ERP Credentials</h2>
+            <button type="button" class="lc-help-btn" data-tip="How to get a Client ID & Secret"
                     aria-label="How to get a Client ID and Secret" (click)="openHelp('credentials')">
-              <span class="material-icons">info_outline</span>
+              <span class="material-icons">help_outline</span>
             </button>
           </div>
-          <div class="lc-desc">{{ environmentLabel() }}</div>
+          <p class="lc-pane-sub">{{ environmentLabel() }}</p>
         </div>
-      </div>
-      <span class="lc-pill" [class.ok]="c.ok === true" [class.bad]="c.ok === false || !c.configured"
-            [class.idle]="c.configured && c.ok === null">
-        <span class="lc-dot"></span>{{ !c.configured ? 'Not set up' : c.ok === true ? 'Connected' : c.ok === false ? 'Refused' : 'Not tested' }}
-      </span>
-    </div>
 
-    <dl class="lc-facts">
-      <div><dt>Credentials</dt>
-        <dd>{{ c.source === 'company' ? "This company's own" : 'None yet' }}</dd>
+        <span class="lc-badge"
+              [class.ok]="c.ok === true"
+              [class.bad]="c.ok === false || !c.configured">
+          <span class="lc-dot"></span>
+          {{ !c.configured ? 'Unconfigured' : c.ok === true ? 'Connected' : c.ok === false ? 'Refused' : 'Untested' }}
+        </span>
       </div>
-      <div><dt>Client ID</dt><dd>{{ c.clientId || 'not set' }}</dd></div>
-      <div><dt>Client Secret</dt><dd>{{ c.configured ? 'saved, hidden' : 'not set' }}{{ c.hasSecondSecret ? ' (spare secret also saved)' : '' }}</dd></div>
-      @if (c.updatedAt) {
-        <div><dt>Last changed</dt><dd>{{ c.updatedAt | date: 'd MMM y, h:mm a' }}{{ c.updatedBy ? ' by ' + c.updatedBy : '' }}</dd></div>
-      }
-    </dl>
+      <div class="lc-pane-main">
 
-    @if (notice()) { <div class="lc-note lc-ok"><span class="material-icons">check_circle</span>{{ notice() }}</div> }
-    @if (!notice() || c.ok !== true) {
-      <div class="lc-note" [class.lc-ok]="c.ok === true" [class.lc-bad]="c.ok === false || !c.configured">
-        <span class="material-icons">{{ c.ok === true ? 'check_circle' : c.ok === false || !c.configured ? 'error_outline' : 'info' }}</span>
-        <span>{{ c.message }}@if (c.checkedAt) { <span class="lc-when">Last checked {{ c.checkedAt | date: 'd MMM y, h:mm a' }}</span> }</span>
-      </div>
-    }
-
-    @if (!editing()) {
-      <div class="lc-actions">
-        <button type="button" class="lc-btn" (click)="test()" [disabled]="testing() || !c.configured">
-          {{ testing() ? 'Testing…' : 'Test connection' }}
-        </button>
-        @if (c.canEdit) {
-          <button type="button" class="lc-btn lc-btn-pri" (click)="startEdit()">
-            {{ c.source === 'company' ? 'Replace credentials' : "Add this company's credentials" }}
-          </button>
-          @if (c.source === 'company') {
-            <button type="button" class="lc-link lc-danger" (click)="remove()" [disabled]="saving()">
-              {{ confirmRemove() ? 'Press again to remove' : 'Remove' }}
-            </button>
-          }
+      <!-- Key-Value Spec Table -->
+      <div class="lc-kv-table">
+        <div class="lc-kv-row">
+          <span class="lc-kv-k">Credential Scope</span>
+          <span class="lc-kv-v">{{ c.source === 'company' ? 'Company-owned ERP' : 'Not assigned' }}</span>
+        </div>
+        <div class="lc-kv-row">
+          <span class="lc-kv-k">Client ID</span>
+          <span class="lc-kv-v lc-mono">{{ c.clientId || '—' }}</span>
+        </div>
+        <div class="lc-kv-row">
+          <span class="lc-kv-k">Client Secret</span>
+          <span class="lc-kv-v">
+            @if (c.configured) {
+              <span class="lc-mono">••••••••••••••••</span>
+              @if (c.hasSecondSecret) { <span class="lc-chip">+ Spare Secret</span> }
+            } @else {
+              <span class="lc-dim">Not set</span>
+            }
+          </span>
+        </div>
+        @if (c.updatedAt) {
+          <div class="lc-kv-row">
+            <span class="lc-kv-k">Last Rotated</span>
+            <span class="lc-kv-v">
+              {{ c.updatedAt | date: 'd MMM y, h:mm a' }}
+              @if (c.updatedBy) { <span class="lc-dim">({{ c.updatedBy }})</span> }
+            </span>
+          </div>
         }
       </div>
-      @if (!c.canEdit) {
-        <div class="lc-muted lc-gap">Only the company owner (the person who registered the company) can add or change these credentials.</div>
-      }
-      @if (formError()) { <div class="lc-note lc-bad">{{ formError() }}</div> }
-    } @else {
-      <form class="lc-form" (ngSubmit)="save()" autocomplete="off">
-        <label class="lc-field">
-          <span>Environment</span>
-          <select name="environment" [(ngModel)]="form.environment">
-            <option value="sandbox">Sandbox (testing): preprod.myinvois.hasil.gov.my</option>
-            <option value="production">Production (live): myinvois.hasil.gov.my</option>
-          </select>
-        </label>
-        <label class="lc-field">
-          <span>Client ID</span>
-          <input name="clientId" [(ngModel)]="form.clientId" autocomplete="off" spellcheck="false" />
-        </label>
-        <label class="lc-field">
-          <span>Client Secret 1</span>
-          <input name="clientSecret1" type="password" [(ngModel)]="form.clientSecret1" autocomplete="new-password" />
-        </label>
-        <label class="lc-field">
-          <span>Client Secret 2 <em>(optional spare)</em></span>
-          <input name="clientSecret2" type="password" [(ngModel)]="form.clientSecret2" autocomplete="new-password" />
-        </label>
-        <div class="lc-muted">They are checked with MyInvois before saving, stored encrypted, and cannot be viewed again. To change them later, enter a new set.</div>
-        @if (formError()) { <div class="lc-note lc-bad">{{ formError() }}</div> }
-        <div class="lc-actions">
-          <button type="submit" class="lc-btn lc-btn-pri" [disabled]="saving()">{{ saving() ? 'Checking with MyInvois…' : 'Check and save' }}</button>
-          <button type="button" class="lc-link" (click)="cancelEdit()" [disabled]="saving()">Cancel</button>
+
+      @if (notice()) {
+        <div class="lc-alert lc-alert-ok">
+          <span class="material-icons">check_circle</span>
+          <span>{{ notice() }}</span>
         </div>
-      </form>
-    }
+      }
+      @if (!notice() || c.ok !== true) {
+        <div class="lc-alert"
+             [class.lc-alert-ok]="c.ok === true"
+             [class.lc-alert-err]="c.ok === false || !c.configured">
+          <span class="material-icons">
+            {{ c.ok === true ? 'check_circle' : c.ok === false || !c.configured ? 'error_outline' : 'info_outline' }}
+          </span>
+          <div>
+            <div>{{ c.message }}</div>
+            @if (c.checkedAt) {
+              <div class="lc-time">Verified {{ c.checkedAt | date: 'd MMM y, h:mm a' }}</div>
+            }
+          </div>
+        </div>
+      }
 
-  </div>
+      @if (!editing()) {
+        <div class="lc-bar">
+          <button type="button" class="lc-btn lc-btn-sec"
+                  (click)="test()" [disabled]="testing() || !c.configured">
+            <span class="material-icons">bolt</span>
+            {{ testing() ? 'Testing…' : 'Test Connection' }}
+          </button>
 
-  <!-- Digital signature -->
-  <div class="lc-block">
-    <div class="lc-row">
-      <div class="lc-head">
-        <span class="lc-icon"><span class="material-icons">draw</span></span>
-        <div>
-          <div class="lc-label">Digital signature
-            <button type="button" class="lc-info" data-tip="How to add a certificate"
-                    aria-label="How to add a certificate" (click)="openHelp('certificate')">
-              <span class="material-icons">info_outline</span>
+          @if (c.canEdit) {
+            <button type="button" class="lc-btn lc-btn-pri" (click)="startEdit()">
+              {{ c.source === 'company' ? 'Rotate Credentials' : 'Add Credentials' }}
+            </button>
+            @if (c.source === 'company') {
+              <button type="button" class="lc-del-btn" (click)="remove()" [disabled]="saving()">
+                {{ confirmRemove() ? 'Confirm remove?' : 'Remove' }}
+              </button>
+            }
+          }
+        </div>
+        @if (!c.canEdit) {
+          <p class="lc-hint">Only the company owner who registered this entity can modify credentials.</p>
+        }
+        @if (formError()) { <div class="lc-alert lc-alert-err">{{ formError() }}</div> }
+      } @else {
+        <form class="lc-form-box" (ngSubmit)="save()" autocomplete="off">
+          <div class="lc-form-title">Configure ERP Credentials</div>
+
+          <label class="lc-field">
+            <span>Environment</span>
+            <select name="environment" [(ngModel)]="form.environment">
+              <option value="sandbox">Sandbox — preprod.myinvois.hasil.gov.my</option>
+              <option value="production">Production — myinvois.hasil.gov.my</option>
+            </select>
+          </label>
+
+          <label class="lc-field">
+            <span>Client ID</span>
+            <input name="clientId" [(ngModel)]="form.clientId" class="lc-mono" autocomplete="off" spellcheck="false" />
+          </label>
+
+          <div class="lc-secret-row">
+            <label class="lc-field">
+              <span>Client Secret 1</span>
+              <input name="clientSecret1" type="password" [(ngModel)]="form.clientSecret1" class="lc-mono" autocomplete="new-password" />
+            </label>
+            <label class="lc-field">
+              <span>Client Secret 2 <em>(Optional)</em></span>
+              <input name="clientSecret2" type="password" [(ngModel)]="form.clientSecret2" class="lc-mono" autocomplete="new-password" />
+            </label>
+          </div>
+
+          <p class="lc-hint">Verified against MyInvois before encryption. Write-only once saved.</p>
+          @if (formError()) { <div class="lc-alert lc-alert-err">{{ formError() }}</div> }
+
+          <div class="lc-form-actions">
+            <button type="button" class="lc-btn lc-btn-ghost" (click)="cancelEdit()" [disabled]="saving()">Cancel</button>
+            <button type="submit" class="lc-btn lc-btn-pri" [disabled]="saving()">
+              {{ saving() ? 'Verifying…' : 'Verify & Save' }}
             </button>
           </div>
-          <div class="lc-desc">Next document will be sent as version {{ c.signing.documentVersion }}</div>
-        </div>
+        </form>
+      }
       </div>
-      <span class="lc-pill" [class.ok]="c.signing.documentVersion === '1.1'" [class.idle]="c.signing.documentVersion !== '1.1'">
-        <span class="lc-dot"></span>{{ c.signing.documentVersion === '1.1' ? 'Signed' : 'Unsigned' }}
-      </span>
-    </div>
+    </section>
 
-    @if (c.signing.certificate.configured && c.signing.certificate.subject) {
-      <dl class="lc-facts">
-        <div><dt>Issued to</dt><dd>{{ c.signing.certificate.subject }}</dd></div>
-        <div><dt>Issued by</dt><dd>{{ c.signing.certificate.issuer }}</dd></div>
-        <div><dt>Valid until</dt>
-          <dd>{{ c.signing.certificate.validTo | date: 'd MMM y' }}
-            @if ((c.signing.certificate.daysLeft ?? 999) <= 30) { <span class="lc-warn">({{ c.signing.certificate.daysLeft }} days left)</span> }
-          </dd>
+    <!-- ══ Signing & background checks ═══════════ -->
+
+      <!-- Digital Signature -->
+      <section class="lc-pane">
+        <div class="lc-pane-head">
+          <div>
+            <div class="lc-pane-title-row">
+              <h2 class="lc-pane-title">Digital Signature</h2>
+              <button type="button" class="lc-help-btn" data-tip="How to add an X.509 certificate"
+                      aria-label="How to add a certificate" (click)="openHelp('certificate')">
+                <span class="material-icons">help_outline</span>
+              </button>
+            </div>
+            <p class="lc-pane-sub">Outbound payload schema <code class="lc-code">v{{ c.signing.documentVersion }}</code></p>
+          </div>
+
+          <span class="lc-badge" [class.ok]="c.signing.documentVersion === '1.1'">
+            <span class="lc-dot"></span>
+            {{ c.signing.documentVersion === '1.1' ? 'Signed v1.1' : 'Unsigned v1.0' }}
+          </span>
         </div>
-      </dl>
-    }
+        <div class="lc-pane-main">
 
-    <div class="lc-note" [class.lc-ok]="c.signing.documentVersion === '1.1'">
-      <span class="material-icons">{{ c.signing.documentVersion === '1.1' ? 'check_circle' : 'info' }}</span>{{ signingSummary() }}
-    </div>
+        @if (c.signing.certificate.configured && c.signing.certificate.subject) {
+          <div class="lc-kv-table">
+            <div class="lc-kv-row">
+              <span class="lc-kv-k">Issued To</span>
+              <span class="lc-kv-v">{{ c.signing.certificate.organisation || c.signing.certificate.subject }}</span>
+            </div>
+            <div class="lc-kv-row">
+              <span class="lc-kv-k">TIN / BRN</span>
+              <span class="lc-kv-v">{{ c.signing.certificate.tin || '—' }} · {{ c.signing.certificate.brn || '—' }}</span>
+            </div>
+            <div class="lc-kv-row">
+              <span class="lc-kv-k">Issuer CA</span>
+              <span class="lc-kv-v">{{ c.signing.certificate.issuer }}</span>
+            </div>
+            <div class="lc-kv-row">
+              <span class="lc-kv-k">Valid Until</span>
+              <span class="lc-kv-v">
+                {{ c.signing.certificate.validTo | date: 'd MMM y' }}
+                @if ((c.signing.certificate.daysLeft ?? 999) <= 30) {
+                  <span class="lc-chip lc-chip-warn">{{ c.signing.certificate.daysLeft }}d left</span>
+                }
+              </span>
+            </div>
+            @if (c.signing.certificate.source === 'company' && c.signing.certificate.uploadedAt) {
+              <div class="lc-kv-row">
+                <span class="lc-kv-k">Uploaded</span>
+                <span class="lc-kv-v">{{ c.signing.certificate.uploadedAt | date: 'd MMM y' }}{{ c.signing.certificate.uploadedBy ? ' by ' + c.signing.certificate.uploadedBy : '' }}</span>
+              </div>
+            }
+            @if (c.signing.certificate.source === 'server') {
+              <div class="lc-kv-row">
+                <span class="lc-kv-k">Stored</span>
+                <span class="lc-kv-v">On the server (.env), issued to this company</span>
+              </div>
+            }
+          </div>
+          @for (p of c.signing.certificate.problems || []; track p) {
+            <div class="lc-alert lc-alert-err">{{ p }}</div>
+          }
+        }
 
-  </div>
+        <div class="lc-alert" [class.lc-alert-ok]="c.signing.documentVersion === '1.1'">
+          <span class="material-icons">{{ c.signing.documentVersion === '1.1' ? 'verified' : 'info_outline' }}</span>
+          <span>{{ signingSummary() }}</span>
+        </div>
 
-  <!-- Status updates -->
-  <div class="lc-block">
-    <div class="lc-head">
-      <span class="lc-icon"><span class="material-icons">update</span></span>
-      <div>
-        <div class="lc-label">Status updates from LHDN</div>
-        <div class="lc-desc">Checked in the background, for this company's account</div>
-      </div>
-    </div>
-    <ul class="lc-list">
-      <li>The result is read as soon as a document is submitted, usually within seconds.</li>
-      <li>Documents LHDN is still checking are looked up again every {{ c.sync.verdictMinutes }} minutes.
-        @if (c.sync.verdictsAt) { <span class="lc-muted">Last check {{ c.sync.verdictsAt | date: 'd MMM, h:mm a' }}.</span> }
-      </li>
-      <li>Buyer rejection requests, cancellations made on the MyInvois portal and received documents are collected every {{ c.sync.documentMinutes }} minutes.
-        @if (c.sync.documentsAt) { <span class="lc-muted">Last check {{ c.sync.documentsAt | date: 'd MMM, h:mm a' }}.</span> }
-      </li>
-      <li>Every change is sent as a notification to all admins and to the document's author.</li>
-    </ul>
-    @if (c.sync.lastError) {
-      <div class="lc-note lc-bad"><span class="material-icons">error_outline</span>The last background check failed: {{ c.sync.lastError }}</div>
-    }
+        @if (certNotice()) { <div class="lc-alert lc-alert-ok">{{ certNotice() }}</div> }
+
+        <!-- The company's own certificate: uploaded by the owner, checked, kept encrypted -->
+        @if (!certEditing()) {
+          @if (c.canEdit) {
+            <div class="lc-bar">
+              <button type="button" class="lc-btn lc-btn-pri" (click)="startCert()">
+                <span class="material-icons">upload_file</span>
+                {{ c.signing.certificate.source === 'company' ? 'Replace Certificate' : 'Upload Certificate' }}
+              </button>
+              @if (c.signing.certificate.source === 'company') {
+                <button type="button" class="lc-del-btn" (click)="removeCert()" [disabled]="certSaving()">
+                  {{ certConfirmRemove() ? 'Confirm remove?' : 'Remove' }}
+                </button>
+              }
+            </div>
+          } @else {
+            <p class="lc-hint">Only the company owner can upload the company’s certificate.</p>
+          }
+          @if (certError()) { <div class="lc-alert lc-alert-err">{{ certError() }}</div> }
+        } @else {
+          <form class="lc-form-box" (ngSubmit)="uploadCert()" autocomplete="off">
+            <div class="lc-form-title">Upload the company’s certificate</div>
+            <div class="lc-field">
+              <span>Certificate file</span>
+              <!-- Same drop area as the invoice upload and attachments -->
+              @if (!certFile) {
+                <div class="lc-dropzone" [class.lc-drag]="certDragging()" role="button" tabindex="0"
+                     (click)="certInput.click()" (keydown.enter)="certInput.click()"
+                     (dragover)="$event.preventDefault(); certDragging.set(true)"
+                     (dragleave)="certDragging.set(false)" (drop)="dropCert($event)">
+                  <span class="material-icons">cloud_upload</span>
+                  <div class="lc-drop-hint">Click to choose the certificate or drag &amp; drop</div>
+                  <div class="lc-drop-sub">.p12, .pfx or .pem file from your certificate authority</div>
+                </div>
+              } @else {
+                <div class="lc-file-item">
+                  <span class="material-icons">verified_user</span>
+                  <div class="lc-file-info">
+                    <div class="lc-file-name">{{ certFile.name }}</div>
+                    <div class="lc-file-size">{{ (certFile.size / 1024) | number: '1.0-1' }} KB</div>
+                  </div>
+                  <button type="button" class="lc-file-del" aria-label="Choose another file" (click)="clearCertFile()">
+                    <span class="material-icons">close</span>
+                  </button>
+                </div>
+              }
+              <input #certInput type="file" hidden accept=".p12,.pfx,.pem,.crt,application/x-pkcs12" (change)="pickCert($event)" />
+            </div>
+            <label class="lc-field">
+              <span>Certificate password</span>
+              <input name="certPassword" type="password" [(ngModel)]="certPassword" autocomplete="new-password" />
+            </label>
+            <p class="lc-hint">Checked against this company’s TIN and registration number before it is saved. The private key is stored encrypted; the password is not stored.</p>
+            @if (certError()) { <div class="lc-alert lc-alert-err">{{ certError() }}</div> }
+            <div class="lc-form-actions">
+              <button type="button" class="lc-btn lc-btn-ghost" (click)="cancelCert()" [disabled]="certSaving()">Cancel</button>
+              <button type="submit" class="lc-btn lc-btn-pri" [disabled]="certSaving()">
+                {{ certSaving() ? 'Checking…' : 'Check & Save' }}
+              </button>
+            </div>
+          </form>
+        }
+        </div>
+      </section>
+
+      <!-- Sync Worker Telemetry -->
+      <section class="lc-pane">
+        <div class="lc-pane-head">
+          <div>
+            <h2 class="lc-pane-title">Sync &amp; Reconciliation</h2>
+            <p class="lc-pane-sub">Automated MyInvois background polling intervals</p>
+          </div>
+        </div>
+        <div class="lc-pane-main">
+
+        <div class="lc-kv-table">
+          <div class="lc-kv-row">
+            <span class="lc-kv-k">Submission Verdict</span>
+            <span class="lc-kv-v">Synchronous + every <code class="lc-code">{{ c.sync.verdictMinutes }}m</code></span>
+          </div>
+          <div class="lc-kv-row">
+            <span class="lc-kv-k">Last Verdict Poll</span>
+            <span class="lc-kv-v">{{ c.sync.verdictsAt ? (c.sync.verdictsAt | date: 'd MMM, h:mm a') : 'Pending' }}</span>
+          </div>
+          <div class="lc-kv-row">
+            <span class="lc-kv-k">Portal Events &amp; Inbound</span>
+            <span class="lc-kv-v">Every <code class="lc-code">{{ c.sync.documentMinutes }}m</code></span>
+          </div>
+          <div class="lc-kv-row">
+            <span class="lc-kv-k">Last Event Sync</span>
+            <span class="lc-kv-v">{{ c.sync.documentsAt ? (c.sync.documentsAt | date: 'd MMM, h:mm a') : 'Pending' }}</span>
+          </div>
+        </div>
+
+        @if (c.sync.lastError) {
+          <div class="lc-alert lc-alert-err">
+            <span class="material-icons">error_outline</span>
+            <span>Last sync failed: {{ c.sync.lastError }}</span>
+          </div>
+        }
+        </div>
+      </section>
+
   </div>
 }
 
-<!-- How-to pop-up, opened from the ⓘ next to "MyInvois API" or "Digital signature".
-     Closes with ✕, "Got it", a click outside, or Esc. -->
+<!-- Setup Guide Modal -->
 @if (help(); as which) {
   <div class="lc-modal-backdrop" (click)="closeHelp()">
     <div class="lc-modal" role="dialog" aria-modal="true" aria-labelledby="lc-help-title" (click)="$event.stopPropagation()">
       <div class="lc-modal-head">
-        <span class="lc-icon"><span class="material-icons">{{ which === 'credentials' ? 'vpn_key' : 'draw' }}</span></span>
-        <h3 id="lc-help-title">{{ which === 'credentials' ? 'How to get a Client ID and Secret' : 'How to add a certificate' }}</h3>
-        <button type="button" class="lc-modal-x" aria-label="Close" (click)="closeHelp()"><span class="material-icons">close</span></button>
+        <h3 id="lc-help-title">{{ which === 'credentials' ? 'How to obtain MyInvois ERP credentials' : 'How to configure an X.509 certificate' }}</h3>
+        <button type="button" class="lc-modal-x" aria-label="Close" (click)="closeHelp()">
+          <span class="material-icons">close</span>
+        </button>
       </div>
-      @if (which === 'credentials') {
-        <ol class="lc-steps">
-          <li>Sign in to the MyInvois portal as this company (sandbox: preprod.myinvois.hasil.gov.my, live: myinvois.hasil.gov.my).</li>
-          <li>Open <strong>View Taxpayer Profile</strong>, go to <strong>Representatives</strong>, choose <strong>ERP</strong>, then <strong>Register ERP</strong>.</li>
-          <li>Give it a name (for example InvoSmart) and a validity period, then register.</li>
-          <li>Copy the <strong>Client ID</strong>, <strong>Client Secret 1</strong> and <strong>Client Secret 2</strong> straight away. The portal shows the secrets once only.</li>
-          <li>The company owner enters them here and presses Check and save.</li>
-        </ol>
-        <div class="lc-muted">Sandbox and live credentials are different. The TIN in Company Information must be the taxpayer that registered the ERP.</div>
-      } @else {
-        <ol class="lc-steps">
-          <li>Buy an organisation certificate for LHDN e-Invoice from a licensed Malaysian certification authority (Pos Digicert, MSC Trustgate, Raffcomm or Telekom Applied Business). It must carry the company's TIN and registration number.</li>
-          <li>It usually arrives as one <code>.p12</code> or <code>.pfx</code> file with a password. Convert it to two PEM files with OpenSSL (the commands are in <code>backend/.env.example</code>).</li>
-          <li>Point <code>LHDN_CERT_PATH</code> and <code>LHDN_KEY_PATH</code> in the backend's <code>.env</code> at the two files (or paste them into <code>LHDN_CERT_PEM</code> and <code>LHDN_KEY_PEM</code> on a hosting service), then restart the backend.</li>
-          <li>Switch on <strong>Digital signature (v1.1)</strong> under Invoice Templates and save.</li>
-          <li>Come back here: the certificate details appear and the next document is sent signed.</li>
-        </ol>
-        <div class="lc-muted">Keep the key file out of the project folder and out of Git.</div>
-      }
+      <div class="lc-modal-body">
+        @if (which === 'credentials') {
+          <ol class="lc-steps">
+            <li>Sign in to the MyInvois Portal (<code class="lc-code">preprod.myinvois.hasil.gov.my</code> for sandbox, <code class="lc-code">myinvois.hasil.gov.my</code> for live).</li>
+            <li>Open <strong>View Taxpayer Profile</strong> &rarr; <strong>Representatives</strong> &rarr; <strong>ERP</strong> &rarr; <strong>Register ERP</strong>.</li>
+            <li>Enter an application name and validity period, then register.</li>
+            <li>Copy <strong>Client ID</strong>, <strong>Client Secret 1</strong>, and <strong>Client Secret 2</strong> immediately (shown once only).</li>
+            <li>Enter them in the credentials form and click <strong>Verify &amp; Save</strong>.</li>
+          </ol>
+        } @else {
+          <ol class="lc-steps">
+            <li>Obtain an organisation certificate from a licensed Malaysian CA (Pos Digicert, MSC Trustgate, Raffcomm, or Telekom Applied Business) matching your company TIN and BRN.</li>
+            <li>The certificate authority gives you a <code class="lc-code">.p12</code> or <code class="lc-code">.pfx</code> file and its password.</li>
+            <li>The company owner clicks <strong>Upload Certificate</strong> here, chooses the file and enters the password. InvoSmart checks that its TIN and registration number are this company’s before saving it.</li>
+            <li>Turn on <strong>Cryptographic Digital Signature (v1.1)</strong> under <em>Invoice Defaults</em>.</li>
+            <li>From then on this company’s documents are signed with its own certificate and sent as version 1.1. Without a certificate they go out unsigned as version 1.0, which LHDN still accepts.</li>
+          </ol>
+        }
+      </div>
       <div class="lc-modal-foot">
-        <button type="button" class="lc-btn lc-btn-pri" (click)="closeHelp()">Got it</button>
+        <button type="button" class="lc-btn lc-btn-pri" (click)="closeHelp()">Done</button>
       </div>
     </div>
   </div>

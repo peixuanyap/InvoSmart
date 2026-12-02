@@ -11,6 +11,7 @@ import { RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../core/services/auth.service';
 import { PermissionsService } from '../core/services/permissions.service';
+import { TourService } from '../core/tour/tour.service';
 import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
 import { LhdnCodePipe } from '../core/services/lhdn-code.pipe';
 import { LhdnConnectionComponent } from './lhdn-connection/lhdn-connection.component';
@@ -37,6 +38,9 @@ export class ProfileComponent implements OnInit {
 
     private readonly auth = inject(AuthService);
     private readonly perms = inject(PermissionsService);
+    private readonly tour = inject(TourService);   // first-visit tips
+    /** True once the company has loaded: the tab's "incomplete" dot waits for it. */
+    companyLoaded = signal(false);
     readonly lhdn = inject(LhdnLookupService);
 
     private readonly http = inject(HttpClient);
@@ -222,8 +226,10 @@ export class ProfileComponent implements OnInit {
                     state: c.state || '', postcode: c.postcode || '',
                     country: c.country || 'MYS',
                 });
+                this.companyLoaded.set(true);
+                this.tour.offer('profile');
             },
-            error: () => {}
+            error: () => this.tour.offer('profile'),
         });
     }
 

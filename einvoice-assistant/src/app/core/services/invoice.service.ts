@@ -208,11 +208,20 @@ export interface LhdnConnection {
     documentVersion: '1.0' | '1.1';
     certificate: {
       configured: boolean;
+      /** company = uploaded on the MyInvois API tab; server = the .env certificate issued to this company. */
+      source?: 'company' | 'server';
       valid?: boolean;
       subject?: string;
       issuer?: string;
+      organisation?: string | null;
+      tin?: string | null;
+      brn?: string | null;
       validTo?: string;
       daysLeft?: number;
+      uploadedAt?: string;
+      uploadedBy?: string | null;
+      /** Why LHDN would reject it now (e.g. the company TIN was edited since the upload). */
+      problems?: string[];
       error?: string;
     };
   };
@@ -422,6 +431,24 @@ export class InvoiceService {
   removeLhdnCredentials(): Observable<string> {
     return this.http
       .delete<ApiResponse<unknown>>(`${this.api}/lhdn-credentials`)
+      .pipe(map((res) => res.message));
+  }
+
+  /**
+   * Company owner only. file = the .p12 / .pfx / .pem as base64. The backend
+   * checks it against the company's TIN and BRN before keeping it; the
+   * private key is stored encrypted and the password is not stored.
+   */
+  uploadSigningCertificate(file: string, password: string): Observable<string> {
+    return this.http
+      .put<ApiResponse<unknown>>(`${this.api}/lhdn-certificate`, { file, password })
+      .pipe(map((res) => res.message));
+  }
+
+  /** Company owner only. */
+  removeSigningCertificate(): Observable<string> {
+    return this.http
+      .delete<ApiResponse<unknown>>(`${this.api}/lhdn-certificate`)
       .pipe(map((res) => res.message));
   }
 
