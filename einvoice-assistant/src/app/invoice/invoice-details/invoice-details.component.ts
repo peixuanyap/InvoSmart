@@ -11,6 +11,8 @@ import {
   saveBlob,
 } from '../../core/services/invoice.service';
 import { canSubmitToLhdn } from '../../core/services/document-route';
+import { approvalResultModal, APPROVING_MODAL } from '../../core/einvoice/approval-result';
+import { TourService } from '../../core/tour/tour.service';
 import {
   ConfirmModalComponent, ModalConfig,
 } from '../../core/components/confirm-modal.component';
@@ -73,8 +75,18 @@ export class InvoiceDetailsComponent implements OnInit {
 
   loadLhdnWindow() {
     const inv = this.invoice();
-    if (!inv || !['validated', 'cancelled'].includes(inv.status)) { this.lhdnWindow.set(null); return; }
-    this.invoiceSvc.getLhdnWindow(inv.id).subscribe({ next: (w) => this.lhdnWindow.set(w), error: () => {} });
+    if (!inv || !['validated', 'cancelled'].includes(inv.status)) { this.lhdnWindow.set(null); this.offerTour(); return; }
+    this.invoiceSvc.getLhdnWindow(inv.id).subscribe({
+      next: (w) => { this.lhdnWindow.set(w); this.offerTour(); },
+      error: () => this.offerTour(),
+    });
+  }
+
+  /** First time a document at this stage is opened: what each button does. */
+  private readonly tour = inject(TourService);
+  private offerTour() {
+    const s = this.invoice()?.status;
+    if (s) this.tour.offer('document-details:' + s);
   }
 
   /** The note types that correct this document after the window closes. */
@@ -356,9 +368,11 @@ export class InvoiceDetailsComponent implements OnInit {
       () => {
         this.approving.set(true);
         this.invoiceSvc.approveInvoice(this.inv.id).subscribe({
-      next: () => {
+      next: (res) => {
         this.approving.set(false);
         this.reload();
+        const m = approvalResultModal(res?.lhdn);   // sent to LHDN too, when switched on
+        if (m) this.showMessage(m);
       },
       error: (err) => {
         this.approving.set(false);

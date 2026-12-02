@@ -5,6 +5,7 @@ import { RouterModule, Router } from '@angular/router';
 import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 import { PermissionsService } from '../../core/services/permissions.service';
 import { InvoiceService, InvoiceListItem } from '../../core/services/invoice.service';
+import { approvalResultModal, APPROVING_MODAL } from '../../core/einvoice/approval-result';
 import {
   routeBaseForDocType, isEditableStatus, editVoidsApproval, canSubmitToLhdn,
 } from '../../core/services/document-route';
@@ -12,6 +13,7 @@ import {
   ConfirmModalComponent, ModalConfig,
 } from '../../core/components/confirm-modal.component';
 import { AuthService } from '../../core/services/auth.service';
+import { TourService } from '../../core/tour/tour.service';
 import { InvoicePdfService } from '../../core/services/invoice-pdf.service';
 
 export type DocType = 'invoice' | 'credit_note' | 'debit_note' | 'refund';
@@ -128,6 +130,7 @@ export class DocumentListComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly invoiceSvc = inject(InvoiceService);
   private readonly pdfSvc = inject(InvoicePdfService);
+  private readonly tour = inject(TourService);
 
   activeDownloadId = signal<number | null>(null);
   dropdownPos = signal<{ top: number; right: number } | null>(null);
@@ -238,6 +241,7 @@ export class DocumentListComponent implements OnInit {
         this.allDocs.set(rows);
         this.totalItems.set(res.total);
         this.loading.set(false);
+        if (rows.length) this.tour.offer('document-list');   // explains the row buttons once
       },
       error: () => {
         this.allDocs.set([]);
@@ -406,9 +410,16 @@ export class DocumentListComponent implements OnInit {
         message: `Approve ${doc.docId}? It can then be submitted to LHDN.`,
         confirmLabel: 'Approve',
       },
-      () =>
+      () => {
+        this.modalConfig.set(APPROVING_MODAL);
+        this.modalOpen.set(true);
         this.invoiceSvc.approveInvoice(doc.id).subscribe({
-          next: () => this.loadDocuments(),
+          next: (d) => {
+            this.modalOpen.set(false);
+            this.loadDocuments();
+            const m = approvalResultModal(d?.lhdn);   // sent to LHDN too, when switched on
+            if (m) this.showMessage(m);
+          },
           error: (err) =>
             this.showMessage({
               icon: 'error_outline',
@@ -417,7 +428,8 @@ export class DocumentListComponent implements OnInit {
               message: this.errorText(err, 'Failed to approve this document.'),
               details: this.errorDetails(err),
             }),
-        }),
+        });
+      },
     );
   }
 
@@ -646,7 +658,7 @@ export class DocumentListComponent implements OnInit {
     return this.canApprove() && doc.status === 'pending';
   }
   canCancel(doc: DocumentRow): boolean {
-    return this.canUpload() && ['draft', 'pending', 'approved', 'rejected'].includes(doc.status);
+    return this.canUpload() && this.isAuthor(doc) && ['draft', 'pending', 'approved', 'rejected'].includes(doc.status);
   }
 
   statusClass(status: string): string {

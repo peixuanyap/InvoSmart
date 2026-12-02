@@ -285,3 +285,8 @@
     </div>
   </div>
 }
+
+<!-- LHDN's answer when approving also submitted the document -->
+@if (result(); as r) {
+  <app-confirm-modal [open]="true" [config]="r" (confirmed)="result.set(null)" (dismissed)="result.set(null)" />
+}

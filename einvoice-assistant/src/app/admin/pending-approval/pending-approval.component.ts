@@ -3,6 +3,9 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { InvoiceService, InvoiceListItem } from '../../core/services/invoice.service';
+import { approvalResultModal, APPROVING_MODAL } from '../../core/einvoice/approval-result';
+import { ConfirmModalComponent, ModalConfig } from '../../core/components/confirm-modal.component';
+import { TourService } from '../../core/tour/tour.service';
 
 /** The four document kinds (self-billed 11–14 are grouped with 01–04). */
 export type DocTypeCode = '01' | '02' | '03' | '04';
@@ -94,13 +97,14 @@ export const toApprovalItem = (inv: InvoiceListItem): ApprovalItem => {
 @Component({
   selector: 'app-pending-approval',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, ConfirmModalComponent],
   templateUrl: './pending-approval.component.html',
   styleUrls: ['./pending-approval.component.css'],
 })
 export class PendingApprovalComponent implements OnInit, OnDestroy {
   private readonly invoiceSvc = inject(InvoiceService);
   private readonly router     = inject(Router);
+  private readonly tour = inject(TourService);   // first-visit tips
 
   readonly HIGH_AMOUNT_MYR = HIGH_AMOUNT_MYR;
 
@@ -176,6 +180,7 @@ export class PendingApprovalComponent implements OnInit, OnDestroy {
         this.approvedToday.set(parseInt(res.stats.approved_today ?? '0', 10) || 0);
         this.now.set(Date.now());
         this.loading.set(false);
+        if (this.items().length) this.tour.offer('pending-approvals');   // needs a card to point at
       },
       error: () => { this.errorMsg.set('Failed to load pending invoices.'); this.loading.set(false); },
     });
@@ -186,6 +191,9 @@ export class PendingApprovalComponent implements OnInit, OnDestroy {
   openReject(item: ApprovalItem)  { this.rejectReason = ''; this.confirmModal.set({ item, action: 'reject' }); }
   closeConfirm() { this.confirmModal.set(null); this.rejectReason = ''; }
 
+  /** What LHDN said after an approval that was also submitted. */
+  result = signal<ModalConfig | null>(null);
+
   confirm() {
     const modal = this.confirmModal();
     if (!modal) return;
@@ -194,7 +202,13 @@ export class PendingApprovalComponent implements OnInit, OnDestroy {
       ? this.invoiceSvc.approveInvoice(modal.item.id)
       : this.invoiceSvc.rejectInvoice(modal.item.id, this.rejectReason);
     call.subscribe({
-      next:  () => { this.processing.set(false); this.closeConfirm(); this.loadItems(); },
+      next:  (res: any) => {
+        this.processing.set(false);
+        this.closeConfirm();
+        this.loadItems();
+        // With "Auto-validate upon approval" on, it was also sent to LHDN.
+        if (modal.action === 'approve') this.result.set(approvalResultModal(res?.lhdn));
+      },
       error: (err: any) => {
         this.processing.set(false);
         this.closeConfirm();
