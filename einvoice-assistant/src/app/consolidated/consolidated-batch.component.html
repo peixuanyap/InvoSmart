@@ -23,7 +23,7 @@
       </div>
       <div class="header-actions">
         @if (phase()?.canEdit || phase()?.phase === 'rejected') {
-          <button type="button" class="btn-primary" (click)="openSubmit()">
+          <button type="button" class="btn-primary" data-tour="cons-submit" (click)="openSubmit()">
             <span class="material-icons">task_alt</span> Close month and submit
           </button>
         }
@@ -154,7 +154,7 @@
           <button type="button" class="btn-ghost" (click)="downloadTemplate('csv')">.csv</button>
         }
         <span style="flex:1"></span>
-        <div class="seg seg-sm">
+        <div class="seg seg-sm" data-tour="cons-filter">
           <button type="button" [class.active]="filter() === 'all'" (click)="filter.set('all')">All</button>
           <button type="button" [class.active]="filter() === 'issues'" (click)="filter.set('issues')">Needs attention</button>
         </div>

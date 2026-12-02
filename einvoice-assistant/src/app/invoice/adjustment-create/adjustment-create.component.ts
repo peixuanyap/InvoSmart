@@ -12,6 +12,7 @@ import {
 import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
+import { TourService } from '../../core/tour/tour.service';
 import { InvoiceService, LhdnWindow } from '../../core/services/invoice.service';
 import { AuthService } from '../../core/services/auth.service';
 
@@ -155,6 +156,7 @@ export class AdjustmentCreateComponent implements OnInit {
   readonly lhdn = inject(LhdnLookupService);
   private invoiceSvc = inject(InvoiceService);
   private auth = inject(AuthService);
+  private readonly tour = inject(TourService);   // first-visit tips
 
   private readonly api = '/api';
 
@@ -642,6 +644,7 @@ export class AdjustmentCreateComponent implements OnInit {
 
   constructor() {
     afterNextRender(() => {
+      this.tour.offer('adjustment-form');
       this.scroller = (this.host.nativeElement as HTMLElement).closest('.page-content') as HTMLElement | null;
       const target: HTMLElement | Window = this.scroller ?? window;
       const onScroll = () => {

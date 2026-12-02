@@ -5,6 +5,7 @@ import { ReactiveFormsModule, FormsModule, FormBuilder, Validators } from '@angu
 import { RouterModule } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { PermissionsService } from '../../core/services/permissions.service';
+import { TourService } from '../../core/tour/tour.service';
 
 type Role = 'admin' | 'staff';
 
@@ -134,6 +135,7 @@ export class UserManagementComponent implements OnInit {
 
     private auth  = inject(AuthService);
     private perms = inject(PermissionsService);
+    private readonly tour = inject(TourService);   // first-visit tips
 
     currentUser = computed(() => this.auth.currentUser());
     isSuperAdmin = computed(() => this.currentUser()?.role === 'super_admin');
@@ -281,6 +283,7 @@ export class UserManagementComponent implements OnInit {
                 this.invitations.set(res.data.invitations);
                 this.stats.set(res.data.stats);
                 this.loading.set(false);
+                this.tour.offer('user-management');
             },
             error: () => { this.loading.set(false); this.errorMsg.set('Failed to load users.'); }
         });

@@ -5,6 +5,7 @@ import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../core/services/auth.service';
 import { PermissionsService } from '../core/services/permissions.service';
 import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
+import { TourService } from '../core/tour/tour.service';
 import {
   DashboardService, DashboardData, DashboardTotals, StatusSlice,
   TypeSlice, ClassSlice, TopClient, AttentionItem, RecentItem, DashboardPeriodType } from '../core/services/dashboard.service';
@@ -118,6 +119,8 @@ export class DashboardComponent implements OnInit {
     return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
   }
 
+  private readonly tour = inject(TourService);
+
   ngOnInit() {
     this.load();
   }
@@ -129,6 +132,7 @@ export class DashboardComponent implements OnInit {
       next: (d) => {
         this.data.set(d);
         this.loading.set(false);
+        this.tour.offer('dashboard');      // first sign-in: show the user around
       },
       error: (e) => {
         this.loadError.set(

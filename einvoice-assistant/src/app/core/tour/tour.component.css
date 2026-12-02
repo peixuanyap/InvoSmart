@@ -1,0 +1,53 @@
+/* The tour sits above the sidebar drawer, panels and modals. */
+.tour-layer {
+  position: fixed; inset: 0; z-index: 3000;
+  opacity: 0; transition: opacity .18s ease;
+}
+.tour-layer.tour-ready { opacity: 1; }
+
+.tour-dim { position: absolute; inset: 0; background: rgba(15, 23, 42, .55); }
+
+/* The hole: a rounded box whose huge shadow dims everything else. */
+.tour-spot {
+  position: fixed; border-radius: 12px; pointer-events: none;
+  box-shadow: 0 0 0 9999px rgba(15, 23, 42, .55), 0 0 0 2px #fff inset;
+  transition: left .25s ease, top .25s ease, width .25s ease, height .25s ease;
+}
+
+.tour-card {
+  position: fixed; width: min(340px, calc(100vw - 24px));
+  padding: 18px 18px 14px; border-radius: 14px; background: #fff; color: #111827;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, .28);
+  outline: none; transition: left .25s ease, top .25s ease;
+}
+.tour-card.tour-center { left: 50% !important; top: 50% !important; transform: translate(-50%, -50%); width: min(400px, calc(100vw - 24px)); padding: 24px 24px 18px; }
+
+.tour-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; margin-bottom: 12px; border-radius: 12px; background: #f5f3ff; color: #6d28d9;
+}
+.tour-badge .material-icons { font-size: 22px; }
+
+.tour-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.tour-title { margin: 0; font-size: 1rem; font-weight: 650; letter-spacing: -0.015em; }
+.tour-center .tour-title { font-size: 1.2rem; }
+.tour-count { flex-shrink: 0; font-size: .74rem; color: #6b7280; font-variant-numeric: tabular-nums; }
+.tour-body { margin: 8px 0 16px; font-size: .86rem; line-height: 1.55; color: #374151; }
+
+.tour-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.tour-skip { margin-right: auto; }
+.tour-btn {
+  height: 34px; padding: 0 14px; border-radius: 9px; font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer;
+  border: 1px solid transparent;
+}
+.tour-btn-main { background: #6d28d9; color: #fff; }
+.tour-btn-main:hover { background: #5b21b6; }
+.tour-btn-line { background: #fff; color: #374151; border-color: #e5e7eb; }
+.tour-btn-line:hover { background: #f9fafb; }
+.tour-btn-quiet { background: none; color: #6b7280; padding: 0 6px; }
+.tour-btn-quiet:hover { color: #111827; }
+.tour-btn:focus-visible { outline: 2px solid #6d28d9; outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-layer, .tour-spot, .tour-card { transition: none; }
+}

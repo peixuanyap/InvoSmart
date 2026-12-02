@@ -2,13 +2,15 @@
 import { Component, computed, inject, OnInit, OnDestroy, signal, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterModule, NavigationEnd } from '@angular/router';
+import { Router, RouterModule, NavigationEnd, NavigationStart } from '@angular/router';
 import { filter, Subject, debounceTime, distinctUntilChanged, switchMap, of } from 'rxjs';
 import { AuthService } from './core/services/auth.service';
 import { PermissionsService } from './core/services/permissions.service';
 import { InvoiceService, SearchResult } from './core/services/invoice.service';
 import { NotificationService, AppNotification } from './core/services/notification.service';
 import { documentRoute, typeLabel as docTypeLabel } from './core/services/document-route';
+import { TourService } from './core/tour/tour.service';
+import { TourComponent } from './core/tour/tour.component';
 
 /** One link in the sidebar. `show` hides it from users without the permission. */
 interface NavLink {
@@ -51,7 +53,7 @@ const SHELL_ROUTES = [
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule],
+  imports: [CommonModule, RouterModule, FormsModule, TourComponent],
   templateUrl: './app.html',
   styleUrls: ['./app.css'],
 })
@@ -328,8 +330,31 @@ export class App implements OnInit, OnDestroy {
     () => this.isAdmin() || this.perms.canManageUsers() || this.perms.canInviteUsers(),
   );
 
+  // ── First-time tour ──────────────────────────────────────────
+  readonly tour = inject(TourService);
+
+  /** The ? button (shown only on pages that have tips): replays this page's tips. */
+  replayTour() {
+    this.notifOpen.set(false);
+    this.searchOpen.set(false);
+    const id = this.tour.pageTour();
+    if (id) this.tour.start(id);
+  }
+
   constructor(private router: Router) {
     this.currentRoute.set(this.router.url);
+
+    // Sidebar steps of the tour: open the drawer (phones) or widen the bar,
+    // and the section the step points into.
+    this.tour.navHooks = {
+      show: (group?: string) => {
+        if (window.matchMedia('(max-width: 900px)').matches) this.mobileNavOpen.set(true);
+        else this.sidebarCollapsed = false;
+        if (group) this.setGroupOpen(group, true);
+      },
+      hide: () => this.mobileNavOpen.set(false),
+    };
+    this.router.events.pipe(filter((e) => e instanceof NavigationStart)).subscribe(() => this.tour.onNavigate());
 
     const user = this.auth.currentUser();
     if (user) {

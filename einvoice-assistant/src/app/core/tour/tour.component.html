@@ -1,0 +1,38 @@
+@if (tour.active() && step(); as s) {
+  <!-- Catches every click, so the page cannot be used half-way through a step. -->
+  <div class="tour-layer" [class.tour-ready]="ready()">
+    @if (spot(); as b) {
+      <div class="tour-spot" [style.left.px]="b.x" [style.top.px]="b.y" [style.width.px]="b.w" [style.height.px]="b.h"></div>
+    } @else {
+      <div class="tour-dim"></div>
+    }
+
+    <div #card class="tour-card" [class.tour-center]="!spot()" tabindex="-1"
+         role="dialog" aria-modal="true" [attr.aria-label]="s.title"
+         [style.left.px]="cardPos()?.left" [style.top.px]="cardPos()?.top">
+      @if (isWelcome()) {
+        <span class="tour-badge"><span class="material-icons">waving_hand</span></span>
+      }
+      <div class="tour-head">
+        <h2 class="tour-title">{{ s.title }}</h2>
+        @if (progress()) { <span class="tour-count">{{ progress() }}</span> }
+      </div>
+      <p class="tour-body" aria-live="polite">{{ s.body }}</p>
+
+      <div class="tour-actions">
+        @if (isWelcome()) {
+          <button type="button" class="tour-btn tour-btn-quiet" (click)="tour.end()">Skip</button>
+          <button type="button" class="tour-btn tour-btn-main" (click)="tour.next()">Start tour</button>
+        } @else {
+          @if (!isLast()) {
+            <button type="button" class="tour-btn tour-btn-quiet tour-skip" (click)="tour.end()">Skip</button>
+          }
+          @if (tour.index() > 0) {
+            <button type="button" class="tour-btn tour-btn-line" (click)="tour.back()">Back</button>
+          }
+          <button type="button" class="tour-btn tour-btn-main" (click)="tour.next()">{{ isLast() ? (tour.active()!.steps.length === 1 ? 'Got it' : 'Done') : 'Next' }}</button>
+        }
+      </div>
+    </div>
+  </div>
+}

@@ -7,7 +7,7 @@
         After that, ask the supplier for a credit, debit or refund note.
       </p>
     </div>
-    <button type="button" class="btn-secondary" (click)="load(true)" [disabled]="loading()">
+    <button type="button" class="btn-secondary" data-tour="recv-refresh" (click)="load(true)" [disabled]="loading()">
       <span class="material-icons" [class.spin]="loading()">refresh</span> Refresh from MyInvois
     </button>
   </div>
@@ -52,7 +52,7 @@
                 </td>
                 <td>
                   @if (d.can_reject && perms.canApproveInvoices()) {
-                    <button type="button" class="btn-danger" (click)="openReject(d)">
+                    <button type="button" class="btn-danger" data-tour="recv-reject" (click)="openReject(d)">
                       <span class="material-icons">block</span> Reject · {{ hoursLeft(d) }}h left
                     </button>
                   } @else if (d.status === 'Valid' && !d.reject_requested_at) {

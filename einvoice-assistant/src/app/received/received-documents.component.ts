@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ReceivedDocument, ReceivedDocumentsService } from '../core/services/received-documents.service';
 import { PermissionsService } from '../core/services/permissions.service';
+import { TourService } from '../core/tour/tour.service';
 
 /**
  * e-Invoices suppliers issued to this company. The buyer can reject one within
@@ -20,6 +21,7 @@ import { PermissionsService } from '../core/services/permissions.service';
 export class ReceivedDocumentsComponent implements OnInit {
   private svc = inject(ReceivedDocumentsService);
   readonly perms = inject(PermissionsService);
+  private readonly tour = inject(TourService);   // first-visit tips
 
   docs = signal<ReceivedDocument[]>([]);
   configured = signal(true);
@@ -39,6 +41,7 @@ export class ReceivedDocumentsComponent implements OnInit {
         this.loading.set(false);
         this.docs.set(res.data.documents);
         this.configured.set(res.data.lhdnConfigured);
+        this.tour.offer('received');
       },
       error: (e) => { this.loading.set(false); this.message.set({ tone: 'error', text: e.error?.message || 'Could not load received documents.' }); },
     });

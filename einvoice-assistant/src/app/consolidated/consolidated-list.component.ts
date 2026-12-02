@@ -6,6 +6,7 @@ import {
   BatchType, ConsolidationBatch, ConsolidationRules, ConsolidationService,
 } from '../core/services/consolidation.service';
 import { PermissionsService } from '../core/services/permissions.service';
+import { TourService } from '../core/tour/tour.service';
 import { PHASE_LABELS, deadlineBadge, monthLabel } from '../core/einvoice/consolidation-grid';
 
 /**
@@ -25,6 +26,7 @@ export class ConsolidatedListComponent implements OnInit {
   private svc = inject(ConsolidationService);
   private router = inject(Router);
   readonly perms = inject(PermissionsService);
+  private readonly tour = inject(TourService);   // first-visit tips
 
   rules = signal<ConsolidationRules | null>(null);
   batches = signal<ConsolidationBatch[]>([]);
@@ -65,7 +67,7 @@ export class ConsolidatedListComponent implements OnInit {
   load() {
     this.loading.set(true);
     this.svc.list().subscribe({
-      next: (rows) => { this.batches.set(rows); this.loading.set(false); },
+      next: (rows) => { this.batches.set(rows); this.loading.set(false); this.tour.offer('consolidated'); },
       error: (e) => { this.loading.set(false); this.error.set(e.error?.message || 'Could not load consolidated batches.'); },
     });
   }

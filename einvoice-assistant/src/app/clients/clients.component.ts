@@ -5,6 +5,7 @@ import { Router, RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
+import { TourService } from '../core/tour/tour.service';
 import { LhdnCodePipe } from '../core/services/lhdn-code.pipe';
 import { AuthService } from '../core/services/auth.service';
 
@@ -89,6 +90,7 @@ export class ClientsComponent implements OnInit {
     readonly lhdn = inject(LhdnLookupService);
 
     private auth = inject(AuthService);
+    private readonly tour = inject(TourService);   // first-visit tips
 
     isAdmin = computed(() => {
         const role = this.auth.currentUser()?.role;
@@ -221,6 +223,7 @@ export class ClientsComponent implements OnInit {
                 this.clients.set(res.data.clients);
                 this.stats.set(res.data.stats);
                 this.loading.set(false);
+                this.tour.offer('clients');
             },
             error: () => { this.loading.set(false); this.error.set('Failed to load clients.'); }
         });

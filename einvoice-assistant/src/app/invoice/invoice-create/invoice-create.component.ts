@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, signal, computed, inject, ElementRef, DestroyRef, afterNextRender } from '@angular/core';
+import { Component, OnDestroy, OnInit, signal, computed, inject, ElementRef, DestroyRef, afterNextRender, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule, FormBuilder, FormArray, Validators, FormGroup } from '@angular/forms';
 import { positiveNumber } from '../../core/validators/lhdn.validators';
@@ -17,6 +17,7 @@ import {
   matchCounterparty, supplierDraftFromReceipt, buyerDraftFromReceipt, SUPPLIER_FIELD_KEYS,
 } from '../../core/einvoice/scenario';
 import { parseAddress } from '../../core/einvoice/address';
+import { TourService } from '../../core/tour/tour.service';
 import { AddClientComponent, ClientPrefill } from '../../clients/add-client.component';
 import SELF_BILLED_REASONS from '../../core/lhdn/self-billed-reasons.json';
 
@@ -242,7 +243,13 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   private navTimer: ReturnType<typeof setTimeout> | undefined;
   private static readonly SECTIONS = ['billing', 'general', 'items', 'payment', 'additional', 'attachments'];
 
+  private readonly tour = inject(TourService);
+
   constructor() {
+    // First visit to each step of the flow: a few tips on what is on screen.
+    // Pressing Point for the first time gets its own short guide.
+    effect(() => this.tour.offer(this.pointingField() ? 'invoice-pointing' : 'invoice-' + this.pageStep()));
+
     afterNextRender(() => {
       this.scroller = (this.host.nativeElement as HTMLElement).closest('.page-content') as HTMLElement | null;
       const target: HTMLElement | Window = this.scroller ?? window;

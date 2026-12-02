@@ -37,6 +37,7 @@
               <button
                 type="button"
                 class="nav-item nav-group-head"
+                [attr.data-tour]="'group-' + entry.id"
                 [class.child-active]="groupActive(entry)"
                 [attr.aria-expanded]="isGroupOpen(entry.id) && !sidebarCollapsed"
                 [attr.title]="sidebarCollapsed ? entry.label : null"
@@ -65,6 +66,7 @@
       <ng-template #navLink let-l let-child="child">
         <a
           class="nav-item"
+          [attr.data-tour]="l.path"
           [class.nav-child]="child"
           [class.nav-item-pending]="l.amber"
           [class.active]="isActive(l.path)"
@@ -157,6 +159,14 @@
             }
           </div>
 
+          <!-- ── Guided tour: replays the tips for this page (only where there are some) ── -->
+          @if (tour.pageTour()) {
+            <button class="topbar-icon-btn" data-tour="help" (click)="replayTour()"
+                    title="Show me around this page" aria-label="Show me around this page">
+              <span class="material-icons">help_outline</span>
+            </button>
+          }
+
           <!-- ── Notifications ────────────────────────────────── -->
           <div class="notif-wrap">
             <button class="topbar-icon-btn" (click)="toggleNotifications()">
@@ -225,6 +235,11 @@
       </main>
     </div>
   </div>
+}
+
+<!-- ══ FIRST-TIME TOUR — above everything ════════════════════════ -->
+@if (showShell()) {
+  <app-tour />
 }
 
 <!-- ══ LOGOUT MODAL — outside app-shell so position:fixed works ══ -->

@@ -8,6 +8,7 @@ import {
   EntryInput, Grouping, ScanResult,
 } from '../core/services/consolidation.service';
 import { PermissionsService } from '../core/services/permissions.service';
+import { TourService } from '../core/tour/tour.service';
 import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
 import {
   GridColumn, GridKey, PHASE_LABELS, applyCell, deadlineBadge, dayMonthLabel, gridColumns,
@@ -50,6 +51,7 @@ export class ConsolidatedBatchComponent implements OnInit {
   private http = inject(HttpClient);
   readonly perms = inject(PermissionsService);
   readonly lhdn = inject(LhdnLookupService);
+  private readonly tour = inject(TourService);   // first-visit tips
 
   id = 0;
   view = signal<BatchView | null>(null);
@@ -122,7 +124,7 @@ export class ConsolidatedBatchComponent implements OnInit {
   reload() {
     this.loading.set(true);
     this.svc.get(this.id).subscribe({
-      next: (v) => { this.setView(v); this.loading.set(false); },
+      next: (v) => { this.setView(v); this.loading.set(false); this.tour.offer('consolidated-batch'); },
       error: (e) => { this.loading.set(false); this.say('error', e.error?.message || 'Could not load this batch.'); },
     });
   }
