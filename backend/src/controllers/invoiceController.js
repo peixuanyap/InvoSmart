@@ -13,7 +13,7 @@ import {
   saveCredentials,
   deleteCredentials,
 } from "../services/lhdnCredentials.js";
-import { syncState } from "../jobs/lhdnStatusSync.js";
+import { syncState, applyVerdict } from "../jobs/lhdnStatusSync.js";
 import { VERDICT_SYNC_MINUTES, DOCUMENT_SYNC_MINUTES } from "../jobs/index.js";
 import { dashboardRange } from "../services/dashboardRange.js";
 import {
@@ -34,6 +34,10 @@ import {
 
 import { getClientByIdService } from "../models/clientModel.js";
 import pool from "../config/db.js";
+import { EVENTS, recordEvent, listEvents, describeChanges } from "../services/documentEvents.js";
+
+/** Who did it, for the document's history. */
+const actorOf = (req) => ({ id: req.user.id, name: req.user.name || null });
 import { buildUblFile, buildUblJson } from "../services/ublBuilder.js";
 import {
   signDocument,
@@ -248,7 +252,9 @@ export const getInvoiceById = async (req, res, next) => {
     if (!req.permissions?.can_view_history && invoice.created_by !== req.user.id) {
       return handleResponse(res, 403, "You can only open documents you created");
     }
-    handleResponse(res, 200, "Invoice retrieved", invoice);
+    // Its history, for the Activity list on the details page.
+    const events = await listEvents(invoice.id, req.user.company_id).catch(() => []);
+    handleResponse(res, 200, "Invoice retrieved", { ...invoice, events });
   } catch (err) {
     next(err);
   }
@@ -385,6 +391,14 @@ export const createInvoice = async (req, res, next) => {
     console.log(
       `✓ Invoice ${invoice.invoice_number} created by user ${req.user.id}`,
     );
+    await recordEvent({ invoiceId: invoice.id, companyId, event: EVENTS.CREATED, actor: actorOf(req),
+      note: initialStatus === "draft" ? "Saved as a draft" : null });
+    if (invoice.status === "pending") {
+      await recordEvent({ invoiceId: invoice.id, companyId, event: EVENTS.SENT_FOR_APPROVAL, actor: actorOf(req) });
+    } else if (invoice.status === "approved") {
+      await recordEvent({ invoiceId: invoice.id, companyId, event: EVENTS.APPROVED, actor: actorOf(req),
+        note: "Created by an admin, so approved straight away" });
+    }
     // Created straight into "pending" (staff pressing Submit on the form):
     // the approvers must hear about it, exactly as with Submit for approval.
     if (invoice.status === "pending") {
@@ -457,12 +471,21 @@ export const updateInvoice = async (req, res, next) => {
       `SELECT status FROM invoices WHERE id = $1 AND company_id = $2`,
       [invoiceId, companyId],
     );
+    // The document as it was, to record what this edit changed.
+    const beforeDoc = await getInvoiceByIdService(invoiceId, companyId).catch(() => null);
     const updated = await updateInvoiceService(
       invoiceId,
       companyId,
       { ...req.body, userRole: req.user.role },
       req.user.id,
     );
+    const afterDoc = await getInvoiceByIdService(invoiceId, companyId).catch(() => null);
+    await recordEvent({ invoiceId, companyId, event: EVENTS.EDITED, actor: actorOf(req),
+      changes: describeChanges(beforeDoc, afterDoc) });
+    if (updated?.status === "pending" && before.rows[0]?.status !== "pending") {
+      await recordEvent({ invoiceId, companyId, event: EVENTS.SENT_FOR_APPROVAL, actor: actorOf(req),
+        note: ["approved", "rejected"].includes(before.rows[0]?.status) ? "Edited, so it needs approval again" : null });
+    }
     // An edit that puts the document (back) into the approval queue tells the
     // approvers; editing one that is already waiting does not repeat it.
     if (updated?.status === "pending" && before.rows[0]?.status !== "pending") {
@@ -511,6 +534,7 @@ export const cancelInvoice = async (req, res, next) => {
         400,
         "Invoice cannot be cancelled (already submitted, validated, or not found)",
       );
+    await recordEvent({ invoiceId: cancelled.id, companyId: req.user.company_id, event: EVENTS.CANCELLED, actor: actorOf(req) });
     handleResponse(res, 200, "Invoice cancelled", cancelled);
   } catch (err) {
     next(err);
@@ -530,6 +554,7 @@ export const submitForApproval = async (req, res, next) => {
         400,
         "Invoice cannot be submitted (not in draft state, or not found)",
       );
+    await recordEvent({ invoiceId: submitted.id, companyId: req.user.company_id, event: EVENTS.SENT_FOR_APPROVAL, actor: actorOf(req) });
     // Fire-and-forget: a notification failure must not undo the submission.
     notifyInvoiceSubmittedForApproval(submitted, req.user.id, req.user.name);
 
@@ -553,10 +578,11 @@ export const approveInvoice = async (req, res, next) => {
         400,
         "Invoice cannot be approved (not pending approval, already approved, or not found)",
       );
+    await recordEvent({ invoiceId: approved.id, companyId: req.user.company_id, event: EVENTS.APPROVED, actor: actorOf(req) });
     notifyInvoiceApproved(approved, req.user.id, req.user.name);
 
     // Invoice Defaults → "Auto-validate upon approval": send it to LHDN now.
-    const lhdn = await autoSubmitAfterApproval(approved.id, req.user.company_id);
+    const lhdn = await autoSubmitAfterApproval(approved.id, req.user.company_id, actorOf(req));
     handleResponse(
       res,
       200,
@@ -576,7 +602,7 @@ export const approveInvoice = async (req, res, next) => {
  * submission leaves the document approved, or "rejected" with LHDN's reasons,
  * exactly as pressing Submit to LHDN would.
  */
-export const autoSubmitAfterApproval = async (invoiceId, companyId) => {
+export const autoSubmitAfterApproval = async (invoiceId, companyId, actor = null) => {
   const { rows } = await pool.query(`SELECT invoice_settings FROM companies WHERE id = $1`, [companyId]);
   if (rows[0]?.invoice_settings?.autoValidateLhdn === false) return null;
   if (!(await resolveCredentials(companyId).catch(() => null))) {
@@ -588,7 +614,7 @@ export const autoSubmitAfterApproval = async (invoiceId, companyId) => {
   }
   try {
     const invoice = await loadInvoiceForUbl(invoiceId, companyId);
-    const r = await submitApprovedInvoice(invoice);
+    const r = await submitApprovedInvoice(invoice, { actor, note: "Sent automatically on approval" });
     if (r.outcome === "invalid_local") {
       return { outcome: "invalid_local", errors: r.errors,
         message: `Approved, but not sent to LHDN: fix ${r.errors.length} issue${r.errors.length === 1 ? "" : "s"} first.` };
@@ -627,6 +653,8 @@ export const rejectInvoice = async (req, res, next) => {
         400,
         "Invoice not found or is not in pending state",
       );
+    await recordEvent({ invoiceId: rejected.id, companyId: req.user.company_id, event: EVENTS.REJECTED, actor: actorOf(req),
+      note: reason || null });
     notifyInvoiceRejected(rejected, reason, req.user.id, req.user.name);
 
     handleResponse(res, 200, "Invoice rejected", rejected);
@@ -648,6 +676,7 @@ export const resubmitInvoice = async (req, res, next) => {
         400,
         "Invoice cannot be resubmitted (not in rejected state, or not found)",
       );
+    await recordEvent({ invoiceId: resubmitted.id, companyId: req.user.company_id, event: EVENTS.REOPENED, actor: actorOf(req) });
     handleResponse(res, 200, "Invoice reset to draft for editing", resubmitted);
   } catch (err) {
     next(err);
@@ -670,7 +699,7 @@ export const submitInvoiceToLhdn = async (req, res, next) => {
         400,
         `Invoice must be in 'approved' status to submit to LHDN (current: ${invoice.status})`,
       );
-    const result = await submitApprovedInvoice(invoice);
+    const result = await submitApprovedInvoice(invoice, { actor: actorOf(req) });
 
     if (result.outcome === "invalid_local") {
       return handleResponse(
@@ -734,7 +763,18 @@ export const getLhdnDocumentDetails = async (req, res, next) => {
       );
 
     const details = await getDocumentDetails(invoice.lhdn_uuid);
-    handleResponse(res, 200, "LHDN document details retrieved", details);
+    // Still "submitted" here but LHDN has decided (the background sync only
+    // follows the last 7 days): record LHDN's verdict now.
+    let recorded = false;
+    if (invoice.status === "submitted") {
+      recorded = await applyVerdict(
+        { id: invoice.id, company_id: invoice.company_id, invoice_number: invoice.invoice_number,
+          lhdn_uuid: invoice.lhdn_uuid, consolidation_batch_id: invoice.consolidation_batch_id,
+          created_by: invoice.created_by, type_code: invoice.type_code },
+        details,
+      );
+    }
+    handleResponse(res, 200, "LHDN document details retrieved", { ...details, recorded });
   } catch (err) {
     next(err);
   }

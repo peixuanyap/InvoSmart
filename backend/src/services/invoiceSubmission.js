@@ -7,6 +7,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import pool from "../config/db.js";
+import { EVENTS, recordEvent } from "./documentEvents.js";
 import {
   getInvoiceByIdService,
   updateInvoiceLhdnStatusService,
@@ -108,6 +109,7 @@ export const recordLhdnInvalid = async (invoice, uuid, fallbackMessage = "") => 
       WHERE id = $1`,
     [invoice.id, uuid || null, JSON.stringify(reasons), batchOwned, `Rejected by LHDN: ${message}`.slice(0, 2000)],
   );
+  await recordEvent({ invoiceId: invoice.id, companyId: invoice.company_id, event: EVENTS.LHDN_INVALID, note: message });
   // No actorId: this is LHDN's verdict, not a person's action, so even the
   // user who pressed Submit is told.
   notifyLhdnRejected(invoice, message);
@@ -129,6 +131,8 @@ export const recordLhdnValid = async (invoice, { uuid, longId = null, validatedA
             rejection_reason = NULL, updated_at = NOW() WHERE id = $1`,
     [invoice.id],
   );
+  await recordEvent({ invoiceId: invoice.id, companyId: invoice.company_id, event: EVENTS.LHDN_VALIDATED,
+    at: validatedAt || null });
   notifyLhdnValidated(invoice, uuid);
 };
 
@@ -140,7 +144,7 @@ export const recordLhdnValid = async (invoice, { uuid, longId = null, validatedA
  *   { outcome: 'rejected', message, lhdnError }       — LHDN said Invalid
  *   { outcome: 'validated' | 'submitted', uuid, longId, submissionUid, dateTimeValidated }
  */
-export const submitApprovedInvoice = async (invoice) => {
+export const submitApprovedInvoice = async (invoice, { actor = null, note = null } = {}) => {
   // Validate locally before spending an LHDN submission slot. A rejected
   // document still occupies a slot and appears in the taxpayer's audit trail,
   // so format errors are caught here rather than round-tripped.
@@ -155,6 +159,10 @@ export const submitApprovedInvoice = async (invoice) => {
   }
 
   const { submissionUid, uuid, signed } = await submitDocument(invoice);
+  await recordEvent({
+    invoiceId: invoice.id, companyId: invoice.company_id, event: EVENTS.SUBMITTED_TO_LHDN, actor,
+    note: [note, signed ? "Digitally signed (version 1.1)" : null].filter(Boolean).join(". ") || null,
+  });
   // A signed document went out as version 1.1 whatever the row said.
   if (signed && String(invoice.version) !== "1.1") {
     await pool.query(`UPDATE invoices SET version = '1.1' WHERE id = $1`, [invoice.id]);
@@ -282,6 +290,8 @@ export const cancelInLhdn = async (invoice, reason, actor = null) => {
       [invoice.consolidation_batch_id, `Cancelled in MyInvois: ${text.slice(0, 250)}`],
     );
   }
+  await recordEvent({ invoiceId: invoice.id, companyId: invoice.company_id, event: EVENTS.LHDN_CANCELLED,
+    actor: actor ? { id: actor.id, name: actor.name || null } : null, note: text });
   notifyLhdnCancelled(invoice, text, actor?.id ?? null, actor?.name ?? null);
   return rows[0];
 };

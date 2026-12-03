@@ -20,7 +20,7 @@ export const requireAuth = async (req, res, next) => {
         // It does NOT know the user was deactivated after the token
         // was issued. We must hit the DB to verify current status.
         const result = await pool.query(
-            `SELECT u.id, u.role, u.company_id, u.is_active,
+            `SELECT u.id, u.name, u.role, u.company_id, u.is_active,
                     (u.company_id IS NULL OR EXISTS (
                         SELECT 1 FROM users o
                          WHERE o.company_id = u.company_id AND o.role = 'super_admin' AND o.is_active = TRUE
@@ -53,7 +53,7 @@ export const requireAuth = async (req, res, next) => {
         // Role and company come from the database, not from the token: a user
         // who was demoted (or moved) loses the old access at once instead of
         // keeping it until the token expires.
-        req.user = { ...decoded, role: user.role, company_id: user.company_id };
+        req.user = { ...decoded, name: user.name, role: user.role, company_id: user.company_id };
         // Everything this request does with LHDN uses this company's own
         // MyInvois credentials (services/lhdnCredentials.js).
         runAsCompany(user.company_id, () => next());

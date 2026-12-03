@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { DocumentEvent } from '../einvoice/document-timeline';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
@@ -123,6 +124,11 @@ export interface InvoiceDetail {
   approved_by: number | null;
   created_at: string;
   updated_at: string;
+  pending_since?: string | null;      // last sent for approval
+  approved_at?: string | null;
+  lhdn_cancelled_at?: string | null;
+  /** Its history, oldest first (GET /api/invoices/:id). */
+  events?: DocumentEvent[];
   original_invoice_id: number | null;
   original_invoice_uuid: string | null;
 
@@ -560,6 +566,8 @@ export interface LhdnDocumentDetails {
   status?: string;
   dateTimeReceived?: string;
   dateTimeValidated?: string;
+  /** True when this lookup also recorded LHDN's verdict (the page should reload). */
+  recorded?: boolean;
   validationResults?: {
     status?: string;
     validationSteps?: { name?: string; status?: string; error?: unknown }[];
