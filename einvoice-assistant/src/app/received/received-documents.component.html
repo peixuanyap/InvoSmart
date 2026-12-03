@@ -3,7 +3,8 @@
     <div>
       <h1 class="page-title">Received e-Invoices</h1>
       <p class="page-sub">
-        Documents your suppliers submitted with your TIN as the buyer. You can reject one within 72 hours of validation.
+        e-Invoices, credit, debit and refund notes your suppliers issued to you, and self-billed documents your customers issued for you.
+        You can reject one within 72 hours of validation.
         After that, ask the supplier for a credit, debit or refund note.
       </p>
     </div>
@@ -32,13 +33,13 @@
       <div class="table-scroll">
         <table class="tbl">
           <thead>
-            <tr><th>Supplier</th><th>Document</th><th>Type</th><th class="num">Total (RM)</th><th>Validated</th><th>Status</th><th></th></tr>
+            <tr><th>From</th><th>Document</th><th>Type</th><th class="num">Total (RM)</th><th>Validated</th><th>Status</th><th></th></tr>
           </thead>
           <tbody>
             @for (d of docs(); track d.uuid) {
-              <tr>
+              <tr class="row-link" (click)="open(d)">
                 <td><strong>{{ d.supplier_name || '—' }}</strong><div class="muted">{{ d.supplier_tin }}</div></td>
-                <td>{{ d.internal_id || '—' }}<div class="muted" style="font-size:0.7rem">{{ d.uuid }}</div></td>
+                <td><a class="doc-link" [routerLink]="['/received', d.uuid]" (click)="$event.stopPropagation()">{{ d.internal_id || 'View' }}</a><div class="muted" style="font-size:0.7rem">{{ d.uuid }}</div></td>
                 <td>{{ d.type_name || '—' }}</td>
                 <td class="num">{{ d.total != null ? (d.total | number:'1.2-2') : '—' }}</td>
                 <td>{{ d.validated_at ? (d.validated_at | date:'d MMM y, h:mm a') : '—' }}</td>
@@ -50,7 +51,7 @@
                     <span class="badge" [class]="d.status === 'Valid' ? 'badge badge-validated' : 'badge badge-cancelled'">{{ d.status }}</span>
                   }
                 </td>
-                <td>
+                <td (click)="$event.stopPropagation()">
                   @if (d.can_reject && perms.canApproveInvoices()) {
                     <button type="button" class="btn-danger" data-tour="recv-reject" (click)="openReject(d)">
                       <span class="material-icons">block</span> Reject · {{ hoursLeft(d) }}h left

@@ -53,6 +53,7 @@ export const routes: Routes = [
     { path: 'consolidated/:id', canActivate: [authGuard, permission('can_view_history')], loadComponent: () => import('./consolidated/consolidated-batch.component').then(m => m.ConsolidatedBatchComponent) },
 
     { path: 'received', canActivate: [authGuard, permission('can_view_history')], loadComponent: () => import('./received/received-documents.component').then(m => m.ReceivedDocumentsComponent) },
+    { path: 'received/:uuid', canActivate: [authGuard, permission('can_view_history')], loadComponent: () => import('./received/received-document-details.component').then(m => m.ReceivedDocumentDetailsComponent) },
 
     { path: 'profile', canActivate: [authGuard], loadComponent: () => import('./profile/profile.component').then(m => m.ProfileComponent) },
 

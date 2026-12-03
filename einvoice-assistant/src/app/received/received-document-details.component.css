@@ -1,0 +1,15 @@
+/* received-document-details.component.css
+   Layout, buttons, sheet, sidebar and notices come from
+   ../invoice/invoice-details/invoice-details.component.css (loaded first).
+   Only what a received document has on top lives here. */
+
+a.btn { text-decoration: none; }
+
+/* When the sender's document cannot be laid out (XML, or not available yet) */
+.sheet-empty {
+  padding: 24px 0 4px;
+  font-size: 0.83rem;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+.sheet-empty strong { color: var(--text-1); }

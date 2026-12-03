@@ -1,0 +1,252 @@
+<!-- received-document-details.component.html: a document another business issued to this company.
+     Same layout and styles as the invoice details page (invoice-details.component.css). -->
+<div class="page">
+
+  @if (loading()) {
+    <div class="state-msg">Loading the document from MyInvois…</div>
+  } @else if (error()) {
+    <div class="topbar">
+      <button type="button" class="back-link" (click)="goBack()">
+        <span class="material-icons">arrow_back</span><span>Received</span>
+      </button>
+    </div>
+    <div class="state-msg is-error">{{ error() }}</div>
+  } @else if (doc(); as r) {
+
+    <!-- Top Breadcrumb & Actions -->
+    <div class="topbar">
+      <button type="button" class="back-link" (click)="goBack()">
+        <span class="material-icons">arrow_back</span>
+        <span>Received</span>
+      </button>
+
+      <div class="actions">
+        @if (r.validation_link) {
+          <a class="btn" [href]="r.validation_link" target="_blank" rel="noopener">View in MyInvois</a>
+        }
+        @if (r.format) {
+          <button type="button" class="btn" [disabled]="downloading()" (click)="download()">
+            {{ downloading() ? 'Downloading…' : 'Download ' + (r.format === 'xml' ? 'XML' : 'JSON') }}
+          </button>
+        }
+      </div>
+    </div>
+
+    <!-- What has happened to it, and what the company can still do -->
+    @if (r.status === 'Cancelled') {
+      <div class="notice">
+        <strong>{{ fromName() }} cancelled this document.</strong>
+        It is no longer valid in MyInvois; do not pay or claim it.
+      </div>
+    } @else if (r.reject_requested_at) {
+      <div class="notice is-warn">
+        <strong>You asked {{ fromName() }} to cancel it</strong> on {{ r.reject_requested_at | date:'d MMM y, h:mm a' }}.
+        Reason: {{ r.reject_reason || 'not given' }}. It stays valid until they cancel it.
+      </div>
+    }
+
+    @if (notice(); as n) {
+      <div class="notice" [class.is-ok]="n.tone === 'ok'" [class.is-danger]="n.tone === 'error'">
+        <div class="notice-row">
+          <span>{{ n.text }}</span>
+          <button type="button" class="icon-btn" (click)="notice.set(null)" aria-label="Dismiss">
+            <span class="material-icons">close</span>
+          </button>
+        </div>
+      </div>
+    }
+
+    <div class="layout">
+
+      <!-- Left: the document as the sender submitted it -->
+      <div class="sheet">
+        <div class="sheet-header">
+          <div>
+            <div class="doc-type">{{ d()?.typeName || r.type_name || 'e-Invoice' }} from {{ fromName() }}</div>
+            <h1 class="doc-title">{{ title() }}</h1>
+            <div class="doc-meta">
+              @if (r.issued_at) { Issued {{ r.issued_at | date:'d MMM y, h:mm a' }} }
+              @if (d()?.reference) { · For {{ d()!.reference }} }
+            </div>
+          </div>
+          <div class="sheet-header-right">
+            <span class="badge" [class]="statusClass(r.status)">{{ r.reject_requested_at ? 'Rejection requested' : r.status }}</span>
+            <div class="hero-amount">{{ money(d()?.totals?.payable ?? r.total) }}</div>
+          </div>
+        </div>
+
+        @if (!d()) {
+          <div class="sheet-empty">
+            @if (r.format === 'xml') {
+              <strong>{{ fromName() }} submitted this document as XML.</strong>
+              Download it to read every field, or open it in MyInvois.
+            } @else {
+              <strong>LHDN has not made the full document available yet.</strong>
+              Try again in a few minutes, or open it in MyInvois.
+            }
+          </div>
+        } @else {
+          <!-- Parties -->
+          <div class="parties">
+            @for (p of parties(); track p.role) {
+              <div class="party">
+                <div class="label">{{ p.role }}</div>
+                <div class="party-name">{{ p.v?.name || '—' }}</div>
+                <div class="party-line">{{ p.v?.address || '—' }}</div>
+                <div class="party-ids">
+                  @if (p.v?.tin) { <span>TIN {{ p.v!.tin }}</span> }
+                  @if (p.v?.registration) { <span>{{ p.v!.registrationType || 'Reg' }} {{ p.v!.registration }}</span> }
+                  @if (p.v?.sst) { <span>SST {{ p.v!.sst }}</span> }
+                </div>
+                @if (p.v?.email || p.v?.phone) {
+                  <div class="party-line">{{ p.v?.email || '' }}{{ p.v?.email && p.v?.phone ? ' · ' : '' }}{{ p.v?.phone || '' }}</div>
+                }
+              </div>
+            }
+          </div>
+
+          <!-- Line Items -->
+          <div class="table-wrap">
+            <table class="items">
+              <thead>
+                <tr>
+                  <th>Description</th>
+                  <th class="num">Qty</th>
+                  <th class="num">Unit price</th>
+                  <th class="num">Discount</th>
+                  <th>Tax</th>
+                  <th class="num">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (line of d()!.lines; track $index) {
+                  <tr>
+                    <td>
+                      <div class="item-title">{{ line.description || '—' }}</div>
+                      @if (line.classification) { <div class="item-sub">{{ line.classification | lhdnCode:'classification' }}</div> }
+                    </td>
+                    <td class="num">{{ qty(line.quantity, line.unit) }}</td>
+                    <td class="num">{{ money(line.unitPrice) }}</td>
+                    <td class="num">{{ line.discount ? money(line.discount) : '—' }}</td>
+                    <td>
+                      @if (line.taxType) { {{ line.taxTypeName }}{{ line.taxRate != null ? ' ' + line.taxRate + '%' : '' }} }
+                      @else { — }
+                    </td>
+                    <td class="num strong">{{ money(line.subtotal) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Payment & totals -->
+          <div class="sheet-bottom">
+            <div class="remarks-col">
+              <div class="label">Payment mode</div>
+              <p>{{ d()!.paymentMode | lhdnCode:'paymentMode' }}</p>
+              @if (d()!.paymentTerms) {
+                <div class="label" style="margin-top: 14px">Payment terms</div>
+                <p>{{ d()!.paymentTerms }}</p>
+              }
+            </div>
+
+            <div class="totals-col">
+              <div class="tot-row"><span>Subtotal</span><span>{{ money(d()!.totals.excludingTax) }}</span></div>
+              <div class="tot-row">
+                <span>Discount</span>
+                <span>{{ (d()!.totals.discount || 0) > 0 ? '−' + money(d()!.totals.discount) : '—' }}</span>
+              </div>
+              <div class="tot-row">
+                <span>Charges</span>
+                <span>{{ (d()!.totals.charges || 0) > 0 ? money(d()!.totals.charges) : '—' }}</span>
+              </div>
+              <div class="tot-row"><span>Tax</span><span>{{ money(d()!.totals.tax) }}</span></div>
+              <div class="tot-row"><span>Rounding</span><span>{{ d()!.totals.rounding ? money(d()!.totals.rounding) : '—' }}</span></div>
+              <div class="tot-grand"><span>Total ({{ d()!.currency }})</span><span>{{ money(d()!.totals.payable) }}</span></div>
+            </div>
+          </div>
+
+          @if (d()!.taxes.length) {
+            <div class="sheet-extra">
+              <div class="label">Tax summary</div>
+              <div class="extra-list">
+                @for (t of d()!.taxes; track $index) {
+                  <div class="extra-row"><span>{{ t.name }} on {{ money(t.taxable) }}</span><span>{{ money(t.amount) }}</span></div>
+                }
+              </div>
+            </div>
+          }
+        }
+      </div>
+
+      <!-- Right: LHDN, the 72-hour window, document details -->
+      <aside class="sidebar">
+        <section class="side-card">
+          <div class="side-card-head">
+            <span class="side-card-title">LHDN MyInvois</span>
+            <span class="lhdn-chip" [class.is-valid]="r.status === 'Valid'">{{ r.status }}</span>
+          </div>
+
+          <div class="kv-rows">
+            <div class="kv-stack">
+              <span class="kv-k">UUID</span>
+              <span class="kv-v uuid">{{ r.uuid }}</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-k">Validated at</span>
+              <span class="kv-v">{{ r.validated_at ? (r.validated_at | date:'d MMM y, h:mm a') : '—' }}</span>
+            </div>
+          </div>
+
+          @if (r.status === 'Valid' && !r.reject_requested_at) {
+            <div class="window-box">
+              @if (r.can_reject) {
+                <div class="window-head">{{ hoursLeft() }} hours left to reject</div>
+                <p class="window-sub">
+                  If something is wrong, ask {{ fromName() }} to cancel it before {{ r.reject_closes_at | date:'d MMM, h:mm a' }}.
+                  After that, only they can correct it, with a credit, debit or refund note.
+                </p>
+
+                @if (!showReject() && perms.canApproveInvoices()) {
+                  <button type="button" class="btn btn-danger full" (click)="showReject.set(true)">Reject</button>
+                }
+
+                @if (showReject()) {
+                  <textarea class="textarea" rows="2" maxlength="300" [(ngModel)]="reason"
+                            placeholder="Reason (the sender sees this), e.g. Wrong quantity billed"></textarea>
+                  <div class="window-btns">
+                    <button type="button" class="btn" (click)="showReject.set(false)">Keep</button>
+                    <button type="button" class="btn btn-danger" [disabled]="!reason.trim() || rejecting()" (click)="confirmReject()">
+                      {{ rejecting() ? 'Sending…' : 'Request rejection' }}
+                    </button>
+                  </div>
+                }
+              } @else {
+                <div class="window-head">72-hour window closed</div>
+                <p class="window-sub">If something is wrong, ask {{ fromName() }} for a credit, debit or refund note.</p>
+              }
+            </div>
+          }
+        </section>
+
+        <section class="side-card">
+          <div class="side-card-head">
+            <span class="side-card-title">Document details</span>
+          </div>
+          <div class="kv-rows">
+            <div class="kv-row"><span class="kv-k">Document type</span><span class="kv-v">{{ d()?.typeName || r.type_name || '—' }}</span></div>
+            @if (d()?.reference) {
+              <div class="kv-row"><span class="kv-k">Original document</span><span class="kv-v">{{ d()!.reference }}</span></div>
+            }
+            <div class="kv-row"><span class="kv-k">Currency</span><span class="kv-v">{{ d()?.currency || 'MYR' }}</span></div>
+            @if (d()?.exchangeRate && d()?.currency !== 'MYR') {
+              <div class="kv-row"><span class="kv-k">Exchange rate</span><span class="kv-v">{{ d()!.exchangeRate }}</span></div>
+            }
+            <div class="kv-row"><span class="kv-k">Digitally signed</span><span class="kv-v">{{ d()?.signed ? 'Yes' : 'No' }}</span></div>
+            <div class="kv-row"><span class="kv-k">Reject by</span><span class="kv-v">{{ r.reject_closes_at ? (r.reject_closes_at | date:'d MMM y, h:mm a') : '—' }}</span></div>
+          </div>
+        </section>
+      </aside>
+    </div>
+  }
+</div>

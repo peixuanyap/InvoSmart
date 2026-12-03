@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
 import { ReceivedDocument, ReceivedDocumentsService } from '../core/services/received-documents.service';
 import { PermissionsService } from '../core/services/permissions.service';
 import { TourService } from '../core/tour/tour.service';
@@ -14,14 +15,21 @@ import { TourService } from '../core/tour/tour.service';
 @Component({
   selector: 'app-received-documents',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './received-documents.component.html',
   styleUrls: ['../consolidated/consolidated.css'],
+  styles: [`
+    .row-link { cursor: pointer; }
+    .row-link:hover td { background: var(--gray-50, #f9fafb); }
+    .doc-link { color: var(--purple, #7c3aed); font-weight: 600; text-decoration: none; }
+    .doc-link:hover { text-decoration: underline; }
+  `],
 })
 export class ReceivedDocumentsComponent implements OnInit {
   private svc = inject(ReceivedDocumentsService);
   readonly perms = inject(PermissionsService);
   private readonly tour = inject(TourService);   // first-visit tips
+  private readonly router = inject(Router);
 
   docs = signal<ReceivedDocument[]>([]);
   configured = signal(true);
@@ -32,15 +40,20 @@ export class ReceivedDocumentsComponent implements OnInit {
   reason = '';
   saving = signal(false);
 
-  ngOnInit() { this.load(true); }
+  // Opening the page checks MyInvois quietly; the Refresh button says what happened.
+  ngOnInit() { this.load(true, false); }
 
-  load(refresh = false) {
+  load(refresh = false, announce = refresh) {
     this.loading.set(true);
     this.svc.list(refresh).subscribe({
       next: (res) => {
         this.loading.set(false);
         this.docs.set(res.data.documents);
         this.configured.set(res.data.lhdnConfigured);
+        // Say what the refresh did: checked LHDN, or LHDN was asked too recently.
+        if (announce && res.data.lhdnConfigured && (res.data.refreshed || res.data.waitMinutes)) {
+          this.message.set({ tone: res.data.refreshed ? 'ok' : 'info', text: res.message });
+        }
         this.tour.offer('received');
       },
       error: (e) => { this.loading.set(false); this.message.set({ tone: 'error', text: e.error?.message || 'Could not load received documents.' }); },
@@ -51,6 +64,8 @@ export class ReceivedDocumentsComponent implements OnInit {
     if (!d.reject_closes_at) return 0;
     return Math.max(0, Math.round((new Date(d.reject_closes_at).getTime() - Date.now()) / 36e5));
   }
+
+  open(d: ReceivedDocument) { this.router.navigate(['/received', d.uuid]); }
 
   openReject(d: ReceivedDocument) { this.rejecting.set(d); this.reason = ''; }
 

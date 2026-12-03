@@ -4,9 +4,10 @@
 // after that the supplier has to issue a credit, debit or refund note.
 
 import pool from '../config/db.js';
-import { rejectDocument } from '../services/lhdnService.js';
+import { rejectDocument, getDocument } from '../services/lhdnService.js';
+import { summarizeUblJson, documentFormat, validationLink } from '../services/receivedDocumentView.js';
 import { syncReceivedDocumentsFor } from '../jobs/lhdnStatusSync.js';
-import { resolveCredentials } from '../services/lhdnCredentials.js';
+import { resolveCredentials, environmentOf } from '../services/lhdnCredentials.js';
 import { LHDN_WINDOW_HOURS } from '../services/invoiceSubmission.js';
 
 const handleResponse = (res, statusCode, message, data = null) =>
@@ -30,13 +31,20 @@ const withWindow = (d, now = Date.now()) => {
 export const listReceived = async (req, res, next) => {
   try {
     let refreshed = false;
+    let found = 0;
+    let waitMinutes = 0;
     const companyId = req.user.company_id;
     // Connected = this company's owner saved its MyInvois credentials.
     const configured = Boolean(await resolveCredentials(companyId));
-    if (req.query.refresh === 'true' && configured && Date.now() - (lastRefresh.get(companyId) || 0) > REFRESH_EVERY_MS) {
-      lastRefresh.set(companyId, Date.now());
-      await syncReceivedDocumentsFor(companyId);
-      refreshed = true;
+    if (req.query.refresh === 'true' && configured) {
+      const since = Date.now() - (lastRefresh.get(companyId) || 0);
+      if (since > REFRESH_EVERY_MS) {
+        lastRefresh.set(companyId, Date.now());
+        found = await syncReceivedDocumentsFor(companyId);
+        refreshed = true;
+      } else {
+        waitMinutes = Math.ceil((REFRESH_EVERY_MS - since) / 60000);
+      }
     }
     const { rows } = await pool.query(
       `SELECT id, uuid, long_id, internal_id, type_name, supplier_name, supplier_tin,
@@ -46,10 +54,81 @@ export const listReceived = async (req, res, next) => {
         ORDER BY validated_at DESC NULLS LAST, id DESC LIMIT 200`,
       [req.user.company_id],
     );
-    handleResponse(res, 200, refreshed ? 'Refreshed from MyInvois' : 'Received documents', {
-      documents: rows.map((d) => withWindow(d)),
-      lhdnConfigured: configured,
+    handleResponse(res, 200,
+      refreshed
+        ? `Checked MyInvois: ${found} received document${found === 1 ? '' : 's'} in the last 7 days.`
+        : waitMinutes
+          ? `MyInvois was checked less than 5 minutes ago (LHDN limits this). Try Refresh again in ${waitMinutes} minute${waitMinutes === 1 ? '' : 's'}.`
+          : 'Received documents',
+      {
+        documents: rows.map((d) => withWindow(d)),
+        lhdnConfigured: configured,
+        refreshed,
+        waitMinutes,
+      });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/** This company's received document, with the supplier's full document (fetched from LHDN once). */
+const loadWithDocument = async (companyId, uuid) => {
+  const { rows: [doc] } = await pool.query(
+    `SELECT * FROM received_documents WHERE company_id = $1 AND uuid = $2`, [companyId, uuid]);
+  if (!doc) return null;
+  if (!doc.raw_document) {
+    // Get Document (raw): the buyer may read it once it is Valid or Cancelled.
+    const lhdn = await getDocument(doc.uuid);
+    const raw = typeof lhdn?.document === 'string' ? lhdn.document : JSON.stringify(lhdn?.document ?? null);
+    if (lhdn?.document) {
+      const { rows: [upd] } = await pool.query(
+        `UPDATE received_documents
+            SET raw_document = $3, raw_fetched_at = NOW(),
+                long_id = COALESCE(long_id, $4), status = COALESCE($5, status)
+          WHERE company_id = $1 AND uuid = $2 RETURNING *`,
+        [companyId, doc.uuid, raw, lhdn.longId || null, lhdn.status || null]);
+      return upd;
+    }
+  }
+  return doc;
+};
+
+// ── GET /api/received-documents/:uuid ─────────────────────────────────────────
+// The supplier's document, laid out for the details page.
+export const getReceived = async (req, res, next) => {
+  try {
+    const doc = await loadWithDocument(req.user.company_id, req.params.uuid);
+    if (!doc) return handleResponse(res, 404, 'Document not found');
+    const creds = await resolveCredentials(req.user.company_id);
+    const format = doc.raw_document ? documentFormat(doc.raw_document) : null;
+    const { raw_document, ...row } = doc;
+    handleResponse(res, 200, 'Received document', {
+      ...withWindow(row),
+      format,
+      details: format === 'json' ? summarizeUblJson(raw_document) : null,
+      validation_link: validationLink(environmentOf(creds?.baseUrl), doc.uuid, doc.long_id),
     });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── GET /api/received-documents/:uuid/download ────────────────────────────────
+// The document exactly as the supplier submitted it (JSON or XML).
+export const downloadReceived = async (req, res, next) => {
+  try {
+    const doc = await loadWithDocument(req.user.company_id, req.params.uuid);
+    if (!doc) return handleResponse(res, 404, 'Document not found');
+    if (!doc.raw_document) return handleResponse(res, 404, 'LHDN has not made this document available yet');
+    const format = documentFormat(doc.raw_document);
+    const name = String(doc.internal_id || doc.uuid).replace(/[^\w.-]+/g, '_');
+    let body = doc.raw_document;
+    if (format === 'json') {
+      try { body = JSON.stringify(JSON.parse(body), null, 2); } catch { /* keep as received */ }
+    }
+    res.setHeader('Content-Type', format === 'xml' ? 'application/xml; charset=utf-8' : 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}.${format}"`);
+    res.send(body);
   } catch (err) {
     next(err);
   }
@@ -83,7 +162,8 @@ export const rejectReceived = async (req, res, next) => {
         WHERE company_id = $1 AND uuid = $2 RETURNING *`,
       [req.user.company_id, doc.uuid, reason.slice(0, 300)],
     );
-    handleResponse(res, 200, 'Rejection requested. The document stays valid until the supplier cancels it.', withWindow(upd.rows[0]));
+    const { raw_document, ...row } = upd.rows[0];
+    handleResponse(res, 200, 'Rejection requested. The document stays valid until the supplier cancels it.', withWindow(row));
   } catch (err) {
     next(err);
   }

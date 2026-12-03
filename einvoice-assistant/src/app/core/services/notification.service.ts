@@ -146,6 +146,8 @@ export class NotificationService {
       lhdn_rejected: 'error',
       lhdn_pending: 'schedule',
       lhdn_cancelled: 'block',
+      document_received: 'move_to_inbox',
+      received_cancelled: 'block',
       adjustment_created: 'note_add',
       user_joined: 'person_add',
       ownership_transferred: 'admin_panel_settings',

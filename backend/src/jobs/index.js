@@ -7,7 +7,7 @@ import { runVerdictSync, runDocumentSync } from './lhdnStatusSync.js';
 
 const MINUTE = 60 * 1000;
 export const VERDICT_SYNC_MINUTES = 2;
-export const DOCUMENT_SYNC_MINUTES = 15;
+export const DOCUMENT_SYNC_MINUTES = 10;
 
 const safely = (name, fn) => async () => {
   try {
@@ -22,7 +22,8 @@ export const startBackgroundJobs = () => {
   const reminders = safely('consolidationReminders', runConsolidationReminders);
   // Verdicts for documents LHDN is still validating: every 2 minutes, so a
   // late Valid/Invalid reaches the user quickly. Everything read through Get
-  // Recent Documents (rate-limited by LHDN): every 15 minutes.
+  // Recent Documents (LHDN suggests at most 12 calls a minute): every 10
+  // minutes, two calls per connected company (sent and received).
   const verdicts = safely('lhdnVerdictSync', runVerdictSync);
   const documents = safely('lhdnDocumentSync', runDocumentSync);
   setTimeout(reminders, MINUTE);

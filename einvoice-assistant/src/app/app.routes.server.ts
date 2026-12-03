@@ -9,6 +9,7 @@ const CLIENT_ROUTES = [
   'refunds/:id', 'refunds/:id/edit',
   'clients/:id/edit',
   'consolidated/:id',
+  'received/:uuid',
   'capture/:token',
 ];
 

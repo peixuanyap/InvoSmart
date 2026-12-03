@@ -31,6 +31,10 @@ export const NOTIFY = {
   LHDN_CANCELLED: "lhdn_cancelled",
   LHDN_REJECTION_REQUESTED: "lhdn_rejection_requested",
 
+  // Received from suppliers (MyInvois "Received")
+  DOCUMENT_RECEIVED: "document_received",
+  RECEIVED_CANCELLED: "received_cancelled",
+
   // Consolidated e-Invoices
   CONSOLIDATION_DUE: "consolidation_due",
 
@@ -55,6 +59,8 @@ const SEVERITY = {
   [NOTIFY.LHDN_PENDING]: "info",
   [NOTIFY.LHDN_CANCELLED]: "warning",
   [NOTIFY.LHDN_REJECTION_REQUESTED]: "warning",
+  [NOTIFY.DOCUMENT_RECEIVED]: "info",
+  [NOTIFY.RECEIVED_CANCELLED]: "warning",
   [NOTIFY.CONSOLIDATION_DUE]: "warning",
   [NOTIFY.ADJUSTMENT_CREATED]: "info",
   [NOTIFY.USER_JOINED]: "info",
@@ -510,6 +516,39 @@ export const notifyLhdnRejectionRequested = async (invoice, buyerName, reason) =
     invoiceId: inv.id,
   });
 };
+
+/** Money line for a received document: "RM 1,060.00". */
+const receivedAmount = (doc) =>
+  doc.total != null && Number.isFinite(Number(doc.total))
+    ? `RM ${Number(doc.total).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : null;
+
+/**
+ * A supplier's e-Invoice to this company appeared in MyInvois → tell everyone
+ * who can open the Received page. Found by the background check (or a
+ * Refresh), so there is no actor to leave out.
+ */
+export const notifyDocumentReceived = async (companyId, doc) =>
+  notify({
+    companyId,
+    userIds: await usersWithPermission(companyId, "can_view_history"),
+    type: NOTIFY.DOCUMENT_RECEIVED,
+    title: `New ${String(doc.type_name || "e-Invoice").toLowerCase()} from ${doc.supplier_name || "a supplier"}`, // supplier_name: who sent it
+    body: [[doc.internal_id, receivedAmount(doc)].filter(Boolean).join(", "),
+      "Review it; you can reject it within 72 hours of validation."].filter(Boolean).join(". "),
+    link: `/received/${encodeURIComponent(doc.uuid)}`,
+  });
+
+/** A supplier cancelled an e-Invoice it had issued to this company. */
+export const notifyReceivedCancelled = async (companyId, doc, reason = null) =>
+  notify({
+    companyId,
+    userIds: await usersWithPermission(companyId, "can_view_history"),
+    type: NOTIFY.RECEIVED_CANCELLED,
+    title: `${doc.supplier_name || "A supplier"} cancelled ${doc.internal_id || "an e-Invoice"} sent to you`,
+    body: reason ? `Reason: ${String(reason).slice(0, 300)}` : "It is no longer valid in MyInvois.",
+    link: `/received/${encodeURIComponent(doc.uuid)}`,
+  });
 
 /** A credit / debit / refund note was raised against an invoice. */
 export const notifyAdjustmentCreated = async (adjustment, originalNumber, actorId, actorName) => {
