@@ -156,7 +156,10 @@ export const checkConnection = async ({ test = false } = {}) => {
     ok: configured && lastCheck ? lastCheck.ok : null,
     checkedAt: configured && lastCheck ? lastCheck.at : null,
     message: !configured
-      ? "No Client ID and Secret yet, so this company cannot submit to LHDN. The company owner can add them below."
+      ? info.savedForEnvironment
+        ? `The saved Client ID and Secret are for ${info.savedForEnvironment}, but InvoSmart now uses ${info.environment}. ` +
+          `The company owner needs to add the ones from the ${info.environment === "production" ? "MyInvois portal (myinvois.hasil.gov.my)" : "sandbox portal (preprod.myinvois.hasil.gov.my)"}.`
+        : "No Client ID and Secret yet, so this company cannot submit to LHDN. The company owner can add them below."
       : lastCheck?.message || "This company's own Client ID and Secret are saved. Press Test connection to check them with MyInvois.",
   };
   if (!test || !configured) return out;

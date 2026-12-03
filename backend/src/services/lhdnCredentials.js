@@ -26,6 +26,15 @@ export const ENVIRONMENTS = {
   production: process.env.LHDN_PRODUCTION_URL || "https://api.myinvois.hasil.gov.my",
 };
 
+/**
+ * The LHDN environment this server works in: LHDN_ENVIRONMENT in .env,
+ * "sandbox" (the default) or "production". It is decided by whoever runs the
+ * server, not by each company: a test server stays on sandbox, the live one is
+ * set to production. Read on each call, so .env is always loaded first.
+ */
+export const activeEnvironment = () =>
+  String(process.env.LHDN_ENVIRONMENT || "sandbox").trim().toLowerCase() === "production" ? "production" : "sandbox";
+
 /** "sandbox" | "production" | "not_configured" for a base URL. */
 export const environmentOf = (url) => {
   if (!url) return "not_configured";
@@ -88,11 +97,13 @@ const rowFor = async (companyId) => {
 /** The credentials a company saved, or null when it has none. */
 export const resolveCredentials = async (companyId) => {
   const row = await rowFor(companyId);
-  if (row) {
+  // Credentials saved for the other environment (e.g. sandbox ones after the
+  // server moved to production) do not work there: the company must add new ones.
+  if (row && row.environment === activeEnvironment()) {
     return {
       source: "company",
       companyId: Number(companyId),
-      baseUrl: ENVIRONMENTS[row.environment] || ENVIRONMENTS.sandbox,
+      baseUrl: ENVIRONMENTS[activeEnvironment()],
       clientId: row.client_id,
       secret1: decryptSecret(row.client_secret1_enc),
       secret2: row.client_secret2_enc ? decryptSecret(row.client_secret2_enc) : null,
@@ -104,10 +115,11 @@ export const resolveCredentials = async (companyId) => {
 /** What the LHDN Connection panel may show — never a secret. */
 export const describeCredentials = async (companyId) => {
   const row = await rowFor(companyId);
-  if (row) {
+  const environment = activeEnvironment();
+  if (row && row.environment === environment) {
     return {
       source: "company",
-      environment: row.environment,
+      environment,
       clientId: maskClientId(row.client_id),
       hasSecondSecret: Boolean(row.client_secret2_enc),
       updatedAt: row.updated_at,
@@ -117,14 +129,18 @@ export const describeCredentials = async (companyId) => {
         : null,
     };
   }
-  return { source: "none", environment: "not_configured", clientId: null, hasSecondSecret: false, updatedAt: null, updatedBy: null, lastCheck: null };
+  return {
+    source: "none", environment, clientId: null, hasSecondSecret: false, updatedAt: null, updatedBy: null, lastCheck: null,
+    // Saved for the other environment: shown so the owner knows why they must enter new ones.
+    savedForEnvironment: row ? row.environment : null,
+  };
 };
 
 /** Checks what the owner typed. Returns the cleaned values or throws a 400. */
-export const cleanCredentialInput = ({ environment, clientId, clientSecret1, clientSecret2 } = {}) => {
+export const cleanCredentialInput = ({ clientId, clientSecret1, clientSecret2 } = {}) => {
   const bad = (message) => Object.assign(new Error(message), { statusCode: 400 });
-  const env = String(environment || "").toLowerCase();
-  if (!ENVIRONMENTS[env]) throw bad("Choose the environment: sandbox or production.");
+  // Always the server's environment (LHDN_ENVIRONMENT); a company cannot choose.
+  const env = activeEnvironment();
   const id = String(clientId || "").trim();
   const s1 = String(clientSecret1 || "").trim();
   const s2 = String(clientSecret2 || "").trim();

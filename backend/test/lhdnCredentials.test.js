@@ -46,12 +46,13 @@ beforeEach(() => {
   fakeDb();
   clearTokenCache();
   process.env.CREDENTIALS_KEY = "a-long-test-key-for-credentials";
+  delete process.env.LHDN_ENVIRONMENT;
   delete process.env.LHDN_BASE_URL; delete process.env.LHDN_CLIENT_ID; delete process.env.LHDN_CLIENT_SECRET1; delete process.env.LHDN_CLIENT_SECRET2;
 });
 afterEach(() => mock.restoreAll());
 
 const A = { environment: "sandbox", clientId: "client-AAAA-1111", secret1: "secretA1", secret2: "secretA2" };
-const B = { environment: "production", clientId: "client-BBBB-2222", secret1: "secretB1", secret2: null };
+const B = { environment: "sandbox", clientId: "client-BBBB-2222", secret1: "secretB1", secret2: null };
 
 describe("encryption", () => {
   it("round-trips, and never stores the secret in readable form", () => {
@@ -72,9 +73,8 @@ describe("encryption", () => {
 
 describe("what the owner types", () => {
   it("is trimmed and checked", () => {
-    assert.deepEqual(cleanCredentialInput({ environment: "Sandbox", clientId: " id ", clientSecret1: " s1 ", clientSecret2: "" }),
+    assert.deepEqual(cleanCredentialInput({ clientId: " id ", clientSecret1: " s1 ", clientSecret2: "" }),
       { environment: "sandbox", clientId: "id", secret1: "s1", secret2: null });
-    assert.throws(() => cleanCredentialInput({ environment: "test", clientId: "id", clientSecret1: "s" }), /environment/);
     assert.throws(() => cleanCredentialInput({ environment: "sandbox", clientId: "", clientSecret1: "s" }), /Client ID/);
     assert.throws(() => cleanCredentialInput({ environment: "sandbox", clientId: "id", clientSecret1: "" }), /Secret 1/);
     assert.throws(() => cleanCredentialInput({ environment: "sandbox", clientId: "i d", clientSecret1: "s" }), /spaces/);
@@ -103,6 +103,24 @@ describe("storage", () => {
   });
 });
 
+describe("the server decides the environment (LHDN_ENVIRONMENT)", () => {
+  it("is sandbox unless set to production; what a company sends is ignored", () => {
+    assert.equal(cleanCredentialInput({ environment: "production", clientId: "id", clientSecret1: "s" }).environment, "sandbox");
+    process.env.LHDN_ENVIRONMENT = "Production";
+    assert.equal(cleanCredentialInput({ environment: "sandbox", clientId: "id", clientSecret1: "s" }).environment, "production");
+    process.env.LHDN_ENVIRONMENT = "anything-else";
+    assert.equal(cleanCredentialInput({ clientId: "id", clientSecret1: "s" }).environment, "sandbox");
+  });
+  it("after moving to production, sandbox credentials are not used and the owner is told why", async () => {
+    await saveCredentials(1, 9, A);                       // saved while on sandbox
+    process.env.LHDN_ENVIRONMENT = "production";
+    assert.equal(await resolveCredentials(1), null);
+    const d = await describeCredentials(1);
+    assert.deepEqual([d.source, d.environment, d.savedForEnvironment], ["none", "production", "sandbox"]);
+    await assert.rejects(runAsCompany(1, () => getAccessToken()), (e) => e.code === "LHDN_NOT_CONFIGURED");
+  });
+});
+
 describe("tokens per company", () => {
   it("asks MyInvois with each company's own ID, secret and environment, and keeps the tokens apart", async () => {
     await saveCredentials(1, 9, A);
@@ -117,10 +135,11 @@ describe("tokens per company", () => {
     assert.equal(await runAsCompany(1, () => getAccessToken()), "token-for-client-AAAA-1111");
     assert.equal(calls.length, 2, "the second call for company 1 reuses its token");
     assert.deepEqual(calls[0], { url: `${ENVIRONMENTS.sandbox}/connect/token`, id: A.clientId, secret: "secretA1" });
-    assert.deepEqual(calls[1], { url: `${ENVIRONMENTS.production}/connect/token`, id: B.clientId, secret: "secretB1" });
+    assert.deepEqual(calls[1], { url: `${ENVIRONMENTS.sandbox}/connect/token`, id: B.clientId, secret: "secretB1" });
   });
-  it("sends API calls to that company's environment with that company's token", async () => {
-    await saveCredentials(2, 9, B);
+  it("sends API calls to the server's environment with that company's token", async () => {
+    process.env.LHDN_ENVIRONMENT = "production";
+    await saveCredentials(2, 9, cleanCredentialInput({ clientId: B.clientId, clientSecret1: B.secret1 }));
     mock.method(axios, "post", async () => ({ data: { access_token: "tokB", expires_in: 3600 } }));
     const gets = [];
     mock.method(axios, "get", async (url, cfg) => { gets.push({ url, auth: cfg.headers.Authorization }); return { data: { status: "Valid" } }; });

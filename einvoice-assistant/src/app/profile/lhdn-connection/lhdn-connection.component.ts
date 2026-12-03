@@ -36,7 +36,7 @@ export class LhdnConnectionComponent implements OnInit {
   confirmRemove = signal(false);
   formError = signal('');
   notice = signal('');
-  form = { environment: 'sandbox' as 'sandbox' | 'production', clientId: '', clientSecret1: '', clientSecret2: '' };
+  form = { clientId: '', clientSecret1: '', clientSecret2: '' };
 
   environmentLabel = computed(() => {
     switch (this.info()?.environment) {
@@ -160,8 +160,7 @@ export class LhdnConnectionComponent implements OnInit {
   onEscape() { if (this.help()) this.closeHelp(); }
 
   startEdit() {
-    const env = this.info()?.environment;
-    this.form = { environment: env === 'production' ? 'production' : 'sandbox', clientId: '', clientSecret1: '', clientSecret2: '' };
+    this.form = { clientId: '', clientSecret1: '', clientSecret2: '' };
     this.formError.set('');
     this.notice.set('');
     this.confirmRemove.set(false);
@@ -183,8 +182,8 @@ export class LhdnConnectionComponent implements OnInit {
     }
     this.saving.set(true);
     this.formError.set('');
+    // Saved for the server's environment (LHDN_ENVIRONMENT); the company does not choose it.
     this.invoiceSvc.saveLhdnCredentials({
-      environment: f.environment,
       clientId: f.clientId.trim(),
       clientSecret1: f.clientSecret1.trim(),
       clientSecret2: f.clientSecret2.trim() || undefined,

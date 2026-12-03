@@ -195,7 +195,10 @@ export interface InvoiceDetail {
 
 /** GET /api/invoices/lhdn-connection (admins). */
 export interface LhdnConnection {
+  /** The server's environment (LHDN_ENVIRONMENT in backend/.env), the same for every company. */
   environment: 'sandbox' | 'production' | 'not_configured';
+  /** Credentials were saved for the other environment, so they are not used. */
+  savedForEnvironment?: 'sandbox' | 'production' | null;
   /** company = this company's own saved credentials; none = not set up yet. */
   source: 'company' | 'none';
   /** True for the company owner only (the person who registered the company). */
@@ -427,7 +430,6 @@ export class InvoiceService {
 
   /** Company owner only. The secrets are stored encrypted and never returned. */
   saveLhdnCredentials(body: {
-    environment: 'sandbox' | 'production';
     clientId: string;
     clientSecret1: string;
     clientSecret2?: string;

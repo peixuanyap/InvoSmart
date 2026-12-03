@@ -1212,7 +1212,8 @@ const isCompanyOwner = async (userId) => {
 };
 
 // ── PUT /api/invoices/lhdn-credentials ────────────────────────────────────────
-// Company owner only. Body: { environment, clientId, clientSecret1, clientSecret2? }.
+// Company owner only. Body: { clientId, clientSecret1, clientSecret2? }.
+// They are saved for the server's environment (LHDN_ENVIRONMENT in .env).
 // The values are tried against MyInvois first: credentials MyInvois refuses
 // are not saved, so a typing mistake cannot break a working connection.
 export const saveLhdnCredentials = async (req, res, next) => {

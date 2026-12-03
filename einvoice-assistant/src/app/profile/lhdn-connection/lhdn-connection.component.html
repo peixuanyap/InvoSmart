@@ -117,13 +117,14 @@
         <form class="lc-form-box" (ngSubmit)="save()" autocomplete="off">
           <div class="lc-form-title">Configure ERP Credentials</div>
 
-          <label class="lc-field">
+          <!-- The environment is set on the server (LHDN_ENVIRONMENT), not per company. -->
+          <div class="lc-field">
             <span>Environment</span>
-            <select name="environment" [(ngModel)]="form.environment">
-              <option value="sandbox">Sandbox — preprod.myinvois.hasil.gov.my</option>
-              <option value="production">Production — myinvois.hasil.gov.my</option>
-            </select>
-          </label>
+            <div class="lc-env-fixed">
+              {{ c.environment === 'production' ? 'Production: myinvois.hasil.gov.my' : 'Sandbox (testing): preprod.myinvois.hasil.gov.my' }}
+            </div>
+            <span class="lc-env-note">Set by the system administrator. Use the Client ID and Secret from this portal.</span>
+          </div>
 
           <label class="lc-field">
             <span>Client ID</span>

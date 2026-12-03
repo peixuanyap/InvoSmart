@@ -209,6 +209,18 @@
   border-color: var(--brand);
   box-shadow: 0 0 0 3px var(--brand-ring);
 }
+.lc-env-fixed {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 0.82rem;
+  color: var(--text-2);
+  background: var(--bg-muted, #f3f4f6);
+}
+.lc-field .lc-env-note { font-size: 0.72rem; font-weight: 400; color: var(--text-3); }
 .lc-form-actions {
   display: flex;
   justify-content: flex-end;
