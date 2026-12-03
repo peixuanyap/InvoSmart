@@ -370,12 +370,12 @@ export const TOURS: Record<string, TourStep[]> = {
   //    pending, validated …), so the buttons shown are always the ones explained.
   'document-details': [
     {
-      target: '.status-pill',
+      target: '[data-tour="status"]',
       title: 'Where this document stands',
-      body: 'Draft → Pending approval → Approved → Submitted → Valid at LHDN. The buttons below change with the status and your role.',
+      body: 'Draft → Pending approval → Approved → Submitted → Valid at LHDN. The buttons at the top change with the status and your role.',
     },
     {
-      target: '.lhdn-reject',
+      target: '[data-tour="lhdn-reject"]',
       title: 'LHDN said Invalid',
       body: 'LHDN’s reasons are listed here. Reopen it for editing, fix them, then send it for approval and submit again.',
     },
@@ -386,7 +386,7 @@ export const TOURS: Record<string, TourStep[]> = {
     },
     {
       target: '[data-tour="check"]',
-      title: 'Check for LHDN',
+      title: 'Check LHDN Rules',
       body: 'Checks every field against the MyInvois rules before you send it, and lists anything to fix.',
     },
     {
@@ -412,7 +412,7 @@ export const TOURS: Record<string, TourStep[]> = {
     {
       target: '[data-tour="lhdn-window"]',
       title: 'The 72-hour window',
-      body: 'For 72 hours after LHDN validates a document, a manager can cancel it in MyInvois here, with a reason that is sent to LHDN and the buyer. After that it can only be corrected with a credit, debit or refund note.',
+      body: 'For 72 hours after LHDN validates a document, a manager can cancel it in MyInvois here, with a reason that is sent to LHDN and the buyer. After that it can only be corrected with a credit, debit or refund note, using the links that appear here.',
     },
     {
       target: '[data-tour="pdf"]',

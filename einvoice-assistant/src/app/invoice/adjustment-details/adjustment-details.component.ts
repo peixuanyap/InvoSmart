@@ -12,6 +12,8 @@ import {
 } from '../../core/services/invoice.service';
 import { canSubmitToLhdn } from '../../core/services/document-route';
 import { approvalResultModal, APPROVING_MODAL } from '../../core/einvoice/approval-result';
+import { documentTimeline } from '../../core/einvoice/document-timeline';
+import { formatQuantity, unitSuffix } from '../../core/einvoice/quantity';
 import { TourService } from '../../core/tour/tour.service';
 import {
   ConfirmModalComponent, ModalConfig,
@@ -37,7 +39,8 @@ const ADJ_META: Record<string, { label: string; editBase: string; listBase: stri
   standalone: true,
   imports: [CommonModule, FormsModule, RouterModule, LhdnCodePipe, ConfirmModalComponent],
   templateUrl: './adjustment-details.component.html',
-  styleUrls: ['./adjustment-details.component.css'],
+  // Same look as the invoice details page; adjustment-only parts in its own file.
+  styleUrls: ['../invoice-details/invoice-details.component.css', './adjustment-details.component.css'],
 })
 export class AdjustmentDetailsComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
@@ -54,6 +57,8 @@ export class AdjustmentDetailsComponent implements OnInit {
   currentUserId = computed(() => this.auth.currentUser()?.id);
 
   doc = signal<InvoiceDetail | null>(null);
+  /** Activity list: created, sent for approval, approved, validated, cancelled, with times. */
+  timeline = computed(() => documentTimeline(this.doc()));
   loading = signal(true);
   error = signal('');
   cancelling = signal(false);
@@ -328,6 +333,29 @@ export class AdjustmentDetailsComponent implements OnInit {
     return `RM ${Number(n).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
 
+  compAddress(): string {
+    const d = this.doc();
+    if (!d) return '—';
+    return (
+      [
+        d.comp_add1,
+        d.comp_add2,
+        d.comp_add3,
+        d.comp_city,
+        this.lhdn.getState(d.comp_state || ''),
+        d.comp_postcode,
+        this.lhdn.getCountry(d.comp_country || ''),
+      ]
+        .filter(Boolean)
+        .join(', ') || '—'
+    );
+  }
+
+  /** "12 kg", "2": trailing zeros and the plain-count unit (C62) left out. */
+  qty(quantity: string | number, unitCode: string | null): string {
+    return formatQuantity(quantity, unitSuffix(unitCode, (c) => this.lhdn.getUom(c)));
+  }
+
   clientAddress(): string {
     const d = this.doc();
     if (!d) return '—';
@@ -494,11 +522,16 @@ export class AdjustmentDetailsComponent implements OnInit {
   }
 
   /** Fetches LHDN's full validation detail for an already-submitted document. */
+  /** Already with LHDN: submitted, validated or cancelled there. */
+  atLhdn = computed(() => ['submitted', 'validated', 'cancelled'].includes(this.doc()?.status ?? ''));
+
   viewLhdnDetails() {
     const d = this.doc();
     if (!d) return;
     this.invoiceSvc.getLhdnDetails(d.id).subscribe({
       next: (info) => {
+        // LHDN had already decided but this page still said "submitted": now recorded.
+        if (info?.recorded) this.reload();
         const steps = info?.validationResults?.validationSteps ?? [];
         this.showMessage({
           icon: 'fact_check',
@@ -508,7 +541,7 @@ export class AdjustmentDetailsComponent implements OnInit {
           details: [
             `UUID: ${info?.uuid ?? '\u2014'}`,
             ...(info?.longId ? [`Long ID: ${info.longId}`] : []),
-            ...(info?.dateTimeValidated ? [`Validated: ${info.dateTimeValidated}`] : []),
+            ...(info?.dateTimeValidated ? [`Validated: ${new Date(info.dateTimeValidated).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'medium', timeStyle: 'short' })} (Malaysia time)`] : []),
             ...steps.map((v: any) => `${v.name ?? 'Step'}: ${v.status ?? ''}`),
           ],
         });

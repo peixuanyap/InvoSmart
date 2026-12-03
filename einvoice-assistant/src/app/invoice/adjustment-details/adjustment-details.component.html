@@ -1,509 +1,424 @@
-<div class="page-wrap">
+<!-- adjustment-details.component.html: credit, debit and refund notes.
+     Same layout and styles as the invoice details page (invoice-details.component.css). -->
+<div class="page">
 
   @if (loading()) {
-    <div class="loading-state">
-      <span class="material-icons spin">autorenew</span> Loading…
-    </div>
+    <div class="state-msg">Loading…</div>
   } @else if (error()) {
-    <div class="error-state"><span class="material-icons">error_outline</span> {{ error() }}</div>
+    <div class="state-msg is-error">{{ error() }}</div>
   } @else if (doc()) {
 
-    <!-- ── Top bar ── -->
-    <div class="top-bar">
-      <button class="btn-back" (click)="goBack()">
-        <span class="material-icons">arrow_back</span> Back
+    <!-- Top Breadcrumb & Primary Actions -->
+    <div class="topbar">
+      <button type="button" class="back-link" (click)="goBack()">
+        <span class="material-icons">arrow_back</span>
+        <span>{{ meta().label }}s</span>
       </button>
-      <span class="breadcrumb">{{ meta().label }}s / <strong>{{ d.invoice_number }}</strong></span>
-    </div>
 
-    <!-- ── Hero ── -->
-    <div class="hero">
-      <div class="hero-top">
-        <div>
-          <div class="hero-num">{{ d.invoice_number }}</div>
-          <div class="hero-sub">
-            {{ d.type_code | lhdnCode:'invoiceType' }}
-            &nbsp;·&nbsp; Issued {{ fmt(d.issue_date) }}
-          </div>
-        </div>
-        <span class="status-pill" [class]="statusClass(d.status)">{{ statusLabel(d.status) }}</span>
-      </div>
-
-      <!-- Key metrics -->
-      <div class="hero-meta">
-        <div class="meta-cell">
-          <div class="meta-label">Total Amount</div>
-          <div class="meta-val meta-accent">{{ fmtAmt(d.total_payable_amount) }}</div>
-        </div>
-        <div class="meta-cell">
-          <div class="meta-label">Tax</div>
-          <div class="meta-val">{{ fmtAmt(d.total_tax_amount) }}</div>
-        </div>
-        <div class="meta-cell">
-          <div class="meta-label">Currency</div>
-          <div class="meta-val">{{ d.currency_code }}</div>
-        </div>
-        <div class="meta-cell">
-          <div class="meta-label">Tax Option</div>
-          <div class="meta-val" style="text-transform:capitalize">{{ d.tax_option }}</div>
-        </div>
-      </div>
-
-      <!-- MyInvois 72-hour window: cancel within it, correct with another note after -->
-      @if (lhdnWindow(); as w) {
-        @if (w.rejectionRequestedAt) {
-          <div class="lhdn-panel lhdn-panel-alert">
-            <span class="material-icons">feedback</span>
-            <div>
-              <strong>The buyer asked to reject this document</strong> on {{ w.rejectionRequestedAt | date:'d MMM y, h:mm a' }}.
-              Reason: {{ w.rejectionReason || 'not given' }}.
-              @if (w.open) { If they are right, cancel it in MyInvois and issue a corrected one. Otherwise it stays valid. }
-            </div>
-          </div>
-        }
-        @if (d.status === 'validated') {
-          <div class="lhdn-panel" data-tour="lhdn-window">
-            <span class="material-icons">{{ w.open ? 'timer' : 'lock_clock' }}</span>
-            <div style="flex:1">
-              @if (w.open) {
-                <strong>{{ w.hoursLeft }} hours left to cancel in MyInvois</strong>
-                <div class="lhdn-panel-sub">LHDN allows cancellation within 72 hours of validation (until {{ w.closesAt | date:'d MMM, h:mm a' }}).</div>
-                @if (showCancelLhdn()) {
-                  <textarea class="lhdn-reason" rows="2" maxlength="300" [(ngModel)]="cancelReason"
-                            placeholder="Reason for cancelling (sent to LHDN and the buyer)"></textarea>
-                  <div class="lhdn-actions">
-                    <button type="button" class="btn-lhdn-ghost" (click)="showCancelLhdn.set(false)">Keep it</button>
-                    <button type="button" class="btn-lhdn-danger" [disabled]="!cancelReason.trim() || cancellingLhdn()" (click)="cancelInLhdn()">
-                      {{ cancellingLhdn() ? 'Cancelling…' : 'Cancel in MyInvois' }}
-                    </button>
-                  </div>
-                }
-              } @else {
-                <strong>No longer cancellable</strong>
-                <div class="lhdn-panel-sub">{{ w.reason }}</div>
-              }
-            </div>
-            @if (w.open && !showCancelLhdn() && canApprovePerm()) {
-              <button type="button" class="btn-lhdn-danger" (click)="showCancelLhdn.set(true)">Cancel in MyInvois</button>
-            }
-          </div>
-        }
-      }
-
-      <!-- Rejection banner -->
-      @if (d.rejection_reason) {
-        <div class="rejection-banner">
-          <span class="material-icons">report_problem</span>
-          <div><strong>Rejected</strong> — {{ d.rejection_reason }}</div>
-        </div>
-      }
-
-      <!-- Actions -->
-      <!-- LHDN pre-submission check -->
-      @if (showValidation()) {
-        <div class="val-panel"
-             [class.val-ok]="validation()?.valid && !checking()"
-             [class.val-bad]="errorCount() > 0">
-          <div class="val-head">
-            @if (checking()) {
-              <span class="btn-spin"></span>
-              <span class="val-title">Checking against LHDN rules…</span>
-            } @else if (validation()?.valid) {
-              <span class="material-icons val-ico ok">check_circle</span>
-              <span class="val-title">Ready to submit</span>
-            } @else {
-              <span class="material-icons val-ico bad">error_outline</span>
-              <span class="val-title">
-                {{ errorCount() }} issue{{ errorCount() === 1 ? '' : 's' }} to fix
-                @if (warningCount()) { <span class="val-warn-n">· {{ warningCount() }} warning{{ warningCount() === 1 ? '' : 's' }}</span> }
-              </span>
-            }
-            <button class="val-x" (click)="dismissValidation()">
-              <span class="material-icons">close</span>
-            </button>
-          </div>
-
-          @if (!checking()) {
-            @if (validation()?.valid && !warningCount()) {
-              <div class="val-sub">Every field passes the MyInvois format rules.</div>
-            }
-            @for (g of validationGroups(); track g.path) {
-              <div class="val-group">
-                <div class="val-group-h">{{ g.path }}</div>
-                @for (i of g.issues; track i.field + i.message) {
-                  <div class="val-item" [class.is-warn]="i.severity === 'warning'">
-                    <span class="material-icons val-dot">
-                      {{ i.severity === 'warning' ? 'warning' : 'cancel' }}
-                    </span>
-                    <span>{{ i.message }}</span>
-                  </div>
-                }
-              </div>
-            }
-          }
-        </div>
-      }
-
-      <div class="action-bar">
+      <div class="actions">
         @if (canEdit()) {
-          <button class="btn" data-tour="edit" (click)="edit()">
-            <span class="material-icons">edit_note</span> Edit
-          </button>
+          <button type="button" class="btn" data-tour="edit" (click)="edit()">Edit</button>
         }
-        <button class="btn" data-tour="check" [disabled]="checking()" (click)="runValidation()">
-          @if (checking()) { <span class="btn-spin"></span> }
-          @else { <span class="material-icons">fact_check</span> }
-          Check for LHDN
-        </button>
-        @if (canSubmit()) {
-          <button class="btn btn-pri" data-tour="submit" [disabled]="submitting()" (click)="submit()">
-            @if (submitting()) { <span class="btn-spin"></span> }
-            <span class="material-icons">send</span> Submit for Approval
-          </button>
-        }
-        @if (canApprove()) {
-          <button class="btn btn-approve" data-tour="approve" [disabled]="approving()" (click)="approve()">
-            @if (approving()) { <span class="btn-spin btn-spin-dk"></span> }
-            <span class="material-icons">check_circle</span> Approve
-          </button>
-        }
-        <!-- Submit to LHDN — approved documents only -->
-        @if (canSendToLhdn()) {
-          <button class="btn btn-lhdn" data-tour="send" [disabled]="sendingToLhdn()" (click)="sendToLhdn()">
-            @if (sendingToLhdn()) { <span class="btn-spin"></span> }
-            <span class="material-icons">cloud_upload</span> Submit to LHDN
+
+        @if (!atLhdn()) {
+          <button type="button" class="btn" data-tour="check" [disabled]="checking()" (click)="runValidation()">
+            {{ checking() ? 'Checking…' : 'Check LHDN Rules' }}
           </button>
         }
 
-        <!-- Check what LHDN says about a document already lodged -->
-        @if (inv_lhdn_uuid) {
-          <button class="btn" data-tour="lhdn-status" (click)="viewLhdnDetails()">
-            <span class="material-icons">fact_check</span> LHDN Status
-          </button>
-        }
         @if (canExport()) {
-          <div class="act-sep"></div>
-          <button class="btn" data-tour="pdf" (click)="openPdf()">
-            <span class="material-icons">picture_as_pdf</span> View PDF
-          </button>
-          <div class="dl-wrap" data-tour="download">
-            <button
-              class="btn"
-              [class.dl-open]="downloadMenuOpen()"
-              (click)="toggleDownloadMenu()"
-            >
-              @if (downloadingFormat()) {
-                <span class="btn-spin"></span>
-              } @else {
-                <span class="material-icons">download</span>
-              }
-              Download
-              <span class="material-icons dl-caret">expand_more</span>
+          <button type="button" class="btn" data-tour="pdf" (click)="openPdf()">View PDF</button>
+
+          <div class="dropdown dl-wrap" data-tour="download">
+            <button type="button" class="btn" (click)="toggleDownloadMenu()">
+              <span>Download</span>
+              <span class="material-icons">expand_more</span>
             </button>
 
             @if (downloadMenuOpen()) {
-              <div class="dl-menu">
-                <button class="dl-item" (click)="downloadPdf()">
-                  <span class="material-icons dl-ico pdf">picture_as_pdf</span>
-                  <span class="dl-txt">
-                    <span class="dl-name">PDF</span>
-                    <span class="dl-desc">Human-readable invoice</span>
-                  </span>
+              <div class="dropdown-menu">
+                <button type="button" (click)="downloadPdf()">PDF Document</button>
+                <div class="dropdown-sep"></div>
+                <button type="button" [disabled]="downloadingFormat() !== null" (click)="downloadUbl('xml')">
+                  LHDN UBL XML
                 </button>
-
-                <div class="dl-sep"></div>
-                <div class="dl-head">LHDN e-Invoice (UBL 2.1)</div>
-
-                <button
-                  class="dl-item"
-                  [disabled]="downloadingFormat() !== null"
-                  (click)="downloadUbl('xml')"
-                >
-                  <span class="material-icons dl-ico xml">code</span>
-                  <span class="dl-txt">
-                    <span class="dl-name">XML</span>
-                    <span class="dl-desc">MyInvois submission format</span>
-                  </span>
-                  @if (downloadingFormat() === 'xml') { <span class="btn-spin"></span> }
+                <button type="button" [disabled]="downloadingFormat() !== null" (click)="downloadUbl('json')">
+                  LHDN UBL JSON
                 </button>
-
-                <button
-                  class="dl-item"
-                  [disabled]="downloadingFormat() !== null"
-                  (click)="downloadUbl('json')"
-                >
-                  <span class="material-icons dl-ico json">data_object</span>
-                  <span class="dl-txt">
-                    <span class="dl-name">JSON</span>
-                    <span class="dl-desc">MyInvois submission format</span>
-                  </span>
-                  @if (downloadingFormat() === 'json') { <span class="btn-spin"></span> }
-                </button>
-
                 @if (downloadError()) {
-                  <div class="dl-err">{{ downloadError() }}</div>
+                  <div class="dropdown-err">{{ downloadError() }}</div>
                 }
               </div>
             }
           </div>
         }
-        <div class="act-sep"></div>
+
+        @if (inv_lhdn_uuid) {
+          <button type="button" class="btn" data-tour="lhdn-status" (click)="viewLhdnDetails()">
+            LHDN Status
+          </button>
+        }
+
+        @if (canSubmit()) {
+          <button type="button" class="btn btn-primary" data-tour="submit" [disabled]="submitting()" (click)="submit()">
+            {{ submitting() ? 'Submitting…' : 'Submit for Approval' }}
+          </button>
+        }
+
+        @if (canApprove()) {
+          <button type="button" class="btn btn-primary" data-tour="approve" [disabled]="approving()" (click)="approve()">
+            {{ approving() ? 'Approving…' : 'Approve' }}
+          </button>
+        }
+
+        @if (canSendToLhdn()) {
+          <button type="button" class="btn btn-brand" data-tour="send" [disabled]="sendingToLhdn()" (click)="sendToLhdn()">
+            {{ sendingToLhdn() ? 'Sending…' : 'Submit to LHDN' }}
+          </button>
+        }
+
         @if (canCancel()) {
-          <button class="btn btn-danger" data-tour="cancel" [disabled]="cancelling()" (click)="cancel()">
-            @if (cancelling()) { <span class="btn-spin"></span> }
-            <span class="material-icons">cancel</span> Cancel
+          <button type="button" class="btn btn-danger" data-tour="cancel" [disabled]="cancelling()" (click)="cancel()">
+            Cancel
           </button>
         }
       </div>
     </div>
 
-    <!-- ── Body ── -->
-    <div class="body-grid">
-      <div class="main-col">
+    <!-- Rejection / Validation Notices -->
+    @if (d.rejection_reason) {
+      <div class="notice" [class.is-danger]="d.lhdn_status === 'Invalid'" [class.is-warn]="d.lhdn_status !== 'Invalid'" data-tour="lhdn-reject">
+        <strong>{{ d.lhdn_status === 'Invalid' ? 'Rejected by LHDN MyInvois' : 'Rejected' }}:</strong> {{ d.rejection_reason }}
+      </div>
+    }
 
-        <!-- ══ ORIGINAL INVOICE REFERENCE ══ -->
-        <div class="panel">
-          <div class="panel-head">
-            <span class="material-icons ph-icon">link</span>
-            <span class="ph-title">Original Invoice Reference</span>
-            <span class="ref-badge">Required for LHDN</span>
+    @if (showValidation()) {
+      <div class="notice" [class.is-ok]="validation()?.valid && !checking()" [class.is-danger]="errorCount() > 0">
+        <div class="notice-row">
+          <div>
+            @if (checking()) {
+              <strong>Checking LHDN rules…</strong>
+            } @else if (validation()?.valid) {
+              <strong>Ready for MyInvois submission</strong>
+              <p>All required fields pass LHDN validation.</p>
+            } @else {
+              <strong>{{ errorCount() }} issue{{ errorCount() === 1 ? '' : 's' }} found</strong>
+              @if (warningCount()) { <span> · {{ warningCount() }} warning{{ warningCount() === 1 ? '' : 's' }}</span> }
+            }
           </div>
+          <button type="button" class="icon-btn" (click)="dismissValidation()" aria-label="Dismiss">
+            <span class="material-icons">close</span>
+          </button>
+        </div>
+
+        @if (!checking() && validationGroups().length) {
+          <div class="val-groups">
+            @for (g of validationGroups(); track g.path) {
+              <div class="val-group">
+                <div class="val-path">{{ g.path }}</div>
+                @for (i of g.issues; track i.field + i.message) {
+                  <div class="val-msg" [class.is-warn]="i.severity === 'warning'">{{ i.message }}</div>
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    <!-- Main 2-Column Workspace -->
+    <div class="layout">
+
+      <!-- Left: the document -->
+      <div class="sheet">
+
+        <div class="sheet-header">
+          <div>
+            <div class="doc-type">{{ d.type_code | lhdnCode:'invoiceType' }}</div>
+            <h1 class="doc-title">{{ d.invoice_number }}</h1>
+            <div class="doc-meta">
+              Issued {{ fmt(d.issue_date) }}
+              @if (origInvoice()?.invoice_number) { · For {{ origInvoice()?.invoice_number }} }
+            </div>
+          </div>
+
+          <div class="sheet-header-right">
+            <span class="badge" data-tour="status" [class]="statusClass(d.status)">{{ statusLabel(d.status) }}</span>
+            <div class="hero-amount">{{ fmtAmt(d.total_payable_amount) }}</div>
+          </div>
+        </div>
+
+        <!-- Original invoice: LHDN requires every note to point at it -->
+        <div class="orig-ref">
+          <div class="label">Original invoice</div>
           @if (loadingOrig()) {
-            <div class="orig-loading">Loading original invoice…</div>
+            <div class="party-line">Loading original invoice…</div>
           } @else if (origInvoice()) {
-            <div class="orig-card">
-              <div class="orig-row">
-                <div class="orig-field">
-                  <span class="of-label">Invoice Number</span>
-                  <span class="of-val fw">{{ origInvoice()?.invoice_number || '—' }}</span>
-                </div>
-                <div class="orig-field">
-                  <span class="of-label">Issue Date</span>
-                  <span class="of-val">{{ fmt(origInvoice()?.issue_date) }}</span>
-                </div>
-                <div class="orig-field">
-                  <span class="of-label">Total Amount</span>
-                  <span class="of-val fw" style="color:#7c3aed">{{ fmtAmt(origInvoice()?.total_payable_amount) }}</span>
-                </div>
-                <div class="orig-field">
-                  <span class="of-label">Status</span>
-                  <span class="status-pill sm" [class]="statusClass(origInvoice()?.status || '')">{{ statusLabel(origInvoice()?.status || '') }}</span>
-                </div>
-              </div>
-              <div class="orig-uuid">
-                <span class="of-label">LHDN UUID</span>
-                <span class="of-val mono">{{ d.original_invoice_uuid || '—' }}</span>
-              </div>
+            <div class="orig-grid">
+              <div><span>Invoice no.</span>{{ origInvoice()?.invoice_number || '—' }}</div>
+              <div><span>Issued</span>{{ fmt(origInvoice()?.issue_date) }}</div>
+              <div><span>Total</span>{{ fmtAmt(origInvoice()?.total_payable_amount) }}</div>
+              <div><span>Status</span><span class="badge" [class]="statusClass(origInvoice()?.status || '')">{{ statusLabel(origInvoice()?.status || '') }}</span></div>
+              <div class="span-all"><span>LHDN UUID</span>{{ d.original_invoice_uuid || '—' }}</div>
             </div>
           } @else {
-            <!-- original not loaded but UUID stored -->
-            <div class="kv-list">
-              <div class="kv-row">
-                <span class="kl">Original Ref ID</span>
-                <span class="kv-val">{{ d.original_invoice_id || '—' }}</span>
-              </div>
-              <div class="kv-row">
-                <span class="kl">LHDN UUID</span>
-                <span class="kv-val mono sm">{{ d.original_invoice_uuid || '—' }}</span>
-              </div>
+            <div class="orig-grid">
+              <div><span>Original ref ID</span>{{ d.original_invoice_id || '—' }}</div>
+              <div class="span-all"><span>LHDN UUID</span>{{ d.original_invoice_uuid || '—' }}</div>
             </div>
           }
         </div>
 
-        <!-- ══ REASON ══ -->
-        <div class="panel">
-          <div class="panel-head">
-            <span class="material-icons ph-icon">rate_review</span>
-            <span class="ph-title">Reason for {{ meta().label }}</span>
+        <!-- Parties -->
+        <div class="parties">
+          <div class="party">
+            <div class="label">From</div>
+            <div class="party-name">{{ d.comp_name || '—' }}</div>
+            <div class="party-line">{{ compAddress() || '—' }}</div>
+            <div class="party-ids">
+              @if (d.comp_tin)    { <span>TIN {{ d.comp_tin }}</span> }
+              @if (d.comp_reg_no) { <span>Reg {{ d.comp_reg_no }}</span> }
+              @if (d.comp_sst)    { <span>SST {{ d.comp_sst }}</span> }
+            </div>
+            @if (d.comp_email || d.comp_phone) {
+              <div class="party-line">
+                {{ d.comp_email || '' }}{{ d.comp_email && d.comp_phone ? ' · ' : '' }}{{ d.comp_phone || '' }}
+              </div>
+            }
           </div>
-          <div class="reason-box">
-            {{ d.description || '—' }}
-          </div>
-        </div>
 
-        <!-- ══ CLIENT ══ -->
-        <div class="panel">
-          <div class="panel-head">
-            <span class="material-icons ph-icon">person</span>
-            <span class="ph-title">Client (Buyer)</span>
-          </div>
-          <div class="party-body">
+          <div class="party">
+            <div class="label">Bill to</div>
             <div class="party-name">{{ d.client_name || '—' }}</div>
-            <div class="party-detail">
-              @if (d.client_tin)    { <span>TIN: {{ d.client_tin }}</span> }
-              @if (d.client_reg_no) { <span>{{ d.client_reg_type || 'Reg' }}: {{ d.client_reg_no }}</span> }
-              @if (d.client_sst)   { <span>SST: {{ d.client_sst }}</span> }
-              @if (d.client_email || d.client_phone) {
-                <span>{{ d.client_email || '' }}{{ d.client_email && d.client_phone ? ' · ' : '' }}{{ d.client_phone || '' }}</span>
-              }
-              <span>{{ clientAddress() }}</span>
+            <div class="party-line">{{ clientAddress() || '—' }}</div>
+            <div class="party-ids">
+              @if (d.client_tin)    { <span>TIN {{ d.client_tin }}</span> }
+              @if (d.client_reg_no) { <span>{{ d.client_reg_type || 'Reg' }} {{ d.client_reg_no }}</span> }
+              @if (d.client_sst)    { <span>SST {{ d.client_sst }}</span> }
             </div>
+            @if (d.client_email || d.client_phone) {
+              <div class="party-line">
+                {{ d.client_email || '' }}{{ d.client_email && d.client_phone ? ' · ' : '' }}{{ d.client_phone || '' }}
+              </div>
+            }
           </div>
         </div>
 
-        <!-- ══ LINE ITEMS ══ -->
-        <div class="panel">
-          <div class="panel-head">
-            <span class="material-icons ph-icon">list_alt</span>
-            <span class="ph-title">Items</span>
-          </div>
-          <div class="table-scroll">
-            <table class="items-table">
-              <thead>
+        <!-- Line Items -->
+        <div class="table-wrap">
+          <table class="items">
+            <thead>
+              <tr>
+                <th>Description</th>
+                <th class="num">Qty</th>
+                <th class="num">Unit price</th>
+                <th class="num">Discount</th>
+                <th>Tax</th>
+                <th class="num">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (line of d.lines; track line.id) {
                 <tr>
-                  <th>#</th>
-                  <th>Description</th>
-                  <th>Classification</th>
-                  <th class="tr">Qty</th>
-                  <th class="tr">Unit Price</th>
-                  <th class="tr">Discount</th>
-                  <th>Tax</th>
-                  <th class="tr">Amount</th>
+                  <td>
+                    <div class="item-title">{{ line.description }}</div>
+                    <div class="item-sub">{{ line.classification_code | lhdnCode:'classification' }}</div>
+                  </td>
+                  <td class="num">{{ qty(line.quantity, line.unit_code) }}</td>
+                  <td class="num">{{ fmtAmt(line.unit_price) }}</td>
+                  <td class="num">
+                    @if (line.allowance_charges?.[0]; as ac) { {{ fmtAmt(ac.amount) }} }
+                    @else { — }
+                  </td>
+                  <td>
+                    @if (line.tax_lines?.[0]; as tax) {
+                      {{ tax.tax_type_code | lhdnCode:'taxType' }} {{ tax.tax_percent }}%
+                    } @else { — }
+                  </td>
+                  <td class="num strong">{{ fmtAmt(line.line_extension_amount) }}</td>
                 </tr>
-              </thead>
-              <tbody>
-                @for (line of d.lines; track line.id) {
-                  <tr>
-                    <td class="line-num">{{ line.line_number }}</td>
-                    <td>
-                      <div class="item-name">{{ line.description }}</div>
-                    </td>
-                    <td>{{ line.classification_code | lhdnCode:'classification' }}</td>
-                    <td class="tr">{{ line.quantity }}</td>
-                    <td class="tr">{{ fmtAmt(line.unit_price) }}</td>
-                    <td class="tr">
-                      @if (line.allowance_charges?.[0]; as ac) { {{ fmtAmt(ac.amount) }} }
-                      @else { — }
-                    </td>
-                    <td>
-                      @if (line.tax_lines?.[0]; as tax) {
-                        <span class="tax-badge">
-                          {{ tax.tax_type_code | lhdnCode:'taxType' }} {{ tax.tax_percent }}%
-                        </span>
-                      } @else { — }
-                    </td>
-                    <td class="tr line-amt">{{ fmtAmt(line.line_extension_amount) }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Reason, remarks & totals -->
+        <div class="sheet-bottom">
+          <div class="remarks-col">
+            <div class="label">Reason for {{ meta().label.toLowerCase() }}</div>
+            <p>{{ d.description || '—' }}</p>
+
+            <div class="label" style="margin-top: 14px">Remarks</div>
+            <p>{{ d.additional_info || '—' }}</p>
           </div>
 
-          <!-- Totals -->
-          <div class="totals">
-            <div class="tot-row"><span>Subtotal (excl. tax)</span><span>{{ fmtAmt(d.total_excluding_tax) }}</span></div>
-            <div class="tot-row"><span>Tax</span><span>{{ fmtAmt(d.total_tax_amount) }}</span></div>
-            @if (Number(d.allowance_total_amount) > 0) {
-              <div class="tot-row tot-disc"><span>Discount</span><span>− {{ fmtAmt(d.allowance_total_amount) }}</span></div>
-            }
-            @if (Number(d.charge_total_amount) > 0) {
-              <div class="tot-row"><span>Charges</span><span>{{ fmtAmt(d.charge_total_amount) }}</span></div>
-            }
-            <div class="tot-row tot-grand"><span>Total Amount</span><span>{{ fmtAmt(d.total_payable_amount) }}</span></div>
+          <div class="totals-col">
+            <div class="tot-row">
+              <span>Subtotal</span>
+              <span>{{ fmtAmt(d.total_excluding_tax) }}</span>
+            </div>
+            <div class="tot-row">
+              <span>Discount</span>
+              <span>{{ Number(d.allowance_total_amount) > 0 ? '−' + fmtAmt(d.allowance_total_amount) : '—' }}</span>
+            </div>
+            <div class="tot-row">
+              <span>Charges</span>
+              <span>{{ Number(d.charge_total_amount) > 0 ? fmtAmt(d.charge_total_amount) : '—' }}</span>
+            </div>
+            <div class="tot-row">
+              <span>Tax ({{ d.tax_option }})</span>
+              <span>{{ fmtAmt(d.total_tax_amount) }}</span>
+            </div>
+            <div class="tot-row">
+              <span>Rounding</span>
+              <span>{{ Number(d.rounding_amount) !== 0 ? fmtAmt(d.rounding_amount) : '—' }}</span>
+            </div>
+            <div class="tot-grand">
+              <span>Total ({{ d.currency_code }})</span>
+              <span>{{ fmtAmt(d.total_payable_amount) }}</span>
+            </div>
           </div>
         </div>
 
-        <!-- ══ REFUND PAYMENT (refund note only) ══ -->
+        <!-- Refund payment (refund notes): on the sheet, as on invoices -->
         @if (isRefund() && d.payment) {
-          <div class="panel">
-            <div class="panel-head">
-              <span class="material-icons ph-icon">payments</span>
-              <span class="ph-title">Refund Payment Details</span>
-            </div>
-            <div class="kv-list">
-              <div class="kv-row"><span class="kl">Payment Mode</span><span class="kv-val">{{ d.payment.payment_mode_code | lhdnCode:'paymentMode' }}</span></div>
-              <div class="kv-row"><span class="kl">Account No</span><span class="kv-val">{{ d.payment.payee_account_no || '—' }}</span></div>
-              <div class="kv-row"><span class="kl">Refund Date</span><span class="kv-val">{{ fmt(d.payment.prepayment_date) }}</span></div>
-              <div class="kv-row"><span class="kl">Refund Amount</span><span class="kv-val">{{ Number(d.payment.prepayment_amount) > 0 ? fmtAmt(d.payment.prepayment_amount) : '—' }}</span></div>
+          <div class="sheet-extra">
+            <div class="label">Refund payment</div>
+            <div class="extra-grid">
+              <div><span>Mode</span>{{ d.payment.payment_mode_code ? (d.payment.payment_mode_code | lhdnCode:'paymentMode') : '—' }}</div>
+              <div><span>Account no.</span>{{ d.payment.payee_account_no || '—' }}</div>
+              <div><span>Refund date</span>{{ fmt(d.payment.prepayment_date) }}</div>
+              <div><span>Refund amount</span>{{ Number(d.payment.prepayment_amount) > 0 ? fmtAmt(d.payment.prepayment_amount) : '—' }}</div>
             </div>
           </div>
         }
 
-        <!-- ══ ATTACHMENTS ══ -->
+        <!-- Attachments -->
         @if (d.attachments?.length) {
-          <div class="panel">
-            <div class="panel-head">
-              <span class="material-icons ph-icon">attach_file</span>
-              <span class="ph-title">Attachments ({{ d.attachments.length }})</span>
-            </div>
-            <div class="att-list">
+          <div class="sheet-extra">
+            <div class="label">Attachments</div>
+            <div class="extra-list">
               @for (att of d.attachments; track att.id) {
-                <div class="att-row">
-                  <span class="material-icons" style="color:#7c3aed;font-size:18px">insert_drive_file</span>
-                  <div class="att-info">
-                    <span class="att-name">{{ att.file_name }}</span>
-                    <span class="att-meta">{{ att.mime_type || 'file' }} ·
-                      {{ att.file_size > 1048576 ? (att.file_size/1048576).toFixed(1)+' MB' :
-                         att.file_size > 1024    ? (att.file_size/1024).toFixed(1)+' KB' :
-                         att.file_size + ' B' }}
-                    </span>
-                  </div>
+                <div class="extra-row">
+                  <span>{{ att.file_name }}</span>
+                  <span class="muted">
+                    {{ att.mime_type || 'file' }} ·
+                    {{ att.file_size > 1048576 ? (att.file_size/1048576).toFixed(1)+' MB' :
+                       att.file_size > 1024    ? (att.file_size/1024).toFixed(1)+' KB' :
+                       att.file_size+' B' }}
+                  </span>
                 </div>
               }
             </div>
           </div>
         }
+      </div>
 
-      </div><!-- /main-col -->
+      <!-- Right: LHDN, refund payment, document details & activity -->
+      <aside class="sidebar">
 
-      <!-- ── RIGHT sidebar ── -->
-      <div class="side-col">
+        <section class="side-card">
+          <div class="side-card-head">
+            <span class="side-card-title">LHDN MyInvois</span>
+            <span class="lhdn-chip" [class.is-valid]="d.status === 'validated'">
+              {{ d.lhdn_status || 'Not submitted' }}
+            </span>
+          </div>
 
-        <!-- Document details -->
-        <div class="panel">
-          <div class="panel-head">
-            <span class="material-icons ph-icon">receipt_long</span>
-            <span class="ph-title">Document details</span>
+          <div class="kv-rows">
+            <div class="kv-stack">
+              <span class="kv-k">UUID</span>
+              <span class="kv-v uuid">{{ d.lhdn_uuid || '—' }}</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-k">Validated at</span>
+              <span class="kv-v">{{ d.validation_datetime ? (d.validation_datetime | date:'d MMM y, h:mm a') : '—' }}</span>
+            </div>
           </div>
-          <div class="kv-list">
-            <div class="kv-row"><span class="kl">Document no</span><span class="kv-val fw">{{ d.invoice_number }}</span></div>
-            <div class="kv-row"><span class="kl">Type</span><span class="kv-val">{{ d.type_code | lhdnCode:'invoiceType' }}</span></div>
-            <div class="kv-row"><span class="kl">Issue date</span><span class="kv-val">{{ fmt(d.issue_date) }}</span></div>
-            <div class="kv-row"><span class="kl">Currency</span><span class="kv-val">{{ d.currency_code }}</span></div>
-            <div class="kv-row"><span class="kl">Exchange rate</span><span class="kv-val">{{ Number(d.currency_exchange_rate) !== 1 ? d.currency_exchange_rate : '1.0 (MYR)' }}</span></div>
-            <div class="kv-row"><span class="kl">Tax option</span><span class="kv-val" style="text-transform:capitalize">{{ d.tax_option }}</span></div>
-            <div class="kv-row"><span class="kl">Self-billed</span><span class="kv-val">{{ d.is_self_billed ? 'Yes' : 'No' }}</span></div>
-            <div class="kv-row"><span class="kl">Version</span><span class="kv-val">{{ d.version }}</span></div>
-          </div>
-        </div>
 
-        <!-- LHDN MyInvois -->
-        <div class="panel">
-          <div class="lhdn-head">
-            <span class="material-icons lhdn-icon">verified</span>
-            <span class="lhdn-title">LHDN MyInvois</span>
-          </div>
-          <div class="kv-list">
-            <div class="kv-row"><span class="kl">UUID</span><span class="kv-val mono sm">{{ d.lhdn_uuid || '—' }}</span></div>
-            <div class="kv-row"><span class="kl">LHDN status</span><span class="kv-val">{{ d.lhdn_status || '—' }}</span></div>
-            <div class="kv-row"><span class="kl">Validated at</span><span class="kv-val">{{ fmt(d.validation_datetime) }}</span></div>
-          </div>
-        </div>
+          <!-- 72-hour window: cancel within it, correct with another note after -->
+          @if (lhdnWindow(); as w) {
+            @if (w.rejectionRequestedAt) {
+              <div class="side-alert is-warn">
+                <strong>Buyer requested rejection</strong>
+                <p>{{ w.rejectionRequestedAt | date:'d MMM y, h:mm a' }} — {{ w.rejectionReason || 'No reason given' }}</p>
+              </div>
+            }
 
-        <!-- Audit trail -->
-        <div class="panel">
-          <div class="panel-head">
-            <span class="material-icons ph-icon">history</span>
-            <span class="ph-title">Audit trail</span>
-          </div>
-          <div class="kv-list">
-            <div class="kv-row"><span class="kl">Created by</span><span class="kv-val">{{ d.created_by_name || '—' }}</span></div>
-            <div class="kv-row"><span class="kl">Created at</span><span class="kv-val">{{ fmt(d.created_at) }}</span></div>
-            <div class="kv-row"><span class="kl">Last updated</span><span class="kv-val">{{ fmt(d.updated_at) }}</span></div>
-            <div class="kv-row"><span class="kl">Approved by</span><span class="kv-val">{{ d.approved_by_name || '—' }}</span></div>
-          </div>
-        </div>
+            @if (d.status === 'validated') {
+              <div class="window-box" data-tour="lhdn-window">
+                @if (w.open) {
+                  <div class="window-head">{{ w.hoursLeft }} hours left to cancel</div>
+                  <p class="window-sub">Window closes {{ w.closesAt | date:'d MMM, h:mm a' }}.</p>
 
-        <!-- Remarks -->
-        <div class="panel">
-          <div class="panel-head">
-            <span class="material-icons ph-icon">notes</span>
-            <span class="ph-title">Additional remarks</span>
-          </div>
-          <div class="remarks">{{ d.additional_info || '—' }}</div>
-        </div>
+                  @if (!showCancelLhdn() && canApprovePerm()) {
+                    <button type="button" class="btn btn-danger full" (click)="showCancelLhdn.set(true)">
+                      Cancel in MyInvois
+                    </button>
+                  }
 
-      </div><!-- /side-col -->
+                  @if (showCancelLhdn()) {
+                    <textarea class="textarea" rows="2" maxlength="300" [(ngModel)]="cancelReason"
+                              placeholder="Reason for cancellation…"></textarea>
+                    <div class="window-btns">
+                      <button type="button" class="btn" (click)="showCancelLhdn.set(false)">Keep</button>
+                      <button type="button" class="btn btn-danger"
+                              [disabled]="!cancelReason.trim() || cancellingLhdn()" (click)="cancelInLhdn()">
+                        {{ cancellingLhdn() ? 'Cancelling…' : 'Confirm' }}
+                      </button>
+                    </div>
+                  }
+                } @else {
+                  <div class="window-head">72-hour window closed</div>
+                  <p class="window-sub">{{ w.reason }}</p>
+                }
+              </div>
+            }
+          }
+        </section>
+
+        <section class="side-card">
+          <div class="side-card-head">
+            <span class="side-card-title">Document details</span>
+          </div>
+
+          <div class="kv-rows">
+            <div class="kv-row">
+              <span class="kv-k">Exchange rate</span>
+              <span class="kv-v">{{ Number(d.currency_exchange_rate) !== 1 ? d.currency_exchange_rate : '1.0 (' + d.currency_code + ')' }}</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-k">Self-billed</span>
+              <span class="kv-v">{{ d.is_self_billed ? 'Yes' : 'No' }}</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-k">Version</span>
+              <span class="kv-v">{{ d.version }}</span>
+            </div>
+          </div>
+
+        </section>
+
+        <!-- Activity: the document's history (see core/einvoice/document-timeline.ts) -->
+        <section class="side-card">
+          <div class="side-card-head">
+            <span class="side-card-title">Activity</span>
+          </div>
+          <div class="timeline">
+            @for (e of timeline(); track $index) {
+              <div class="tl-item">
+                <span class="tl-dot" [class]="'tl-dot is-' + e.tone"></span>
+                <div>
+                  <div class="tl-title">{{ e.title }}</div>
+                  @if (e.note) { <div class="tl-note">{{ e.note }}</div> }
+                  @if (e.at) { <div class="tl-date">{{ e.at | date:'d MMM y, h:mm a' }}</div> }
+                </div>
+              </div>
+            }
+          </div>
+        </section>
+
+      </aside>
     </div>
   }
 </div>

@@ -80,10 +80,10 @@ describe('TourService', () => {
   it('counts only the buttons that are on this page', () => {
     // A validated document: no Edit, Submit, Approve, Submit to LHDN or Cancel.
     const absent = ['edit', 'submit', 'approve', 'send', 'cancel'].map((b) => `[data-tour="${b}"]`);
-    const t = setup('admin', 7, (sel) => !absent.includes(sel) && sel !== '.lhdn-reject');
+    const t = setup('admin', 7, (sel) => !absent.includes(sel) && sel !== '[data-tour="lhdn-reject"]');
     t.start('document-details:validated');
     expect(t.active()!.steps.map((s) => s.title)).toEqual([
-      'Where this document stands', 'Check for LHDN', 'LHDN Status', 'The 72-hour window', 'View PDF', 'Download',
+      'Where this document stands', 'Check LHDN Rules', 'LHDN Status', 'The 72-hour window', 'View PDF', 'Download',
     ]);
   });
 

@@ -12,6 +12,8 @@ import {
 } from '../../core/services/invoice.service';
 import { canSubmitToLhdn } from '../../core/services/document-route';
 import { approvalResultModal, APPROVING_MODAL } from '../../core/einvoice/approval-result';
+import { documentTimeline } from '../../core/einvoice/document-timeline';
+import { formatQuantity, unitSuffix } from '../../core/einvoice/quantity';
 import { TourService } from '../../core/tour/tour.service';
 import {
   ConfirmModalComponent, ModalConfig,
@@ -44,6 +46,8 @@ export class InvoiceDetailsComponent implements OnInit {
   currentUserId = computed(() => this.auth.currentUser()?.id);
 
   invoice = signal<InvoiceDetail | null>(null);
+  /** Activity list: created, sent for approval, approved, validated, cancelled, with times. */
+  timeline = computed(() => documentTimeline(this.invoice()));
   loading = signal(true);
   error = signal('');
   cancelling = signal(false);
@@ -431,6 +435,34 @@ export class InvoiceDetailsComponent implements OnInit {
     );
   }
 
+  /** "12 kg", "2": trailing zeros and the plain-count unit (C62) left out. */
+  qty(quantity: string | number, unitCode: string | null): string {
+    return formatQuantity(quantity, unitSuffix(unitCode, (c) => this.lhdn.getUom(c)));
+  }
+
+  /** Self-billed (types 11-14): this company is the buyer and issues it for the supplier. */
+  isSelfBilled(): boolean {
+    const inv = this.invoice();
+    return !!inv && (inv.is_self_billed || ['11', '12', '13', '14'].includes(inv.type_code));
+  }
+
+  /** Show Payment details only when something was entered. */
+  hasPayment(): boolean {
+    const p = this.invoice()?.payment;
+    if (!p) return false;
+    return [p.payment_mode_code, p.payee_account_no, p.billing_reference_no, p.prepayment_ref_id]
+      .some((v) => v !== null && v !== undefined && String(v).trim() !== '') || Number(p.prepayment_amount) > 0;
+  }
+
+  /** Show Shipping details only when something was entered (shippingAddress() is '—' when empty). */
+  hasShipping(): boolean {
+    const s = this.invoice()?.shipping;
+    if (!s) return false;
+    const filled = (v: unknown) => v !== null && v !== undefined && String(v).trim() !== '';
+    return [s.recipient_name, s.recipient_tin, s.recipient_brn, s.shipment_id, s.add_line1, s.city].some(filled)
+      || Number(s.freight_charge_amount) > 0;
+  }
+
   compAddress(): string {
     const inv = this.invoice();
     if (!inv) return '—';
@@ -613,11 +645,16 @@ export class InvoiceDetailsComponent implements OnInit {
   }
 
   /** Fetches LHDN's full validation detail for an already-submitted document. */
+  /** Already with LHDN: submitted, validated or cancelled there. */
+  atLhdn = computed(() => ['submitted', 'validated', 'cancelled'].includes(this.invoice()?.status ?? ''));
+
   viewLhdnDetails() {
     const d = this.invoice();
     if (!d) return;
     this.invoiceSvc.getLhdnDetails(d.id).subscribe({
       next: (info) => {
+        // LHDN had already decided but this page still said "submitted": now recorded.
+        if (info?.recorded) this.reload();
         const steps = info?.validationResults?.validationSteps ?? [];
         this.showMessage({
           icon: 'fact_check',
@@ -627,7 +664,7 @@ export class InvoiceDetailsComponent implements OnInit {
           details: [
             `UUID: ${info?.uuid ?? '\u2014'}`,
             ...(info?.longId ? [`Long ID: ${info.longId}`] : []),
-            ...(info?.dateTimeValidated ? [`Validated: ${info.dateTimeValidated}`] : []),
+            ...(info?.dateTimeValidated ? [`Validated: ${new Date(info.dateTimeValidated).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'medium', timeStyle: 'short' })} (Malaysia time)`] : []),
             ...steps.map((v: any) => `${v.name ?? 'Step'}: ${v.status ?? ''}`),
           ],
         });
