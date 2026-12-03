@@ -36,8 +36,9 @@ describe("buildUblDocument", () => {
 
     const inv = root(doc);
     assert.equal(val(inv.ID), "INV-0001");
+    // 1 Oct 2026, 09:30:15 in Malaysia is 01:30:15 UTC, which is what LHDN wants.
     assert.equal(val(inv.IssueDate), "2026-10-01");
-    assert.equal(val(inv.IssueTime), "09:30:15Z");
+    assert.equal(val(inv.IssueTime), "01:30:15Z");
     assert.equal(val(inv.InvoiceTypeCode), "01");
     assert.equal(inv.InvoiceTypeCode[0].listVersionID, "1.0");
     assert.equal(val(inv.DocumentCurrencyCode), "MYR");

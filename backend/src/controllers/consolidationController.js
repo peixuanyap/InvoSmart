@@ -37,9 +37,11 @@ import { extractReceipt, toConsolidationRow, AiServiceError, ALLOWED_RECEIPT_TYP
 import { createInvoiceService } from '../models/invoiceModel.js';
 import { getClientByIdService } from '../models/clientModel.js';
 import { loadInvoiceForUbl, submitApprovedInvoice } from '../services/invoiceSubmission.js';
+import { EVENTS, recordEvent } from '../services/documentEvents.js';
 import { validateInvoiceForSubmission } from '../services/lhdnValidation.js';
 import { resolveCredentials } from '../services/lhdnCredentials.js';
 import { buildUblJson } from '../services/ublBuilder.js';
+import { malaysiaTimeNow } from '../services/malaysiaTime.js';
 
 const handleResponse = (res, statusCode, message, data = null) =>
   res.status(statusCode).json({ statusCode, message, data });
@@ -370,6 +372,9 @@ export const moveOut = wrap(async (req, res) => {
     req.user.id,
     'draft',
   );
+  await recordEvent({ invoiceId: invoice.id, companyId: req.user.company_id, event: EVENTS.CREATED,
+    actor: { id: req.user.id, name: req.user.name || null },
+    note: `Moved out of the ${batch.period_month.slice(0, 7)} consolidated batch as its own e-Invoice` });
   await model.markMovedOut(entry.id, invoice.id);
   const entries = await revalidate(batch);
   handleResponse(res, 201, `Moved to draft e-Invoice ${invoice.invoice_number}`, {
@@ -389,7 +394,7 @@ const previewRecord = (company, batch, payload) => ({
   is_consolidated: true,
   self_billed_reason: payload.selfBilledReason,
   issue_date: payload.issueDate,
-  issue_time: new Date().toTimeString().slice(0, 8),
+  issue_time: malaysiaTimeNow(),   // Malaysian clock time, like every other document
   currency_code: 'MYR',
   tax_currency_code: 'MYR',
   currency_exchange_rate: 1,
@@ -532,10 +537,13 @@ export const submitBatch = wrap(async (req, res) => {
   });
 
   const created = await createInvoiceService({ ...payload, approvedBy: req.user.id }, companyId, req.user.id, 'approved');
+  const actor = { id: req.user.id, name: req.user.name || null };
+  await recordEvent({ invoiceId: created.id, companyId, event: EVENTS.CREATED, actor,
+    note: `Consolidated e-Invoice for ${entries.length} receipt${entries.length === 1 ? '' : 's'}` });
   const invoice = await loadInvoiceForUbl(created.id, companyId);
   let result;
   try {
-    result = await submitApprovedInvoice(invoice);
+    result = await submitApprovedInvoice(invoice, { actor });
   } catch (err) {
     // Never reached LHDN (network, auth): drop the unsent document so the
     // batch can simply be submitted again.

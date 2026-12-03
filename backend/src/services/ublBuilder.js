@@ -20,6 +20,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ── Scenario constants ───────────────────────────────────────────────────────
+import { malaysiaDay, lhdnIssueDateTime } from './malaysiaTime.js';
+
 const ADJUSTMENT_TYPES = ['02', '03', '04', '12', '13', '14'];
 const SELF_BILLED_TYPES = ['11', '12', '13', '14'];
 
@@ -71,11 +73,9 @@ const toPhone = (v) => {
 };
 
 /** DATE → 'YYYY-MM-DD'. Accepts Date objects or ISO strings. */
-const toDate = (v) => {
-  if (!v) return undefined;
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
-  return String(v).slice(0, 10);
-};
+// A DATE column as the Malaysian day it holds, whatever the server's timezone
+// (a Date read at local midnight in Malaysia used to come out a day early).
+const toDate = (v) => malaysiaDay(v) || undefined;
 
 /** TIME → 'HH:MM:SSZ' as required by LHDN. */
 const toTime = (v) => {
@@ -427,8 +427,9 @@ export const buildUblDocument = (invoice) => {
     Invoice: [
       {
         ID: leaf(str(invoice.invoice_number)),
-        IssueDate: leaf(toDate(invoice.issue_date)),
-        IssueTime: leaf(toTime(invoice.issue_time)),
+        // The Malaysian issue date + time as one moment, written in UTC (LHDN).
+        IssueDate: leaf(lhdnIssueDateTime(invoice.issue_date, invoice.issue_time).date),
+        IssueTime: leaf(lhdnIssueDateTime(invoice.issue_date, invoice.issue_time).time),
         InvoiceTypeCode: leaf(typeCode, { listVersionID: version }),
         DocumentCurrencyCode: leaf(cur),
         TaxCurrencyCode: leaf(taxCur),

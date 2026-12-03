@@ -22,6 +22,8 @@
 
 // ── Helpers ───────────────────────────────────────────────────────
 
+import { issuedAt } from "./malaysiaTime.js";
+
 const isBlank = (v) => v === null || v === undefined || String(v).trim() === "";
 const isNA = (v) =>
   String(v ?? "")
@@ -806,16 +808,9 @@ export const validateInvoiceForSubmission = (invoice) => {
   } else {
     // LHDN rejects documents whose issue date is more than 72 hours in the past,
     // and never accepts future-dated documents.
-    const datePart = new Date(invoice.issue_date).toLocaleDateString("en-CA", {
-      timeZone: "Asia/Kuala_Lumpur",
-    });
-
-    const timePart = String(invoice.issue_time || "00:00:00").slice(0, 8);
-
-    const dateString = `${datePart}T${timePart}`;
-
-
-    const issued = new Date(dateString);
+    // The Malaysian issue date and time as one moment (the same one the UBL
+    // builder sends), so the server's own timezone makes no difference.
+    const issued = issuedAt(invoice.issue_date, invoice.issue_time) || new Date(NaN);
 
     if (Number.isNaN(issued.getTime())) {
       errors.push(

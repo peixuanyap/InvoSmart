@@ -1,7 +1,17 @@
 import pkg from 'pg';
 import dotenv from 'dotenv';
 dotenv.config();
-const { Pool } = pkg;
+const { Pool, types, defaults } = pkg;
+
+// ── Dates and times mean the same thing on every computer ──────────────────
+// Most columns are TIMESTAMP (no timezone). They hold UTC: every connection
+// runs in UTC (below), JavaScript dates are written as UTC, and they are read
+// back as UTC. Without this a backend running in Malaysia time read LHDN's
+// validation time 8 hours early (closing the 72-hour window early) and sent
+// issue dates a day early. On Render (UTC) nothing changes.
+defaults.parseInputDatesAsUTC = true;
+types.setTypeParser(1114, (s) => (s == null ? null : new Date(s.replace(' ', 'T') + 'Z'))); // TIMESTAMP
+types.setTypeParser(1082, (s) => (s == null ? null : new Date(s + 'T00:00:00Z')));          // DATE: that day, 00:00 UTC
 
 /**
  * Two ways to reach the database:
@@ -58,7 +68,9 @@ console.log('Database:', describeDb());
 
 const pool = new Pool(dbConfig());
 
-pool.on('connect', () => {
+pool.on('connect', (client) => {
+  // NOW() / CURRENT_TIMESTAMP defaults then store UTC, like Supabase does.
+  client.query("SET TIME ZONE 'UTC'").catch((err) => console.error('SET TIME ZONE failed:', err.message));
   console.log('Connected to the database');
 });
 
