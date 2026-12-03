@@ -285,8 +285,11 @@
                             <button class="dl-item" (click)="downloadDocument(doc.id, 'pdf')">
                               <span class="material-icons">picture_as_pdf</span> PDF
                             </button>
-                            <button class="dl-item" (click)="downloadDocument(doc.id, 'json')">
+                            <button class="dl-item" (click)="downloadDocument(doc.id, 'json')" title="LHDN UBL e-invoice (JSON)">
                               <span class="material-icons">data_object</span> JSON
+                            </button>
+                            <button class="dl-item" (click)="downloadDocument(doc.id, 'xml')" title="LHDN UBL e-invoice (XML)">
+                              <span class="material-icons">code</span> XML
                             </button>
                           </div>
                         }

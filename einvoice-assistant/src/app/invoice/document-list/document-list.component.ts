@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule, Router } from '@angular/router';
 import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 import { PermissionsService } from '../../core/services/permissions.service';
-import { InvoiceService, InvoiceListItem } from '../../core/services/invoice.service';
+import { InvoiceService, InvoiceListItem, saveBlob } from '../../core/services/invoice.service';
 import { approvalResultModal, APPROVING_MODAL } from '../../core/einvoice/approval-result';
 import {
   routeBaseForDocType, isEditableStatus, editVoidsApproval, canSubmitToLhdn,
@@ -600,28 +600,32 @@ export class DocumentListComponent implements OnInit {
     this.dropdownPos.set(null);
   }
 
-  downloadDocument(id: number, format: 'pdf' | 'json') {
+  /**
+   * PDF: printable copy. JSON / XML: the LHDN UBL e-invoice, built by the
+   * server with the same code that submits it, so it is exactly what MyInvois
+   * receives (the same file as Download on the document page).
+   */
+  downloadDocument(id: number, format: 'pdf' | 'json' | 'xml') {
     this.activeDownloadId.set(null);
-    this.invoiceSvc.getInvoiceById(id).subscribe({
-      next: (inv) => {
-        if (format === 'pdf') {
-          this.pdfSvc.downloadPdf(inv);
-        } else if (format === 'json') {
-          const blob = new Blob([JSON.stringify(inv, null, 2)], { type: 'application/json' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `${inv.invoice_number}.json`;
-          a.click();
-          URL.revokeObjectURL(url);
-        }
-      },
-      error: (err) =>
-        this.showMessage({
+    if (format !== 'pdf') {
+      this.invoiceSvc.downloadUbl(id, format).subscribe({
+        next: ({ blob, fileName }) => saveBlob(blob, fileName),
+        error: (e) => this.showMessage({
           icon: 'error_outline',
           variant: 'danger',
           title: 'Download failed',
-          message: this.errorText(err, 'Could not load this document for download.'),
+          message: this.errorText(e, 'Could not create this file.'),
+        }),
+      });
+      return;
+    }
+    this.invoiceSvc.getInvoiceById(id).subscribe({
+      next: (inv) => this.pdfSvc.downloadPdf(inv),
+      error: (e) => this.showMessage({
+          icon: 'error_outline',
+          variant: 'danger',
+          title: 'Download failed',
+          message: this.errorText(e, 'Could not create this file.'),
         }),
     });
   }

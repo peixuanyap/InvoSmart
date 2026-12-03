@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
-import { InvoiceService } from '../../core/services/invoice.service';
+import { InvoiceService, saveBlob } from '../../core/services/invoice.service';
 import { AuthService } from '../../core/services/auth.service';
 import { TourService } from '../../core/tour/tour.service';
 import { PermissionsService } from '../../core/services/permissions.service';
@@ -451,21 +451,23 @@ export class MyInvoicesComponent implements OnInit {
     this.dropdownPos.set(null);
   }
 
-  downloadDocument(id: number, format: 'pdf' | 'json') {
+  /**
+   * PDF: printable copy. JSON / XML: the LHDN UBL e-invoice, built by the
+   * server with the same code that submits it, so it is exactly what MyInvois
+   * receives (the same file as Download on the document page).
+   */
+  downloadDocument(id: number, format: 'pdf' | 'json' | 'xml') {
     this.activeDownloadId.set(null);
+    if (format !== 'pdf') {
+      this.invoiceSvc.downloadUbl(id, format).subscribe({
+        next: ({ blob, fileName }) => saveBlob(blob, fileName),
+        error: (e) => this.failed('Download failed', e, 'Could not create this file.'),
+      });
+      return;
+    }
     this.invoiceSvc.getInvoiceById(id).subscribe({
-      next: (inv) => {
-        if (format === 'pdf') {
-          this.pdfSvc.downloadPdf(inv);
-        } else {
-          const blob = new Blob([JSON.stringify(inv, null, 2)], { type: 'application/json' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = `${inv.invoice_number}.json`;
-          a.click();
-        }
-      },
-      error: (e) => this.failed('Download failed', e, 'Could not load this document for download.'),
+      next: (inv) => this.pdfSvc.downloadPdf(inv),
+      error: (e) => this.failed('Download failed', e, 'Could not create this file.'),
     });
   }
 
