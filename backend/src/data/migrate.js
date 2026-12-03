@@ -293,6 +293,23 @@ const migrations = [
     // create, edit, Send for approval, approve, resubmit after a rejection.
     `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS pending_since TIMESTAMPTZ`,
     `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ`,
+    // Received e-Invoices: the supplier's document as LHDN returned it
+    // (Get Document), kept so it is fetched from LHDN only once.
+    `ALTER TABLE received_documents ADD COLUMN IF NOT EXISTS raw_document TEXT`,
+    `ALTER TABLE received_documents ADD COLUMN IF NOT EXISTS raw_fetched_at TIMESTAMP`,
+    // A document's history: one row per action (services/documentEvents.js).
+    `CREATE TABLE IF NOT EXISTS document_events (
+        id          SERIAL PRIMARY KEY,
+        invoice_id  INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+        company_id  INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+        event       VARCHAR(40) NOT NULL,
+        actor_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        actor_name  VARCHAR(150),
+        at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        note        TEXT,
+        changes     JSONB
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_document_events_invoice ON document_events (invoice_id, at)`,
     `CREATE OR REPLACE FUNCTION invoices_track_approval() RETURNS trigger AS $$
      BEGIN
        IF NEW.status = 'pending' AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'pending') THEN
