@@ -203,6 +203,11 @@ export const validateTaxpayer = async (tin, idType, idValue, { fresh = false } =
   if (hit && Date.now() - hit.at < TIN_CACHE_TTL_MS) {
     return { ...hit.result, cached: true };
   }
+  if (LHDN_DEBUG) {
+    const id = String(idValue || "");
+    const masked = id.length > 5 ? id.slice(0, 4) + "*".repeat(id.length - 5) + id.slice(-1) : "****";
+    console.log(`LHDN GET /taxpayer/validate/${tin}?idType=${idType}&idValue=${masked}`);
+  }
   try {
     await axios.get(
       `${baseUrl()}/api/v1.0/taxpayer/validate/${encodeURIComponent(tin)}`,
@@ -224,6 +229,7 @@ export const validateTaxpayer = async (tin, idType, idValue, { fresh = false } =
     return { ...result, cached: false };
   } catch (e) {
     const status = e.response?.status;
+    if (LHDN_DEBUG) console.log(`  → LHDN answered HTTP ${status}:`, e.response?.data || e.message);
     if (status === 404) {
       const result = {
         valid: false,
@@ -596,6 +602,29 @@ export const getDocumentDetails = async (uuid) => {
   }
 };
 
+// ── Get Document ──────────────────────────────────────────────
+// The document as its issuer submitted it (`document`, a JSON or XML string),
+// with LHDN's summary fields. A buyer may fetch it once it is Valid or
+// Cancelled; until then LHDN answers 404.
+// https://sdk.myinvois.hasil.gov.my/einvoicingapi/07-get-document/
+export const getDocument = async (uuid) => {
+  const token = await getAccessToken();
+  try {
+    const res = await axios.get(
+      `${baseUrl()}/api/v1.0/documents/${encodeURIComponent(uuid)}/raw`,
+      {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        timeout: 20_000,
+      },
+    );
+    if (LHDN_DEBUG) console.log(`LHDN GET /documents/${uuid}/raw:`, res.status, "fields:", Object.keys(res.data || {}).join(", "));
+    return res.data;
+  } catch (e) {
+    if (LHDN_DEBUG) console.log(`LHDN GET /documents/${uuid}/raw failed:`, e.response?.status, e.response?.data || e.message);
+    throw translateLhdnError(e);
+  }
+};
+
 // ── Cancel Document ───────────────────────────────────────────
 // A validated document can be cancelled within 72 hours of validation.
 export const cancelDocument = async (uuid, reason) => {
@@ -689,8 +718,18 @@ export const getRecentDocuments = async ({ direction = "Received", from, to, pag
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       timeout: 30_000,
     });
+    if (LHDN_DEBUG) {
+      const rows = res.data?.result || [];
+      console.log(`========== LHDN GET /documents/recent (${direction}) ==========`);
+      console.log("request params:", params);
+      console.log(`response: ${rows.length} document(s), metadata`, res.data?.metadata);
+      for (const d of rows) {
+        console.log(`  ${d.uuid} ${d.internalId} ${d.status} supplierTIN=${d.supplierTIN} buyerTIN=${d.buyerTIN} receiverID=${d.receiverID}`);
+      }
+    }
     return res.data; // { result: [...], metadata: { totalPages, totalCount } }
   } catch (e) {
+    if (LHDN_DEBUG) console.log("LHDN GET /documents/recent failed:", e.response?.status, e.response?.data || e.message);
     throw translateLhdnError(e);
   }
 };

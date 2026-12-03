@@ -13,7 +13,7 @@
 //   - step 1 every 2 minutes: it only looks at our own pending documents
 //     (Get Document Details, one call each), so a late verdict reaches the
 //     user within minutes;
-//   - steps 2 and 3 every 15 minutes: they use Get Recent Documents, which
+//   - steps 2 and 3 every 10 minutes: they use Get Recent Documents, which
 //     LHDN asks to be called sparingly (12 requests a minute).
 // Every change found here raises the same notifications as a change made in
 // the app: all admins, plus the document's author.
@@ -22,8 +22,11 @@
 import pool from '../config/db.js';
 import { getDocumentDetails, getAllRecentDocuments, runAsCompany } from '../services/lhdnService.js';
 import { companiesWithOwnCredentials } from '../services/lhdnCredentials.js';
-import { notifyLhdnCancelled, notifyLhdnRejectionRequested } from '../services/notificationService.js';
+import {
+  notifyLhdnCancelled, notifyLhdnRejectionRequested, notifyDocumentReceived, notifyReceivedCancelled,
+} from '../services/notificationService.js';
 import { recordLhdnValid, recordLhdnInvalid } from '../services/invoiceSubmission.js';
+import { EVENTS, recordEvent } from '../services/documentEvents.js';
 
 const HOURS = 36e5;
 
@@ -42,39 +45,51 @@ export const syncPendingVerdicts = async () => {
     try {
       // Asked with the credentials of the company that issued the document.
       const d = await runAsCompany(inv.company_id, () => getDocumentDetails(inv.lhdn_uuid));
-      const status = d?.status;
-      if (status === 'Valid') {
-        await recordLhdnValid(inv, {
-          uuid: inv.lhdn_uuid,
-          longId: d.longId || null,
-          validatedAt: d.dateTimeValidated || null,
-        });
-        if (inv.consolidation_batch_id) {
-          await pool.query(
-            `UPDATE consolidation_batch SET status = 'validated', validated_at = NOW(), updated_at = NOW()
-              WHERE id = $1 AND status = 'submitted'`,
-            [inv.consolidation_batch_id],
-          );
-        }
-        changed++;
-      } else if (status === 'Invalid') {
-        const { message } = await runAsCompany(inv.company_id, () => recordLhdnInvalid(inv, inv.lhdn_uuid));
-        if (inv.consolidation_batch_id) {
-          // A batch-owned document keeps its row as it is; the batch reopens.
-          await pool.query(`UPDATE invoices SET status = 'approved' WHERE id = $1 AND status = 'submitted'`, [inv.id]);
-          await pool.query(
-            `UPDATE consolidation_batch SET status = 'rejected', rejection_reason = $2, updated_at = NOW()
-              WHERE id = $1 AND status = 'submitted'`,
-            [inv.consolidation_batch_id, `Rejected by LHDN: ${message}`.slice(0, 1000)],
-          );
-        }
-        changed++;
-      }
+      if (await runAsCompany(inv.company_id, () => applyVerdict(inv, d))) changed++;
     } catch (err) {
       console.warn(`lhdnStatusSync: ${inv.invoice_number}: ${err.message}`);
     }
   }
   return changed;
+};
+
+/**
+ * Records LHDN's verdict on a document still marked "submitted" here: Valid
+ * or Invalid. Returns true when something changed. Used by the background
+ * sync and by the "LHDN Status" button (so a document whose verdict the sync
+ * missed is put right the moment someone looks it up). Runs as the issuing
+ * company. d = Get Document Details.
+ */
+export const applyVerdict = async (inv, d) => {
+  const status = d?.status;
+  if (status === 'Valid') {
+    await recordLhdnValid(inv, {
+      uuid: inv.lhdn_uuid,
+      longId: d.longId || null,
+      validatedAt: d.dateTimeValidated || null,
+    });
+    if (inv.consolidation_batch_id) {
+      await pool.query(
+        `UPDATE consolidation_batch SET status = 'validated', validated_at = NOW(), updated_at = NOW()
+          WHERE id = $1 AND status = 'submitted'`,
+        [inv.consolidation_batch_id],
+      );
+    }
+    return true;
+  } else if (status === 'Invalid') {
+    const { message } = await recordLhdnInvalid(inv, inv.lhdn_uuid);
+    if (inv.consolidation_batch_id) {
+      // A batch-owned document keeps its row as it is; the batch reopens.
+      await pool.query(`UPDATE invoices SET status = 'approved' WHERE id = $1 AND status = 'submitted'`, [inv.id]);
+      await pool.query(
+        `UPDATE consolidation_batch SET status = 'rejected', rejection_reason = $2, updated_at = NOW()
+          WHERE id = $1 AND status = 'submitted'`,
+        [inv.consolidation_batch_id, `Rejected by LHDN: ${message}`.slice(0, 1000)],
+      );
+    }
+    return true;
+  }
+  return false;
 };
 
 /**
@@ -133,6 +148,9 @@ const syncSentDocumentsFor = async () => {
           [inv.consolidation_batch_id, `Cancelled in MyInvois: ${String(doc.documentStatusReason || '').slice(0, 250)}`],
         );
       }
+      await recordEvent({ invoiceId: inv.id, companyId: inv.company_id, event: EVENTS.LHDN_CANCELLED,
+        at: doc.cancelDateTime || null,
+        note: ['Cancelled on the MyInvois portal', doc.documentStatusReason].filter(Boolean).join(': ') });
       notifyLhdnCancelled(inv, doc.documentStatusReason || null);
       changed++;
       continue;
@@ -149,6 +167,9 @@ const syncSentDocumentsFor = async () => {
     );
     const inv = rows[0];
     if (!inv) continue;
+    await recordEvent({ invoiceId: inv.id, companyId: inv.company_id, event: EVENTS.BUYER_REJECTION_REQUESTED,
+      at: doc.rejectRequestDateTime || null,
+      note: [doc.buyerName, doc.documentStatusReason || 'no reason given'].filter(Boolean).join(': ') });
     notifyLhdnRejectionRequested(inv, doc.buyerName, doc.documentStatusReason);
     changed++;
   }
@@ -170,32 +191,68 @@ export const syncReceivedDocumentsFor = async (accountCompanyId) => {
     to: new Date(now),
   });
   if (!docs.length) return 0;
-  const { rows: companies } = await pool.query(`SELECT id, UPPER(tin) AS tin FROM companies`);
-  const byTin = new Map(companies.map((c) => [c.tin, c.id]));
+  // LHDN answers for the taxpayer whose credentials signed in (the token
+  // from this company's client ID), so what it lists as Received is this
+  // company's. The list does not always carry the buyer's TIN; when it does
+  // and it is another TIN (e.g. two companies saved the same client ID),
+  // the document is left out.
+  const companyId = accountCompanyId;
+  const { rows: [company] } = await pool.query(
+    `SELECT UPPER(tin) AS tin FROM companies WHERE id = $1`, [companyId]);
   let n = 0;
   for (const d of docs) {
-    const companyId = byTin.get(String(d.buyerTin || d.receiverId || '').toUpperCase());
-    if (!companyId) continue;
-    // A company's own account only fills that company's inbox.
-    if (accountCompanyId && Number(companyId) !== Number(accountCompanyId)) continue;
-    await pool.query(
-      `INSERT INTO received_documents
+    // LHDN spells these with capitals (buyerTIN, supplierTIN); its
+    // documentation says buyerTin, so both are read.
+    // A self-billed document (types 11-14) is issued by the buyer, so the
+    // company receiving it is the supplier, and "from" is the buyer.
+    const selfBilled = /self-billed/i.test(String(d.typeName || ''));
+    const ourTin = String((selfBilled ? d.supplierTIN || d.supplierTin : d.buyerTIN || d.buyerTin) || d.receiverTIN || '').trim().toUpperCase();
+    if (ourTin && company?.tin && ourTin !== company.tin) {
+      console.warn(`  Received ${d.uuid} skipped: ${selfBilled ? 'supplier' : 'buyer'} TIN ${ourTin} is not this company's TIN ${company.tin}`);
+      continue;
+    }
+    // supplier_name / supplier_tin hold who sent it: the supplier, or for a
+    // self-billed document the buyer who issued it.
+    const fromName = selfBilled ? d.buyerName || null : d.supplierName || null;
+    const fromTin = selfBilled
+      ? d.buyerTIN || d.buyerTin || d.issuerTIN || d.issuerTin || null
+      : d.supplierTIN || d.supplierTin || d.issuerTIN || d.issuerTin || null;
+    const { rows: [saved] } = await pool.query(
+      `WITH old AS (SELECT status FROM received_documents WHERE company_id = $1 AND uuid = $2)
+       INSERT INTO received_documents
          (company_id, uuid, long_id, internal_id, type_name, supplier_name, supplier_tin, total,
           issued_at, validated_at, status, reject_requested_at, reject_reason, synced_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,NOW())
        ON CONFLICT (company_id, uuid) DO UPDATE SET
          status = EXCLUDED.status,
+         long_id = COALESCE(EXCLUDED.long_id, received_documents.long_id),
+         supplier_name = COALESCE(EXCLUDED.supplier_name, received_documents.supplier_name),
+         supplier_tin = COALESCE(EXCLUDED.supplier_tin, received_documents.supplier_tin),
+         total = COALESCE(EXCLUDED.total, received_documents.total),
          reject_requested_at = COALESCE(received_documents.reject_requested_at, EXCLUDED.reject_requested_at),
          reject_reason = COALESCE(received_documents.reject_reason, EXCLUDED.reject_reason),
-         synced_at = NOW()`,
+         synced_at = NOW()
+       RETURNING id, uuid, internal_id, type_name, supplier_name, total, status,
+                 (SELECT status FROM old) AS old_status, EXISTS (SELECT 1 FROM old) AS existed`,
       [
         companyId, d.uuid, d.longId || null, d.internalId || null, d.typeName || null,
-        d.supplierName || null, d.supplierTin || d.issuerTin || null, d.total ?? null,
+        fromName, fromTin,
+        d.totalPayableAmount ?? d.total ?? null,
         d.dateTimeIssued || null, d.dateTimeValidated || null, d.status || null,
-        d.rejectRequestDateTime || null, d.documentStatusReason || null,
+        d.rejectRequestDateTime || null,
+        // documentStatusReason is the rejection reason only when a rejection was requested
+        // (for a cancelled document it is the supplier's cancellation reason).
+        d.rejectRequestDateTime ? d.documentStatusReason || null : null,
       ],
     );
     n++;
+    // Tell the company once: when a document first arrives, and when the
+    // supplier cancels one it had sent.
+    if (saved && !saved.existed && saved.status === 'Valid') {
+      await notifyDocumentReceived(companyId, saved);
+    } else if (saved?.existed && saved.status === 'Cancelled' && saved.old_status !== 'Cancelled') {
+      await notifyReceivedCancelled(companyId, saved, d.documentStatusReason || null);
+    }
   }
   return n;
 };
