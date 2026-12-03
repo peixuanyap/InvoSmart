@@ -17,8 +17,8 @@
     </div>
   } @else {
     <div class="page-header">
-      <button class="back-btn" (click)="cancel()">
-        <span class="material-icons">arrow_back</span>
+      <button type="button" class="back-link" (click)="cancel()">
+        <span class="material-icons">arrow_back</span><span>Clients</span>
       </button>
       <div>
         <h1 class="page-title">{{ editMode ? 'Edit Client' : 'Add New Client' }}</h1>

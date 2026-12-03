@@ -147,25 +147,21 @@
         <thead>
           <tr>
             <th class="col-id">Document</th>
-            <th class="col-type">Type</th>
             <th class="col-client">Client</th>
-            <th class="col-amount">Amount</th>
-            <th class="col-date">Date</th>
+            <th class="col-date">Issued</th>
             <th class="col-status">Status</th>
-            <th class="col-created">Created by</th>
-            <th class="col-approved">Approved by</th>
-            <th class="col-submitted">Submitted</th>
-            <th class="col-actions">Actions</th>
+            <th class="col-amount">Amount</th>
+            <th class="col-actions"><span class="sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody>
           @if (loading()) {
             <tr>
-              <td colspan="10" class="td-loading">Loading…</td>
+              <td colspan="6" class="td-loading">Loading…</td>
             </tr>
           } @else if (filteredDocs().length === 0) {
             <tr>
-              <td colspan="10" class="td-empty">
+              <td colspan="6" class="td-empty">
                 <div class="td-empty-content">
                   <span class="material-icons empty-icon">inbox</span>
                   <span>No documents found</span>
@@ -174,99 +170,29 @@
             </tr>
           } @else {
             @for (doc of filteredDocs(); track doc.id) {
-              <tr class="doc-row">
+              <!-- The whole row opens the document; the buttons on the right do their own thing. -->
+              <tr class="doc-row" tabindex="0" (click)="viewDocument(doc)" (keydown.enter)="viewDocument(doc)"
+                  [attr.aria-label]="'Open ' + doc.docNumber">
                 <td class="col-id">
-                  <a class="doc-id-link" (click)="viewDocument(doc)">{{ doc.docNumber }}</a>
-                </td>
-
-                <td class="col-type">
-                  <span class="type-pill" [class]="doc.typeClass">{{ doc.typeLabel }}</span>
+                  <span class="doc-id">{{ doc.docNumber }}</span>
+                  <span class="cell-sub">{{ doc.typeLabel }}</span>
                 </td>
 
                 <td class="col-client">
-                  <div class="client-cell">
-                    <div class="client-avatar">{{ doc.clientInitial }}</div>
-                    <span class="client-name">{{ doc.clientName }}</span>
-                  </div>
+                  <span class="client-name" [title]="doc.clientName">{{ doc.clientName }}</span>
                 </td>
-
-                <td class="col-amount">{{ formatAmount(doc.amount) }}</td>
 
                 <td class="col-date">{{ formatDate(doc.date) }}</td>
 
                 <td class="col-status">
-                  <span class="status-badge" [class]="statusClass(doc.status)">
-                    {{ statusLabel(doc.status) }}
-                  </span>
+                  <span class="status-badge" [class]="statusClass(doc.status)">{{ statusLabel(doc.status) }}</span>
                 </td>
 
-                <td class="col-created">
-                  <span class="audit-name">{{ doc.createdBy || '—' }}</span>
-                </td>
+                <td class="col-amount">{{ formatAmount(doc.amount) }}</td>
 
-                <td class="col-approved">
-                  @if (doc.approvedBy) {
-                    <div class="audit-approved">
-                      <span class="material-icons" style="font-size: 13px; color: #16a34a"
-                        >check_circle</span
-                      >
-                      <span class="audit-name">{{ doc.approvedBy }}</span>
-                    </div>
-                  } @else {
-                    <span class="audit-pending">—</span>
-                  }
-                </td>
-
-                <td class="col-submitted">
-                  @if (doc.submittedAt) {
-                    <span class="submitted-date">{{ formatDate(doc.submittedAt) }}</span>
-                  } @else {
-                    <span class="not-submitted">Not submitted</span>
-                  }
-                </td>
-
-                <td class="col-actions" (click)="$event.stopPropagation()">
+                <td class="col-actions" (click)="$event.stopPropagation()" (keydown.enter)="$event.stopPropagation()">
                   <div class="action-icons">
-                    <button class="icon-btn" title="View" (click)="viewDocument(doc)">
-                      <span class="material-icons">visibility</span>
-                    </button>
-
-                    @if (canEdit(doc)) {
-                      <button class="icon-btn" title="Edit" (click)="editDocument(doc)">
-                        <span class="material-icons">edit_note</span>
-                      </button>
-                    }
-
-                    @if (canSubmitDoc(doc)) {
-                      <button
-                        class="icon-btn icon-btn-approve"
-                        title="Submit for approval"
-                        (click)="submitDocument(doc)"
-                      >
-                        <span class="material-icons">send</span>
-                      </button>
-                    }
-
-                    @if (canApproveDoc(doc)) {
-                      <button
-                        class="icon-btn icon-btn-approve"
-                        title="Approve"
-                        (click)="approveDocument(doc)"
-                      >
-                        <span class="material-icons">check_circle</span>
-                      </button>
-                    }
-
-                    @if (canSendToLhdn(doc)) {
-                      <button
-                        class="icon-btn icon-btn-lhdn"
-                        title="Submit to LHDN"
-                        (click)="sendToLhdn(doc)"
-                      >
-                        <span class="material-icons">cloud_upload</span>
-                      </button>
-                    }
-
+                    <!-- Everything else (edit, approve, submit, cancel) is on the document's own page. -->
                     @if (canExport()) {
                       <div class="download-wrap" (click)="$event.stopPropagation()">
                         <button
@@ -296,15 +222,6 @@
                       </div>
                     }
 
-                    @if (canCancelDoc(doc)) {
-                      <button
-                        class="icon-btn icon-btn-cancel"
-                        title="Cancel"
-                        (click)="cancelDocument(doc)"
-                      >
-                        <span class="material-icons">cancel</span>
-                      </button>
-                    }
                   </div>
                 </td>
               </tr>

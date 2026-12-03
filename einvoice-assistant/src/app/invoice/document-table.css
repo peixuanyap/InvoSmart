@@ -1,0 +1,93 @@
+/* document-table.css — the document lists (Invoices, Credit / Debit / Refund
+   Notes, My Documents). Loaded after each list's own CSS.
+   One row per document, with room to breathe: fewer columns, no wrapping,
+   and the whole row opens the document. */
+
+.doc-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.doc-table th {
+  padding: 12px 20px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.doc-table td {
+  padding: 16px 20px;
+  vertical-align: middle;
+  font-size: 0.84rem;
+}
+
+/* The row is the link to the document */
+.doc-row {
+  cursor: pointer;
+}
+.doc-row:hover td {
+  background: var(--gray-50, #f9fafb);
+}
+.doc-row:focus-visible {
+  outline: 2px solid var(--purple, #7c3aed);
+  outline-offset: -2px;
+}
+
+/* Main line + a quieter second line */
+.doc-id {
+  display: block;
+  font-weight: 600;
+  color: var(--gray-900, #111827);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.doc-row:hover .doc-id {
+  color: var(--purple, #7c3aed);
+}
+.cell-sub {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.75rem;
+  color: var(--gray-500, #6b7280);
+  white-space: nowrap;
+}
+
+/* Columns */
+.doc-table .col-id      { width: 1%; }
+.doc-table .col-client  { width: auto; }
+.doc-table .col-ref     { width: 1%; white-space: nowrap; }
+.doc-table td.col-ref   { color: var(--gray-700, #374151); }
+.doc-table .col-type    { width: 1%; white-space: nowrap; }
+.doc-table .col-date    { width: 1%; white-space: nowrap; }
+.doc-table td.col-date  { color: var(--gray-500, #6b7280); }
+.doc-table .col-author  { width: 1%; white-space: nowrap; }
+.doc-table td.col-author { color: var(--gray-700, #374151); }
+.doc-table .col-status  { width: 1%; }
+.doc-table .col-amount  { width: 1%; white-space: nowrap; text-align: right; }
+.doc-table td.col-amount {
+  font-weight: 600;
+  color: var(--gray-900, #111827);
+  font-variant-numeric: tabular-nums;
+}
+.doc-table .col-actions { width: 1%; white-space: nowrap; }
+.doc-table td.col-actions { padding-top: 10px; padding-bottom: 10px; }
+.doc-table .action-icons { justify-content: flex-end; }
+
+.client-name {
+  display: block;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--gray-900, #111827);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

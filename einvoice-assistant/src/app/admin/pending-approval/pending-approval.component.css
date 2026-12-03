@@ -1,5 +1,8 @@
 :host {
-  --teal:         #0f766e;
+  /* The page's accent: the system violet (was teal) */
+  --teal:         #7c3aed;
+  --teal-mid:     #6d28d9;
+  --teal-light:   #f5f3ff;
   --blue:         #1d4ed8;
   --indigo:       #4338ca;
   --red:          #dc2626;
@@ -46,9 +49,9 @@
 }
 
 .stat-pending {
-  background: linear-gradient(135deg, var(--teal) 0%, #0d9488 100%);
-  color: white;
-  box-shadow: 0 8px 24px rgba(15, 118, 110, 0.25);
+  background: var(--white);
+  border: 1px solid var(--slate-200);
+  color: var(--slate-700);
 }
 .stat-approved {
   background: var(--white);
@@ -62,27 +65,26 @@
 }
 
 .stat-label {
-  font-size: 0.65rem; font-weight: 700;
-  text-transform: uppercase; letter-spacing: 0.1em;
-  opacity: 0.8; margin-bottom: 8px;
+  font-size: 0.8rem; font-weight: 600;
+  margin-bottom: 8px;
 }
-.stat-pending  .stat-label { color: rgba(255,255,255,0.8); }
-.stat-approved .stat-label { color: var(--teal); }
-.stat-high     .stat-label { color: var(--amber); }
+.stat-pending  .stat-label { color: var(--slate-500); }
+.stat-approved .stat-label { color: var(--slate-500); }
+.stat-high     .stat-label { color: var(--slate-500); }
 
 .stat-number {
-  font-size: 2.8rem; font-weight: 800; line-height: 1;
+  font-size: 2.2rem; font-weight: 700; line-height: 1;
   margin-bottom: 10px; letter-spacing: -0.03em;
 }
-.stat-pending  .stat-number { color: white; }
-.stat-approved .stat-number { color: var(--teal); }
+.stat-pending  .stat-number { color: var(--slate-900, #0f172a); }
+.stat-approved .stat-number { color: var(--slate-900); }
 .stat-high     .stat-number { color: var(--amber); }
 
 .stat-sub {
   display: flex; align-items: center; gap: 5px;
   font-size: 0.75rem; font-weight: 500;
 }
-.stat-pending  .stat-sub { color: rgba(255,255,255,0.75); }
+.stat-pending  .stat-sub { color: var(--slate-400); }
 .stat-approved .stat-sub { color: var(--slate-400); }
 .stat-high     .stat-sub { color: var(--slate-400); }
 
@@ -108,7 +110,7 @@
 
 .filter-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip {
-  padding: 6px 14px; border-radius: 20px;
+  padding: 6px 14px; border-radius: 8px;
   border: 1.5px solid var(--slate-200); background: var(--white);
   font-size: 0.78rem; font-weight: 600; color: var(--slate-500);
   cursor: pointer; font-family: inherit;
@@ -158,9 +160,7 @@
 }
 
 .priority-high {
-  border-left: 3px solid var(--teal);
   border-color: var(--slate-200);
-  border-left-color: var(--teal);
 }
 
 .card-left  { flex: 1; min-width: 0; }
@@ -175,7 +175,7 @@
   font-size: 0.9rem; font-weight: 800;
   color: var(--slate-700); letter-spacing: -0.01em;
 }
-.doc-id-high { color: var(--teal); }
+.doc-id-high { color: var(--slate-900); }
 
 /* Doc type badges */
 .doc-badge {
@@ -221,7 +221,7 @@
   font-size: 1.3rem; font-weight: 800;
   letter-spacing: -0.02em;
 }
-.amount-high { color: var(--teal); }
+.amount-high { color: var(--slate-900); }
 
 /* ── Action buttons ────────────────────────────────────────── */
 .card-actions { display: flex; align-items: center; gap: 8px; }
@@ -229,7 +229,7 @@
 .btn-approve {
   display: flex; align-items: center; gap: 4px;
   background: var(--teal); color: white;
-  border: none; border-radius: 20px;
+  border: none; border-radius: 8px;
   padding: 8px 16px; font-size: 0.8rem; font-weight: 700;
   cursor: pointer; font-family: inherit;
   transition: background 0.15s, transform 0.1s;
@@ -240,7 +240,7 @@
 .btn-reject {
   display: flex; align-items: center; gap: 4px;
   background: var(--white); color: var(--red-mid);
-  border: 1.5px solid #fca5a5; border-radius: 20px;
+  border: 1.5px solid #fca5a5; border-radius: 8px;
   padding: 7px 14px; font-size: 0.8rem; font-weight: 700;
   cursor: pointer; font-family: inherit;
   transition: background 0.15s, border-color 0.15s;
@@ -250,7 +250,7 @@
 
 .btn-view {
   background: var(--white); color: var(--slate-600);
-  border: 1.5px solid var(--slate-200); border-radius: 20px;
+  border: 1.5px solid var(--slate-200); border-radius: 8px;
   padding: 7px 14px; font-size: 0.8rem; font-weight: 600;
   cursor: pointer; font-family: inherit;
   transition: border-color 0.15s, color 0.15s;
@@ -285,9 +285,9 @@
   display: flex; align-items: center; gap: 6px; flex-shrink: 0;
 }
 
-.btn-approve-sm { padding: 5px 12px; font-size: 0.75rem; border-radius: 16px; }
-.btn-reject-sm  { padding: 4px 10px; font-size: 0.75rem; border-radius: 16px; }
-.btn-view-sm    { padding: 4px 10px; font-size: 0.75rem; border-radius: 16px; }
+.btn-approve-sm { padding: 5px 12px; font-size: 0.75rem; border-radius: 7px; }
+.btn-reject-sm  { padding: 4px 10px; font-size: 0.75rem; border-radius: 7px; }
+.btn-view-sm    { padding: 4px 10px; font-size: 0.75rem; border-radius: 7px; }
 
 /* ── Empty state ───────────────────────────────────────────── */
 .empty-state { padding: 72px 24px; gap: 10px;
@@ -311,7 +311,7 @@
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
 .confirm-modal {
-  background: var(--white); border-radius: 20px;
+  background: var(--white); border-radius: 8px;
   width: 100%; max-width: 420px;
   padding: 32px 28px 24px;
   box-shadow: 0 24px 64px rgba(0,0,0,0.18);

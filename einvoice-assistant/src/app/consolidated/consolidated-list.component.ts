@@ -49,8 +49,9 @@ export class ConsolidatedListComponent implements OnInit {
   reasons = computed(() => Object.entries(this.rules()?.selfBilledReasons ?? {}).map(([code, label]) => ({ code, label })));
   maxMonth = computed(() => (this.rules()?.today ?? new Date().toISOString()).slice(0, 7));
 
-  /** Batches that still need the user: open, ready or rejected. */
-  dueCount = computed(() => this.batches().filter((b) => b.phase?.canSubmit).length);
+  /** Which "i" explanation is open in the New batch form, if any. */
+  info = signal<'type' | 'case' | null>(null);
+  toggleInfo(which: 'type' | 'case') { this.info.set(this.info() === which ? null : which); }
 
   ngOnInit() {
     this.svc.rules().subscribe({

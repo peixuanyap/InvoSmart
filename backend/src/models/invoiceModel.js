@@ -85,11 +85,14 @@ export const getInvoicesByCompanyService = async (
             i.created_by,
             c.id AS client_id, c.name AS client_name, c.tin AS client_tin,
             u.name AS created_by_name,
-            a.name AS approved_by_name
+            a.name AS approved_by_name,
+            -- Credit / debit / refund notes: the number of the invoice they correct
+            oi.invoice_number AS original_invoice_number
          FROM invoices i
          LEFT JOIN clients c ON c.id = i.client_id
          LEFT JOIN users   u ON u.id = i.created_by
          LEFT JOIN users   a ON a.id = i.approved_by
+         LEFT JOIN invoices oi ON oi.id = i.original_invoice_id AND oi.company_id = i.company_id
          ${where}
          ORDER BY i.issue_date DESC, i.created_at DESC
          LIMIT $${params.length - 1} OFFSET $${params.length}`,

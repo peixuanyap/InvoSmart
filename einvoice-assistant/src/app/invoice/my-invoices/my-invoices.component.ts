@@ -68,7 +68,7 @@ const STATUSES = [
   standalone: true,
   imports: [CommonModule, FormsModule, RouterModule, ConfirmModalComponent],
   templateUrl: './my-invoices.component.html',
-  styleUrls: ['./my-invoices.component.css'],
+  styleUrls: ['./my-invoices.component.css', '../document-table.css'],
 })
 export class MyInvoicesComponent implements OnInit {
   private readonly invoiceSvc = inject(InvoiceService);

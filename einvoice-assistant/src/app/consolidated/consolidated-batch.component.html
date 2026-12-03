@@ -1,107 +1,76 @@
 <div class="page-wrap">
   <button type="button" class="back-link" (click)="back()">
-    <span class="material-icons" style="font-size:16px">arrow_back</span> Consolidated e-Invoices
+    <span class="material-icons">arrow_back</span><span>Consolidated e-Invoices</span>
   </button>
 
   @if (loading() && !view()) {
     <div class="empty"><span class="material-icons spin">autorenew</span></div>
   } @else if (batch(); as b) {
-    <!-- ── Header ───────────────────────────────────────────────── -->
+    <!-- ── Header: what this batch is, where it stands, the one action ── -->
     <div class="page-header">
       <div>
         <h1 class="page-title">{{ monthLabel(b.period_month) }}</h1>
-        <div class="badges">
-          <span class="badge badge-purple">
-            <span class="material-icons">{{ isPayments() ? 'payments' : 'storefront' }}</span>
-            {{ view()?.typeLabel }} · type {{ isPayments() ? '11' : '01' }}
-          </span>
-          <span class="badge badge-neutral"><span class="material-icons">store</span>{{ b.branch || 'All branches' }}</span>
-          <span class="badge" [class]="'badge badge-' + phase()?.phase">{{ phaseLabel() }}</span>
-          @if (deadline(); as d) { <span class="badge" [class]="'badge badge-' + d.tone"><span class="material-icons">event</span>{{ d.text }}</span> }
+        <div class="head-meta">
+          <span>{{ view()?.typeLabel }}, {{ b.branch || 'all branches' }}</span>
+          <span class="badge" [class]="'badge badge-' + statusPill().tone">{{ statusPill().text }}</span>
         </div>
         @if (reasonLabel()) { <p class="page-sub">LHDN case: {{ reasonLabel() }}</p> }
       </div>
       <div class="header-actions">
+        @if (canEdit()) {
+          <span class="save-state">{{ busy() ? 'Saving…' : 'All changes saved' }}</span>
+        }
         @if (phase()?.canEdit || phase()?.phase === 'rejected') {
-          <button type="button" class="btn-primary" data-tour="cons-submit" (click)="openSubmit()">
-            <span class="material-icons">task_alt</span> Close month and submit
-          </button>
+          <button type="button" class="btn-primary" data-tour="cons-submit" (click)="openSubmit()">Close month and submit</button>
         }
       </div>
     </div>
 
-    <!-- ── Status notes ─────────────────────────────────────────── -->
-    @if (notice(); as n) {
-      <div class="note" [class]="'note note-' + (n.tone === 'ok' ? 'ok' : n.tone === 'error' ? 'error' : 'info')">
-        <span class="material-icons">{{ n.tone === 'ok' ? 'check_circle' : n.tone === 'error' ? 'error_outline' : 'info' }}</span>
-        <span style="flex:1">{{ n.text }}</span>
-        <button type="button" class="icon-btn" (click)="notice.set(null)"><span class="material-icons">close</span></button>
-      </div>
-    }
-
+    <!-- ── Only what needs attention; deadline reminders go to the bell ── -->
     @if (view()?.excludedActivity; as ex) {
       <div class="note note-error">
-        <span class="material-icons">block</span>
         <span>Your MSIC code is under <strong>{{ ex.label }}</strong>, which LHDN does not allow to consolidate. Issue an individual e-Invoice for each sale.</span>
       </div>
     }
 
     @switch (phase()?.phase) {
-      @case ('open') {
-        <div class="note note-info">
-          <span class="material-icons">schedule</span>
-          <span>
-            The month is open. Add receipts as you go. You can submit from {{ dayMonthLabel(submitOpensOn()) }}, and must
-            submit by {{ dayMonthLabel(b.deadline) }}. A customer who asks for their own e-Invoice during the month can be
-            moved out of the batch.
-          </span>
-        </div>
-      }
       @case ('ready') {
-        <div class="note" [class]="phase()?.overdue ? 'note note-error' : 'note note-warn'">
-          <span class="material-icons">{{ phase()?.overdue ? 'alarm' : 'notifications_active' }}</span>
-          <span>
-            @if (phase()?.overdue) {
-              The 7-day deadline has passed. Submit as soon as possible; late submission can attract a penalty.
-            } @else {
-              The month has ended. Do a final check and submit by {{ dayMonthLabel(b.deadline) }}.
-            }
-          </span>
-        </div>
+        @if (phase()?.overdue) {
+          <div class="note note-error">
+            <span>The 7-day deadline has passed. Submit as soon as possible; late submission can attract a penalty.</span>
+          </div>
+        }
       }
       @case ('rejected') {
         <div class="note note-error">
-          <span class="material-icons">report_problem</span>
           <span><strong>LHDN rejected this consolidated e-Invoice.</strong> {{ b.rejection_reason }} Fix the rows and submit again before {{ dayMonthLabel(b.deadline) }}.</span>
         </div>
       }
       @case ('submitted') {
         <div class="note note-info">
-          <span class="material-icons">hourglass_top</span>
-          <span>Submitted to MyInvois and waiting for validation. UUID {{ b.lhdn_uuid }}. The batch is read-only.</span>
+          <span>Submitted to MyInvois and waiting for validation. The batch is read-only.</span>
         </div>
       }
       @case ('validated') {
-        <div class="note note-ok">
-          <span class="material-icons">verified</span>
+        <div class="note note-ok note-row">
           <span>
-            Validated by LHDN as <strong>{{ b.invoice_number }}</strong> (UUID {{ b.lhdn_uuid }}).
+            Validated by LHDN as <strong>{{ b.invoice_number }}</strong>.
             @if (b.invoice_id) { <a [routerLink]="['/invoices', b.invoice_id]">Open the e-Invoice</a>. }
-            The batch is read-only. Within 72 hours you can still cancel it from the e-Invoice page; after that, correct it with a note.
+            Within 72 hours you can cancel it there; after that, correct it with a note.
           </span>
+          @if (perms.canUpload() && b.invoice_id) {
+            <span class="note-actions">
+              <button type="button" class="btn-secondary" (click)="adjust('credit-notes')">Credit note</button>
+              <button type="button" class="btn-secondary" (click)="adjust('debit-notes')">Debit note</button>
+              <button type="button" class="btn-secondary" (click)="adjust('refunds')">Refund note</button>
+            </span>
+          }
         </div>
-        @if (perms.canUpload() && b.invoice_id) {
-          <div class="adjust-row">
-            <button type="button" class="btn-secondary" (click)="adjust('credit-notes')"><span class="material-icons">note_alt</span> Credit note</button>
-            <button type="button" class="btn-secondary" (click)="adjust('debit-notes')"><span class="material-icons">request_quote</span> Debit note</button>
-            <button type="button" class="btn-secondary" (click)="adjust('refunds')"><span class="material-icons">currency_exchange</span> Refund note</button>
-          </div>
-        }
       }
     }
 
     @if (b.rejection_reason && phase()?.phase === 'open') {
-      <div class="note note-warn"><span class="material-icons">history</span><span>{{ b.rejection_reason }}</span></div>
+      <div class="note note-warn"><span>Last rejection: {{ b.rejection_reason }}</span></div>
     }
 
     <!-- ── Summary cards ────────────────────────────────────────── -->
@@ -149,9 +118,25 @@
                   title="One row per day so far this month, for receipt books">
             <span class="material-icons">calendar_month</span> One row per day
           </button>
-          <span class="toolbar-sep"></span>
-          <button type="button" class="btn-ghost" (click)="downloadTemplate('xlsx')">Template .xlsx</button>
-          <button type="button" class="btn-ghost" (click)="downloadTemplate('csv')">.csv</button>
+          <!-- One Template button; the format is picked from its menu -->
+          <div class="tpl-wrap">
+            <button type="button" class="btn-secondary" (click)="tplOpen.set(!tplOpen())"
+                    [attr.aria-expanded]="tplOpen()" aria-haspopup="menu">
+              Template
+              <span class="material-icons tpl-caret">expand_more</span>
+            </button>
+            @if (tplOpen()) {
+              <div class="tpl-backdrop" (click)="tplOpen.set(false)"></div>
+              <div class="tpl-menu" role="menu">
+                <button type="button" role="menuitem" (click)="downloadTemplate('xlsx'); tplOpen.set(false)">
+                  <span><strong>Excel (.xlsx)</strong><small>Includes a how-to-fill sheet</small></span>
+                </button>
+                <button type="button" role="menuitem" (click)="downloadTemplate('csv'); tplOpen.set(false)">
+                  <span><strong>CSV (.csv)</strong><small>Headers only, for POS exports</small></span>
+                </button>
+              </div>
+            }
+          </div>
         }
         <span style="flex:1"></span>
         <div class="seg seg-sm" data-tour="cons-filter">
@@ -166,14 +151,9 @@
         @if (busy()) { <span class="material-icons spin muted">autorenew</span> }
       </div>
 
-      @if (canEdit()) {
-        <p class="grid-hint">
-          One row per receipt or receipt range, not per product. Paste straight from Excel into any cell; Tab moves right, Enter moves down.
-          @if (isPayments()) { Say what was bought on each voucher: LHDN requires it on every line. }
-        </p>
-      }
 
-      <div class="table-scroll">
+      <!-- Scrolls inside its own box so the column headers stay in view -->
+      <div class="table-scroll grid-scroll">
         <table class="tbl grid">
           <thead>
             <tr>
@@ -230,11 +210,13 @@
                       </a>
                     }
                     @default {
-                      <span class="issue-list">
-                        @for (i of e.issues; track i.code) {
+                      <!-- One line per row: the first problem, the rest on hover -->
+                      @if (e.issues[0]; as i) {
+                        <span class="issue-line" [title]="issueText(e)">
                           <span [class]="i.severity === 'error' ? 'issue issue-error' : 'issue issue-warn'">{{ i.message }}</span>
-                        }
-                      </span>
+                          @if (e.issues.length > 1) { <span class="issue-more">+{{ e.issues.length - 1 }} more</span> }
+                        </span>
+                      }
                     }
                   }
                 </td>
@@ -266,14 +248,14 @@
                     } @else {
                       <input class="cell-input" [type]="inputType(c)" [value]="draftValue(c)" [attr.data-cell]="'draft-' + ci"
                              [attr.step]="c.kind === 'money' ? '0.01' : null"
-                             [placeholder]="c.key === 'refFrom' ? (isPayments() ? 'PV-001' : 'R0001') : ''"
+                             [placeholder]="c.key === 'refFrom' ? (isPayments() ? 'PV-001' : 'R0001') : c.key === 'taxAmount' ? (draftTax() | number:'1.2-2') : ''"
                              (input)="onDraftChange(c, $any($event.target).value)"
                              (keydown)="onCellKey($event, entries().length, ci, true)"
                              (paste)="onPaste($event, ci)">
                     }
                   </td>
                 }
-                <td></td>
+                <td class="num cell-total draft-total">{{ draftTotal() !== null ? (draftTotal() | number:'1.2-2') : '' }}</td>
                 <td colspan="2">
                   <button type="button" class="btn-ghost" (click)="addDraft()" [disabled]="busy()">Add row</button>
                 </td>
@@ -302,13 +284,23 @@
         <button type="button" class="icon-btn" (click)="drawer.set('none')"><span class="material-icons">close</span></button>
       </div>
       <div class="drawer-body">
-        <p class="field-hint" style="margin-top:0">
+        <p class="field-hint scan-intro">
           Only the receipt number, date, amount and tax are kept: a consolidated line is one receipt, not its products.
           Check each value before adding.
         </p>
-        <button type="button" class="btn-secondary" (click)="scanInput.click()">
-          <span class="material-icons">add_a_photo</span> Choose photos or PDFs
-        </button>
+        @if (!scans().length) {
+          <!-- Nothing chosen yet: a drop area, so the drawer is not an empty page -->
+          <div class="scan-drop" [class.scan-drop-over]="scanDrag()" role="button" tabindex="0"
+               (click)="scanInput.click()" (keydown.enter)="scanInput.click()"
+               (dragover)="onScanDrag($event, true)" (dragleave)="onScanDrag($event, false)" (drop)="onScanDrop($event)">
+            <strong>Drop receipt photos or PDFs here</strong>
+            <span>or click to choose. JPG, PNG, WebP or PDF; several at once.</span>
+          </div>
+        } @else {
+          <button type="button" class="btn-secondary" (click)="scanInput.click()">
+            Add more
+          </button>
+        }
         <input #scanInput type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/*" multiple hidden (change)="onScanFiles($event)">
 
         <div class="scan-list">
@@ -417,16 +409,17 @@
           <span class="field-hint">Consecutive receipt numbers with the same tax are joined into one line, e.g. "R0001 - R0050".</span>
         </div>
 
-        <div class="party-box">
-          @if (isPayments()) {
-            <div><span class="field-label">Supplier</span> General Public · TIN EI00000000010 · ID NA · MSIC 00000</div>
-            <div><span class="field-label">Buyer</span> Your company (from the profile)</div>
-          } @else {
-            <div><span class="field-label">Supplier</span> Your company (from the profile)</div>
-            <div><span class="field-label">Buyer</span> General Public · TIN EI00000000010 · ID, SST, address and contact NA</div>
+        <!-- Who is on the e-Invoice: the same two parties every month -->
+        <div class="parties">
+          @for (party of submitParties(); track party.role) {
+            <div class="party-card">
+              <div class="party-role">{{ party.role }}</div>
+              <div class="party-name">{{ party.name }}</div>
+              @for (line of party.lines; track line) { <div class="party-line">{{ line }}</div> }
+            </div>
           }
-          <div><span class="field-label">Classification</span> 004 Consolidated e-Invoice, on every line</div>
         </div>
+        <p class="party-note">Every line is classified 004, Consolidated e-Invoice.</p>
 
         @if (previewLoading()) {
           <div class="empty"><span class="material-icons spin">autorenew</span></div>
@@ -502,7 +495,14 @@
           @if (busy()) { <span class="material-icons spin">autorenew</span> }
           Submit to MyInvois
         </button>
-      </div>
+        <!-- Result of the last action: a toast, so the page does not shift -->
+  @if (notice(); as n) {
+    <div class="toast" [class]="'toast toast-' + n.tone" role="status">
+      <span>{{ n.text }}</span>
+      <button type="button" class="toast-close" (click)="notice.set(null)" aria-label="Dismiss">×</button>
+    </div>
+  }
+</div>
     }
   </aside>
 }

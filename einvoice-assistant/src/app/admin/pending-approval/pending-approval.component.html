@@ -9,7 +9,6 @@
     </div>
     <div class="header-badge">
       <div class="awaiting-count">
-        <span class="material-icons" style="font-size:16px">pending_actions</span>
         {{ totalPending() }} awaiting approval
       </div>
       @if (oldestPendingAgo()) {
@@ -35,26 +34,23 @@
   <!-- ── Stats cards ───────────────────────────────────────────── -->
   <div class="stats-row">
     <div class="stat-card stat-pending">
-      <div class="stat-label">PENDING REVIEW</div>
+      <div class="stat-label">Pending review</div>
       <div class="stat-number">{{ totalPending() }}</div>
       <div class="stat-sub">
-        <span class="material-icons" style="font-size:14px">schedule</span>
         Requires your action
       </div>
     </div>
     <div class="stat-card stat-approved">
-      <div class="stat-label">APPROVED TODAY</div>
+      <div class="stat-label">Approved today</div>
       <div class="stat-number">{{ approvedToday() }}</div>
       <div class="stat-sub">
-        <span class="material-icons" style="font-size:14px">check_circle</span>
         Requests approved since midnight
       </div>
     </div>
     <div class="stat-card stat-high">
-      <div class="stat-label">HIGH PRIORITY</div>
+      <div class="stat-label">High priority</div>
       <div class="stat-number">{{ highPriorityAll().length }}</div>
       <div class="stat-sub">
-        <span class="material-icons" style="font-size:14px">priority_high</span>
         Over RM 1,000, or near LHDN's 72h limit
       </div>
     </div>
@@ -81,7 +77,6 @@
 
     <!-- Sort -->
     <div class="sort-wrap">
-      <span class="material-icons sort-icon">sort</span>
       <select [ngModel]="sortBy()" (ngModelChange)="sortBy.set($event)" class="sort-select">
         <option value="oldest">Oldest first</option>
         <option value="newest">Newest first</option>
@@ -94,14 +89,11 @@
   <!-- ── Empty state ── -->
   @if (!loading() && filteredItems().length === 0) {
     <div class="empty-state">
-      <div class="empty-icon-wrap">
-        <span class="material-icons empty-icon">{{ pendingItems().length ? 'search_off' : 'task_alt' }}</span>
-      </div>
       @if (pendingItems().length) {
         <div class="empty-title">No matches</div>
         <div class="empty-sub">None of the {{ pendingItems().length }} pending documents match this search or filter.</div>
       } @else {
-        <div class="empty-title">All caught up!</div>
+        <div class="empty-title">Nothing to approve</div>
         <div class="empty-sub">No invoices pending approval right now.</div>
       }
     </div>
@@ -115,7 +107,6 @@
   <!-- ── HIGH PRIORITY section ─────────────────────────────────── -->
   @if (highPriority().length > 0) {
     <div class="section-label section-label-high">
-      <span class="material-icons" style="font-size:15px">bolt</span>
       High priority: over RM 1,000, or issued 48h+ ago (LHDN refuses after 72h)
     </div>
 
@@ -128,10 +119,9 @@
               <span class="doc-badge" [class]="docTypeBadgeClass(item.docType)">
                 {{ docTypeLabel(item) }}
               </span>
-              <span class="status-tag">Pending approval</span>
               @if (isDueSoon(item)) {
                 <span class="due-tag" [class.due-over]="isOverWindow(item)">
-                  <span class="material-icons">timer</span>{{ windowLabel(item) }}
+                  {{ windowLabel(item) }}
                 </span>
               }
               <span class="submitted-meta">
@@ -148,20 +138,11 @@
             </div>
 
             <div class="card-meta-row">
-              <span class="meta-item">
-                <span class="material-icons meta-icon">description</span>
-                {{ docTypeLabel(item) }}
-              </span>
-              <span class="meta-dot">•</span>
-              <span class="meta-item">
-                <span class="material-icons meta-icon">calendar_today</span>
-                {{ formatDate(item.invoiceDate) }}
-              </span>
-              <span class="meta-dot">•</span>
-              <span class="meta-item">
-                <span class="material-icons meta-icon">badge</span>
-                {{ item.tin }}
-              </span>
+              <span class="meta-item">Issued {{ formatDate(item.invoiceDate) }}</span>
+              @if (item.tin) {
+                <span class="meta-dot">·</span>
+                <span class="meta-item">TIN {{ item.tin }}</span>
+              }
             </div>
           </div>
 
@@ -172,10 +153,10 @@
             }
             <div class="card-actions">
               <button class="btn-approve" (click)="openApprove(item)">
-                <span class="material-icons">check</span> Approve
+                Approve
               </button>
               <button class="btn-reject" (click)="openReject(item)">
-                <span class="material-icons">close</span> Reject
+                Reject
               </button>
               <button class="btn-view" (click)="viewFull(item)">View full</button>
             </div>
@@ -188,7 +169,6 @@
   <!-- ── STANDARD section ──────────────────────────────────────── -->
   @if (standardPriority().length > 0) {
     <div class="section-label section-label-std" [class.mt-section]="highPriority().length > 0">
-      <span class="material-icons" style="font-size:15px">receipt_long</span>
       Standard: RM 1,000 or less
     </div>
 
@@ -197,7 +177,6 @@
         <div class="approval-card-compact">
           <div class="compact-left">
             <span class="doc-id">{{ item.docId }}</span>
-            <span class="status-tag status-tag-sm">Pending</span>
             <span class="submitted-meta">{{ item.submittedBy }} • {{ timeAgo(item.submittedAt) }}</span>
           </div>
 
@@ -211,10 +190,10 @@
 
           <div class="compact-actions">
             <button class="btn-approve btn-approve-sm" (click)="openApprove(item)">
-              <span class="material-icons">check</span> Approve
+              Approve
             </button>
             <button class="btn-reject btn-reject-sm" (click)="openReject(item)">
-              <span class="material-icons">close</span> Reject
+              Reject
             </button>
             <button class="btn-view btn-view-sm" (click)="viewFull(item)">View</button>
           </div>
@@ -250,7 +229,6 @@
           <button class="btn-cancel-modal" (click)="closeConfirm()">Cancel</button>
           <button class="btn-confirm-approve" [disabled]="processing()" (click)="confirm()">
             @if (processing()) { <span class="btn-spinner"></span> }
-            @else { <span class="material-icons">check</span> }
             Approve
           </button>
         </div>
@@ -276,7 +254,6 @@
           <button class="btn-cancel-modal" (click)="closeConfirm()">Cancel</button>
           <button class="btn-confirm-reject" [disabled]="processing() || !rejectReason.trim()" (click)="confirm()">
             @if (processing()) { <span class="btn-spinner"></span> }
-            @else { <span class="material-icons">close</span> }
             Reject
           </button>
         </div>

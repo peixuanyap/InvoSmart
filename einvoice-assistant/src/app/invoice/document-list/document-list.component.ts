@@ -119,7 +119,7 @@ export interface DocumentRow {
   standalone: true,
   imports: [CommonModule, FormsModule, RouterModule, ConfirmModalComponent],
   templateUrl: './document-list.component.html',
-  styleUrls: ['./document-list.component.css'],
+  styleUrls: ['./document-list.component.css', '../document-table.css'],
 })
 export class DocumentListComponent implements OnInit {
   @Input() docType: DocType = 'invoice';
@@ -232,7 +232,8 @@ export class DocumentListComponent implements OnInit {
           status: inv.status,
           createdBy: inv.created_by_name || undefined,
           createdById: inv.created_by,
-          approvedBy: (inv as any).approved_by_name || undefined,
+          approvedBy: inv.approved_by_name || undefined,
+          refDocId: inv.original_invoice_number || undefined,
           submittedAt:
             inv.status === 'submitted' || inv.status === 'validated'
               ? (inv as any).updated_at?.slice(0, 10) || undefined

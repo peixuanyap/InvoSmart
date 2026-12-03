@@ -38,6 +38,8 @@ export interface InvoiceListItem {
   client_tin: string | null;
   created_by_name: string | null;
   approved_by_name: string | null;
+  /** Credit / debit / refund notes: the invoice they correct. */
+  original_invoice_number?: string | null;
 }
 
 export interface LhdnWindow {

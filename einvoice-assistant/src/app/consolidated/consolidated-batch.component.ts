@@ -15,6 +15,11 @@ import {
   monthLabel, parseTsv, rowsFromPaste,
 } from '../core/einvoice/consolidation-grid';
 
+interface CompanyProfile {
+  name: string; tin: string | null; registration_type: string | null; registration_no: string | null; sst: string | null;
+  add_line1: string | null; add_line2: string | null; city: string | null; postcode: string | null; state: string | null;
+}
+
 interface ScanItem {
   file: File;
   state: 'reading' | 'done' | 'rejected' | 'failed';
@@ -95,6 +100,45 @@ export class ConsolidatedBatchComponent implements OnInit {
   columns = computed<GridColumn[]>(() => gridColumns(this.batch()?.type ?? 'public_sales'));
   phaseLabel = computed(() => PHASE_LABELS[this.phase()?.phase ?? 'open']);
   deadline = computed(() => (this.phase() ? deadlineBadge(this.phase()!) : null));
+  /** This company's profile, shown as a party in the submit drawer. */
+  company = signal<CompanyProfile | null>(null);
+
+  /** Supplier and buyer on the consolidated e-Invoice; self-billed swaps them. */
+  submitParties = computed(() => {
+    const c = this.company();
+    const you = c
+      ? {
+          name: c.name,
+          lines: [
+            [c.tin && `TIN ${c.tin}`, c.registration_no && `${c.registration_type || 'BRN'} ${c.registration_no}`].filter(Boolean).join('  ·  '),
+            c.sst ? `SST ${c.sst}` : '',
+            [c.add_line1, c.add_line2, c.postcode && c.city ? `${c.postcode} ${c.city}` : c.city, c.state && this.lhdn.getState(c.state)].filter(Boolean).join(', '),
+          ].filter(Boolean),
+        }
+      : { name: 'Your company', lines: ['From your company profile'] };
+    const pub = this.isPayments()
+      ? { name: 'General Public', lines: ['TIN EI00000000010', 'MSIC 00000; ID NA'] }
+      : { name: 'General Public', lines: ['TIN EI00000000010', 'ID, SST, address and contact NA'] };
+    return this.isPayments()
+      ? [{ role: 'Supplier', ...pub }, { role: 'Buyer', ...you }]
+      : [{ role: 'Supplier', ...you }, { role: 'Buyer', ...pub }];
+  });
+
+  /** One pill for where the batch stands and when it is due. */
+  statusPill = computed<{ text: string; tone: string }>(() => {
+    const p = this.phase();
+    if (!p) return { text: '', tone: 'neutral' };
+    const due = dayMonthLabel(p.deadline);
+    switch (p.phase) {
+      case 'open': return { text: `Open, submit from ${dayMonthLabel(this.submitOpensOn())}`, tone: 'open' };
+      case 'ready':
+        return p.overdue
+          ? { text: `Overdue, was due ${due}`, tone: 'overdue' }
+          : { text: `Ready to submit, due ${due} (${p.daysLeft} day${p.daysLeft === 1 ? '' : 's'} left)`, tone: 'ready' };
+      case 'rejected': return { text: `Rejected, resubmit by ${due}`, tone: 'rejected' };
+      default: return { text: this.phaseLabel(), tone: p.phase };
+    }
+  });
   reasonLabel = computed(() => {
     const code = this.batch()?.sb_reason;
     return code ? this.rules()?.selfBilledReasons[code] ?? code : null;
@@ -118,6 +162,7 @@ export class ConsolidatedBatchComponent implements OnInit {
   ngOnInit() {
     this.id = Number(this.route.snapshot.paramMap.get('id'));
     this.svc.rules().subscribe({ next: (r) => this.rules.set(r), error: () => {} });
+    this.http.get<{ data: CompanyProfile }>('/api/company').subscribe({ next: (r) => this.company.set(r.data), error: () => {} });
     this.reload();
   }
 
@@ -136,7 +181,13 @@ export class ConsolidatedBatchComponent implements OnInit {
     this.selected.set(new Set([...this.selected()].filter((id) => ids.has(id))));
   }
 
-  private say(tone: 'ok' | 'error' | 'info', text: string) { this.notice.set({ tone, text }); }
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Shows a toast; confirmations fade after 4 s, errors stay until closed. */
+  private say(tone: 'ok' | 'error' | 'info', text: string) {
+    this.notice.set({ tone, text });
+    clearTimeout(this.noticeTimer);
+    if (tone !== 'error') this.noticeTimer = setTimeout(() => this.notice.set(null), 4000);
+  }
 
   private handle = (okMessage?: string) => ({
     next: (res: { message?: string; data?: BatchView } | BatchView) => {
@@ -190,6 +241,13 @@ export class ConsolidatedBatchComponent implements OnInit {
     if (c.key === 'taxType' && (patch.taxType === '06' || patch.taxType === 'E')) {
       patch.taxRate = 0;
       patch.taxAmount = 0;
+    } else if (c.key === 'taxType' && !Number(e.tax_rate)) {
+      // Switched to a taxed type with no rate yet: use the usual rate, then the tax follows.
+      const rate = this.defaultRate(patch.taxType);
+      if (rate) {
+        patch.taxRate = rate;
+        patch.taxAmount = round2(Number(e.amount_excl) * rate / 100);
+      }
     }
     this.busy.set(true);
     this.svc.updateRow(this.id, e.id, patch).subscribe(this.handle(''));
@@ -197,6 +255,33 @@ export class ConsolidatedBatchComponent implements OnInit {
 
   onDraftChange(c: GridColumn, raw: string) {
     applyCell(this.draft, c.key, raw);
+    if (!raw.trim()) (this.draft as Record<string, unknown>)[c.key] = undefined;
+    if (c.key === 'taxType') {
+      if (this.draft.taxType === '06' || this.draft.taxType === 'E') this.draft.taxRate = 0;
+      else if (!Number(this.draft.taxRate)) this.draft.taxRate = this.defaultRate(this.draft.taxType) ?? this.draft.taxRate;
+    }
+  }
+
+  /**
+   * The rate a taxed row usually has: the one this batch already uses for that
+   * tax type, else the standard rate (sales tax 10%, service tax 8%; F&B and a
+   * few services charge 6%, which the user can type over).
+   */
+  defaultRate(taxType: string | null | undefined): number | null {
+    if (!taxType) return null;
+    const used = this.entries().find((e) => e.tax_type === taxType && Number(e.tax_rate) > 0);
+    if (used) return Number(used.tax_rate);
+    return ({ '01': 10, '02': 8 } as Record<string, number>)[taxType] ?? null;
+  }
+
+  /** Tax the new row will get if the Tax cell is left blank: amount × rate. */
+  draftTax(): number {
+    return round2(Number(this.draft.amountExcl ?? 0) * Number(this.draft.taxRate ?? 0) / 100);
+  }
+
+  draftTotal(): number | null {
+    if (this.draft.amountExcl == null) return null;
+    return round2(Number(this.draft.amountExcl) + Number(this.draft.taxAmount ?? this.draftTax()));
   }
 
   addDraft() {
@@ -319,10 +404,31 @@ export class ConsolidatedBatchComponent implements OnInit {
 
   openScan() { this.scans.set([]); this.drawer.set('scan'); }
 
+  /** Template format menu in the toolbar. */
+  tplOpen = signal(false);
+
+  /** Receipts dragged over the drop area. */
+  scanDrag = signal(false);
+  onScanDrag(ev: DragEvent, over: boolean) {
+    ev.preventDefault();
+    this.scanDrag.set(over);
+  }
+  onScanDrop(ev: DragEvent) {
+    ev.preventDefault();
+    this.scanDrag.set(false);
+    const ok = /\.(jpe?g|png|webp|pdf)$/i;
+    this.addScanFiles(Array.from(ev.dataTransfer?.files ?? []).filter((f) => ok.test(f.name) || f.type.startsWith('image/')));
+  }
+
   onScanFiles(ev: Event) {
     const input = ev.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
     input.value = '';
+    this.addScanFiles(files);
+  }
+
+  private addScanFiles(files: File[]) {
+    if (!files.length) return;
     const start = this.scans().length;
     this.scans.update((s) => [...s, ...files.map((file) => ({ file, state: 'reading' as const, keep: true }))]);
     // One at a time: the ai-service reads a page in several seconds.

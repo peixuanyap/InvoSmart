@@ -25,8 +25,9 @@
 .page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
 .page-title { font-size: 1.6rem; font-weight: 700; color: var(--gray-900); margin: 0; }
 .page-sub { font-size: 0.85rem; color: var(--gray-500); margin: 4px 0 0; }
-.back-link { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8rem; cursor: pointer; margin-bottom: 8px; background: none; border: 0; padding: 0; }
-.back-link:hover { color: var(--purple); }
+.back-link { display: inline-flex; align-items: center; gap: 6px; font-family: inherit; font-size: 0.84rem; font-weight: 500; color: #6b7280; cursor: pointer; margin-bottom: 14px; background: none; border: 0; padding: 0; }
+.back-link:hover { color: #111827; }
+.back-link .material-icons { font-size: 17px; }
 
 /* ── Buttons ── */
 .btn-primary, .btn-secondary, .btn-ghost, .btn-danger {
@@ -126,3 +127,26 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   .page-wrap { padding: 20px 16px; }
   .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Small "i" next to a field label; its text shows only when clicked */
+.field-label { display: inline-flex; align-items: center; gap: 4px; }
+/* Same as the help button on Settings > LHDN connection (.lc-help-btn) */
+.info-btn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; padding: 0; border: none; border-radius: 5px;
+  background: transparent; color: var(--text-3, #9ca3af); cursor: pointer;
+}
+.info-btn .material-icons { font-size: 15px; }
+.info-btn:hover, .info-btn.on { background: var(--bg-muted, #f3f4f6); color: var(--text-1, #111827); }
+.info-btn::after {
+  content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%);
+  padding: 4px 8px; border-radius: 5px; background: var(--text-1, #111827); color: #ffffff;
+  font-size: 0.7rem; font-weight: 400; white-space: nowrap; opacity: 0; pointer-events: none;
+  transition: opacity 0.14s ease; z-index: 20;
+}
+.info-btn:hover::after { opacity: 1; }
+.info-pop {
+  margin: 6px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--gray-50, #f9fafb);
+  border: 1px solid var(--gray-200); font-size: 0.75rem; line-height: 1.5; color: var(--gray-700);
+}
+.info-pop-row { margin: -4px 0 12px; }

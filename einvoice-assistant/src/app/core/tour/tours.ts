@@ -186,9 +186,9 @@ export const TOURS: Record<string, TourStep[]> = {
       body: 'Search by number or client, or narrow the list by date, status and amount.',
     },
     {
-      target: 'td.col-actions',
-      title: 'The buttons on each row',
-      body: 'View opens it. Edit, Submit for approval and Cancel appear before it goes to LHDN. Managers also see Approve and Submit to LHDN. Hover over any button for its name.',
+      target: 'tr.doc-row',
+      title: 'Open a document',
+      body: 'Click a row to open it. Editing, approving, submitting to LHDN and cancelling are all done on that page. The download button on the right saves the PDF or the LHDN file without opening it.',
     },
   ],
 
@@ -360,9 +360,9 @@ export const TOURS: Record<string, TourStep[]> = {
       body: 'Search by number or client, or narrow the list by date and status.',
     },
     {
-      target: 'td.col-actions',
-      title: 'The buttons on each row',
-      body: 'View opens it. Edit, Submit for approval and Cancel appear while it has not gone to LHDN. Managers also see Approve and Submit to LHDN. Download saves the PDF or the LHDN file. Only the buttons allowed for that document and your role are shown; hover over any of them for its name.',
+      target: 'tr.doc-row',
+      title: 'Open a document',
+      body: 'Click a row to open it. Editing, approving, submitting to LHDN and cancelling are all done on that page. The download button on the right saves the PDF or the LHDN file without opening it.',
     },
   ],
 

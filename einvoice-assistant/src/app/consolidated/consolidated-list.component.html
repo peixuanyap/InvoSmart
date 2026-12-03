@@ -25,13 +25,6 @@
     </div>
   }
 
-  @if (dueCount()) {
-    <div class="note note-info">
-      <span class="material-icons">notifications_active</span>
-      <span>{{ dueCount() }} month{{ dueCount() === 1 ? ' is' : 's are' }} ready to submit.</span>
-    </div>
-  }
-
   @if (showNew()) {
     <div class="card">
       <div class="card-title">
@@ -44,7 +37,11 @@
           <input type="month" class="field-input" [(ngModel)]="newMonth" [max]="maxMonth()">
         </div>
         <div class="field-group">
-          <label class="field-label">Type</label>
+          <label class="field-label">
+            Type
+            <button type="button" class="info-btn" [class.on]="info() === 'type'" (click)="toggleInfo('type')"
+                    [attr.aria-expanded]="info() === 'type'" data-tip="About the two types" aria-label="About the two types"><span class="material-icons">help_outline</span></button>
+          </label>
           <div class="seg">
             <button type="button" [class.active]="newType === 'public_sales'" [disabled]="!!rules()?.excludedActivity"
                     (click)="newType = 'public_sales'">Sales to the public</button>
@@ -60,20 +57,31 @@
       @if (newType === 'individual_payments') {
         <div class="form-row">
           <div class="field-group">
-            <label class="field-label">Which case is this?</label>
+            <label class="field-label">
+              Which case is this?
+              <button type="button" class="info-btn" [class.on]="info() === 'case'" (click)="toggleInfo('case')"
+                      [attr.aria-expanded]="info() === 'case'" data-tip="Which cases LHDN allows" aria-label="Which cases LHDN allows"><span class="material-icons">help_outline</span></button>
+            </label>
             <select class="field-input" [(ngModel)]="newReason">
               <option value="">Choose…</option>
               @for (r of reasons(); track r.code) { <option [value]="r.code">{{ r.label }}</option> }
             </select>
-            <span class="field-hint">
-              LHDN allows consolidated self-billed e-Invoices only in these cases (Specific Guideline §3.6.5).
-              Anything else needs one self-billed e-Invoice per payment.
-            </span>
+            @if (info() === 'case') {
+              <p class="info-pop">
+                LHDN allows consolidated self-billed e-Invoices only in these cases (Specific Guideline §3.6.5).
+                Anything else needs one self-billed e-Invoice per payment.
+              </p>
+            }
           </div>
         </div>
-      } @else {
-        <p class="field-hint" style="margin:0 0 12px">
-          The buyer is recorded as General Public (EI00000000010). A single receipt above RM10,000 must get its own e-Invoice.
+      }
+      @if (info() === 'type') {
+        <p class="info-pop info-pop-row">
+          @if (newType === 'public_sales') {
+            Sales to the public: the buyer is recorded as General Public (EI00000000010). A single receipt above RM10,000 must get its own e-Invoice.
+          } @else {
+            Payments to individuals: one self-billed e-Invoice for the month's payments to people who do not issue e-Invoices, such as agents or dealers.
+          }
         </p>
       }
       @if (createError()) { <div class="note note-error"><span class="material-icons">error_outline</span>{{ createError() }}</div> }
