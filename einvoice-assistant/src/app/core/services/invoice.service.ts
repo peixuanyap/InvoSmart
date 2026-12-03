@@ -129,6 +129,10 @@ export interface InvoiceDetail {
   lhdn_cancelled_at?: string | null;
   /** Its history, oldest first (GET /api/invoices/:id). */
   events?: DocumentEvent[];
+  lhdn_long_id?: string | null;
+  /** Public MyInvois page of a validated document (what its QR code opens). */
+  validation_link?: string | null;
+  original_invoice_number?: string | null;
   original_invoice_id: number | null;
   original_invoice_uuid: string | null;
 

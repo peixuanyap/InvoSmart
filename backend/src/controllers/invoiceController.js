@@ -12,7 +12,9 @@ import {
   cleanCredentialInput,
   saveCredentials,
   deleteCredentials,
+  environmentOf,
 } from "../services/lhdnCredentials.js";
+import { validationLink } from "../services/receivedDocumentView.js";
 import { syncState, applyVerdict } from "../jobs/lhdnStatusSync.js";
 import { VERDICT_SYNC_MINUTES, DOCUMENT_SYNC_MINUTES } from "../jobs/index.js";
 import { dashboardRange } from "../services/dashboardRange.js";
@@ -254,7 +256,14 @@ export const getInvoiceById = async (req, res, next) => {
     }
     // Its history, for the Activity list on the details page.
     const events = await listEvents(invoice.id, req.user.company_id).catch(() => []);
-    handleResponse(res, 200, "Invoice retrieved", { ...invoice, events });
+    // The public MyInvois page for a validated document: the QR code on its PDF.
+    let validation_link = null;
+    if (invoice.lhdn_uuid && invoice.lhdn_long_id) {
+      const creds = await resolveCredentials(req.user.company_id).catch(() => null);
+      validation_link = validationLink(environmentOf(creds?.baseUrl) === "production" ? "production" : "sandbox",
+        invoice.lhdn_uuid, invoice.lhdn_long_id);
+    }
+    handleResponse(res, 200, "Invoice retrieved", { ...invoice, events, validation_link });
   } catch (err) {
     next(err);
   }
