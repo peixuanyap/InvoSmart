@@ -27,6 +27,7 @@ interface DocRow {
   amount: number;
   date: string;
   status: string;
+  lhdn_rejection_requested_at?: string | null;
   createdBy?: string;
   createdById?: number;
   approvedBy?: string;
@@ -171,6 +172,7 @@ export class MyInvoicesComponent implements OnInit {
               amount: Number(inv.total_payable_amount),
               date: inv.issue_date?.slice(0, 10) || '',
               status: inv.status,
+              lhdn_rejection_requested_at: inv.lhdn_rejection_requested_at ?? null,
               createdBy: inv.created_by_name || undefined,
               createdById: inv.created_by,
               approvedBy: (inv as any).approved_by_name || undefined,
@@ -493,6 +495,12 @@ export class MyInvoicesComponent implements OnInit {
   }
 
   // ── Helpers ──────────────────────────────────────────────────────
+  /** The status to show: a validated document the buyer asked to reject says so. */
+  shownStatus(d: { status: string; lhdn_rejection_requested_at?: string | null } | null | undefined): string {
+    if (!d) return '';
+    return d.status === 'validated' && d.lhdn_rejection_requested_at ? 'rejection_requested' : d.status;
+  }
+
   statusClass(s: string): string {
     const m: Record<string, string> = {
       draft: 'st-draft',
@@ -502,6 +510,7 @@ export class MyInvoicesComponent implements OnInit {
       validated: 'st-validated',
       cancelled: 'st-cancelled',
       rejected: 'st-rejected',
+      rejection_requested: 'st-pending',
     };
     return m[s] ?? 'st-draft';
   }
@@ -515,6 +524,7 @@ export class MyInvoicesComponent implements OnInit {
       validated: 'Validated',
       cancelled: 'Cancelled',
       rejected: 'Rejected',
+      rejection_requested: 'Rejection requested',
     };
     return m[s] ?? s;
   }

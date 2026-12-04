@@ -171,7 +171,7 @@
           </div>
 
           <div class="sheet-header-right">
-            <span class="badge" data-tour="status" [class]="statusClass(inv.status)">{{ statusLabel(inv.status) }}</span>
+            <span class="badge" data-tour="status" [class]="statusClass(shownStatus(inv))">{{ statusLabel(shownStatus(inv)) }}</span>
             <div class="hero-amount">{{ fmtAmt(inv.total_payable_amount) }}</div>
           </div>
         </div>

@@ -10,6 +10,8 @@ import {
 import { PermissionsService } from '../core/services/permissions.service';
 import { TourService } from '../core/tour/tour.service';
 import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
+import { InvoicePdfService } from '../core/services/invoice-pdf.service';
+import { saveBlob } from '../core/services/invoice.service';
 import {
   GridColumn, GridKey, PHASE_LABELS, applyCell, deadlineBadge, dayMonthLabel, gridColumns,
   monthLabel, parseTsv, rowsFromPaste,
@@ -56,6 +58,7 @@ export class ConsolidatedBatchComponent implements OnInit {
   private http = inject(HttpClient);
   readonly perms = inject(PermissionsService);
   readonly lhdn = inject(LhdnLookupService);
+  private readonly pdf = inject(InvoicePdfService);
   private readonly tour = inject(TourService);   // first-visit tips
 
   id = 0;
@@ -88,7 +91,8 @@ export class ConsolidatedBatchComponent implements OnInit {
   previewLoading = signal(false);
   submitError = signal('');
   submitErrors = signal<string[]>([]);
-  showUbl = signal(false);
+  dlOpen = signal(false);
+  downloading = signal<'json' | 'xml' | 'pdf' | null>(null);
 
   readonly monthLabel = monthLabel;
   readonly dayMonthLabel = dayMonthLabel;
@@ -532,7 +536,7 @@ export class ConsolidatedBatchComponent implements OnInit {
   openSubmit() {
     this.submitError.set('');
     this.submitErrors.set([]);
-    this.showUbl.set(false);
+    this.dlOpen.set(false);
     this.drawer.set('submit');
     this.loadPreview();
   }
@@ -576,7 +580,26 @@ export class ConsolidatedBatchComponent implements OnInit {
     });
   }
 
-  ublText = computed(() => JSON.stringify(this.preview()?.ubl ?? null, null, 2));
+  /** Download the previewed document: JSON or XML as MyInvois gets it, or a draft PDF. */
+  async downloadDoc(format: 'json' | 'xml' | 'pdf') {
+    const p = this.preview();
+    this.dlOpen.set(false);
+    if (!p || this.downloading()) return;
+    this.downloading.set(format);
+    if (format === 'pdf') {
+      try {
+        if (p.record) await this.pdf.downloadPdf(p.record);
+      } catch {
+        this.say('error', 'Could not make the PDF.');
+      }
+      this.downloading.set(null);
+      return;
+    }
+    this.svc.downloadDocument(this.id, this.grouping(), format).subscribe({
+      next: ({ blob, fileName }) => { saveBlob(blob, fileName); this.downloading.set(null); },
+      error: () => { this.say('error', `Could not make the ${format.toUpperCase()} file.`); this.downloading.set(null); },
+    });
+  }
 
   /** Credit, debit or refund note against the validated consolidated e-Invoice. */
   adjust(kind: 'credit-notes' | 'debit-notes' | 'refunds') {
@@ -585,9 +608,5 @@ export class ConsolidatedBatchComponent implements OnInit {
   }
 
   issueText(e: ConsolidationEntry) { return (e.issues ?? []).map((i) => i.message).join('\n'); }
-  sourceIcon(s: string) {
-    return ({ photo: 'photo_camera', import: 'upload_file', paste: 'content_paste', daily: 'event', manual: 'edit' } as Record<string, string>)[s] || 'edit';
-  }
-
   back() { this.router.navigate(['/consolidated']); }
 }

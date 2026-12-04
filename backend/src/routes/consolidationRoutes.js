@@ -17,6 +17,7 @@ import {
   getAttachment,
   moveOut,
   previewBatch,
+  downloadBatchDocument,
   submitBatch,
 } from '../controllers/consolidationController.js';
 import { IMPORT_TYPES } from '../services/consolidationImport.js';
@@ -38,6 +39,7 @@ router.post('/', can('can_upload'), createBatch);
 router.get('/:id', can('can_view_history'), getBatch);
 router.patch('/:id', can('can_upload'), updateBatch);
 router.get('/:id/preview', can('can_view_history'), previewBatch);
+router.get('/:id/download/:format', can('can_view_history'), downloadBatchDocument);
 router.post('/:id/submit', can('can_approve_invoices'), submitBatch);
 
 router.post('/:id/entries', can('can_upload'), addEntries);

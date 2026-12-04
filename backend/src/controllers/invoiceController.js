@@ -15,7 +15,7 @@ import {
   environmentOf,
 } from "../services/lhdnCredentials.js";
 import { validationLink } from "../services/receivedDocumentView.js";
-import { syncState, applyVerdict } from "../jobs/lhdnStatusSync.js";
+import { syncState, applyVerdict, recordBuyerRejection } from "../jobs/lhdnStatusSync.js";
 import { VERDICT_SYNC_MINUTES, DOCUMENT_SYNC_MINUTES } from "../jobs/index.js";
 import { dashboardRange } from "../services/dashboardRange.js";
 import {
@@ -782,6 +782,13 @@ export const getLhdnDocumentDetails = async (req, res, next) => {
           created_by: invoice.created_by, type_code: invoice.type_code },
         details,
       );
+    }
+    // A buyer's rejection request the background check has not picked up yet.
+    if (details?.rejectRequestDateTime && !invoice.lhdn_rejection_requested_at) {
+      recorded = (await recordBuyerRejection({
+        uuid: invoice.lhdn_uuid, at: details.rejectRequestDateTime,
+        reason: details.documentStatusReason, buyerName: details.buyerName,
+      })) || recorded;
     }
     handleResponse(res, 200, "LHDN document details retrieved", { ...details, recorded });
   } catch (err) {

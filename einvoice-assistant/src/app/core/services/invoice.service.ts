@@ -27,6 +27,8 @@ export interface InvoiceListItem {
   is_self_billed: boolean;
   is_consolidated: boolean;
   lhdn_uuid: string | null;
+  /** Set when the buyer asked MyInvois to reject it (the document stays valid until cancelled). */
+  lhdn_rejection_requested_at?: string | null;
   created_at: string;
   updated_at: string;
   /** When it was last sent for approval (Pending Approvals' "waiting since"). */
@@ -98,6 +100,7 @@ export interface InvoiceDetail {
   reference_no: string | null;
   lhdn_uuid: string | null;
   lhdn_status: string | null;
+  lhdn_rejection_requested_at?: string | null;
   validation_datetime: string | null;
   type_code: string;
   version: string;

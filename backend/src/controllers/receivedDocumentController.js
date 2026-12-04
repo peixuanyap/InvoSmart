@@ -6,7 +6,7 @@
 import pool from '../config/db.js';
 import { rejectDocument, getDocument } from '../services/lhdnService.js';
 import { summarizeUblJson, documentFormat, validationLink } from '../services/receivedDocumentView.js';
-import { syncReceivedDocumentsFor } from '../jobs/lhdnStatusSync.js';
+import { syncReceivedDocumentsFor, recordBuyerRejection } from '../jobs/lhdnStatusSync.js';
 import { resolveCredentials, environmentOf } from '../services/lhdnCredentials.js';
 import { LHDN_WINDOW_HOURS } from '../services/invoiceSubmission.js';
 
@@ -162,6 +162,14 @@ export const rejectReceived = async (req, res, next) => {
         WHERE company_id = $1 AND uuid = $2 RETURNING *`,
       [req.user.company_id, doc.uuid, reason.slice(0, 300)],
     );
+    // The supplier may be another company in this app: mark its invoice and
+    // tell it now, instead of waiting for the next MyInvois check.
+    try {
+      const { rows: [me] } = await pool.query(`SELECT name FROM companies WHERE id = $1`, [req.user.company_id]);
+      await recordBuyerRejection({ uuid: doc.uuid, at: null, reason: reason.slice(0, 300), buyerName: me?.name || null });
+    } catch (err) {
+      console.warn(`rejectReceived: could not update the supplier's invoice ${doc.uuid}: ${err.message}`);
+    }
     const { raw_document, ...row } = upd.rows[0];
     handleResponse(res, 200, 'Rejection requested. The document stays valid until the supplier cancels it.', withWindow(row));
   } catch (err) {

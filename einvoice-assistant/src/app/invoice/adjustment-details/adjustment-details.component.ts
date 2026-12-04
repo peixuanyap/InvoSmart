@@ -293,6 +293,12 @@ export class AdjustmentDetailsComponent implements OnInit {
   }
 
   // ── Formatters ─────────────────────────────────────────────────
+  /** The status to show: a validated document the buyer asked to reject says so. */
+  shownStatus(d: { status: string; lhdn_rejection_requested_at?: string | null } | null | undefined): string {
+    if (!d) return '';
+    return d.status === 'validated' && d.lhdn_rejection_requested_at ? 'rejection_requested' : d.status;
+  }
+
   statusLabel(s: string): string {
     const m: Record<string, string> = {
       draft: 'Draft',
@@ -302,6 +308,7 @@ export class AdjustmentDetailsComponent implements OnInit {
       validated: 'Validated',
       cancelled: 'Cancelled',
       rejected: 'Rejected',
+      rejection_requested: 'Rejection requested',
     };
     return m[s] ?? s;
   }
@@ -315,6 +322,7 @@ export class AdjustmentDetailsComponent implements OnInit {
       validated: 'st-validated',
       cancelled: 'st-cancelled',
       rejected: 'st-rejected',
+      rejection_requested: 'st-pending',
     };
     return m[s] ?? 'st-draft';
   }

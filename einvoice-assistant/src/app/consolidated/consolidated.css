@@ -25,6 +25,7 @@
 .page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
 .page-title { font-size: 1.6rem; font-weight: 700; color: var(--gray-900); margin: 0; }
 .page-sub { font-size: 0.85rem; color: var(--gray-500); margin: 4px 0 0; }
+.page-head-text { flex: 1 1 0; min-width: 0; max-width: 720px; }
 .back-link { display: inline-flex; align-items: center; gap: 6px; font-family: inherit; font-size: 0.84rem; font-weight: 500; color: #6b7280; cursor: pointer; margin-bottom: 14px; background: none; border: 0; padding: 0; }
 .back-link:hover { color: #111827; }
 .back-link .material-icons { font-size: 17px; }

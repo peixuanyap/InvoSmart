@@ -152,7 +152,7 @@
                 <td class="col-author">{{ doc.createdBy || '—' }}</td>
 
                 <td class="col-status">
-                  <span class="status-badge" [class]="statusClass(doc.status)">{{ statusLabel(doc.status) }}</span>
+                  <span class="status-badge" [class]="statusClass(shownStatus(doc))">{{ statusLabel(shownStatus(doc)) }}</span>
                 </td>
 
                 <td class="col-amount">{{ formatAmount(doc.amount) }}</td>

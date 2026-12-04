@@ -42,7 +42,6 @@
 .issue-line .issue { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .issue-more { flex: none; font-size: 0.7rem; font-weight: 600; color: var(--gray-500); }
 .cell-actions { padding: 6px 10px !important; white-space: nowrap; }
-.src-icon { font-size: 15px; color: var(--gray-300); vertical-align: middle; margin-right: 2px; }
 .icon-btn-alert { color: var(--red); }
 
 .row-error td { background: #fffafa; }
@@ -81,7 +80,6 @@
 /* ── Submit drawer ── */
 .preview-hdr { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 0.85rem; }
 .preview-total td { font-weight: 700; color: var(--gray-900); border-top: 1px solid var(--gray-200); }
-.ubl { background: var(--gray-900); color: #e5e7eb; font-size: 0.7rem; padding: 12px; border-radius: 8px; max-height: 320px; overflow: auto; }
 
 @media (max-width: 700px) {
   .scan-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -103,6 +101,8 @@
 .tpl-menu button:hover, .tpl-menu button:focus-visible { background: var(--purple-l); outline: none; }
 .tpl-menu strong { display: block; font-size: 0.82rem; font-weight: 600; color: var(--gray-900); }
 .tpl-menu small { display: block; font-size: 0.72rem; color: var(--gray-500); }
+.tpl-menu-up { top: auto; bottom: calc(100% + 6px); }
+.ftr-gap { flex: 1; }
 
 /* ── Header ── */
 .head-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 6px; font-size: 0.85rem; color: var(--gray-500); }

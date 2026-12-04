@@ -40,7 +40,7 @@ import { loadInvoiceForUbl, submitApprovedInvoice } from '../services/invoiceSub
 import { EVENTS, recordEvent } from '../services/documentEvents.js';
 import { validateInvoiceForSubmission } from '../services/lhdnValidation.js';
 import { resolveCredentials } from '../services/lhdnCredentials.js';
-import { buildUblJson } from '../services/ublBuilder.js';
+import { buildUblJson, buildUblFile } from '../services/ublBuilder.js';
 import { malaysiaTimeNow } from '../services/malaysiaTime.js';
 
 const handleResponse = (res, statusCode, message, data = null) =>
@@ -480,11 +480,11 @@ const monthBoundsNext = (batch) => {
 // ── GET /api/consolidations/:id/preview ───────────────────────────────────────
 // The lines the batch becomes, the UBL document and LHDN pre-checks — without
 // saving or submitting anything.
-export const previewBatch = wrap(async (req, res) => {
+/** The e-Invoice the batch would become today, built without saving. */
+const buildPreview = async (req) => {
   const batch = await loadBatch(req);
   const grouping = ['range', 'receipt', 'branch'].includes(req.query.grouping) ? req.query.grouping : batch.grouping;
   const entries = await model.getEntries(batch.id);
-  const view = await batchView(batch, entries);
   const company = await model.getCompanyForConsolidation(req.user.company_id);
   const payload = buildInvoicePayload({
     batch: { ...batch, grouping },
@@ -493,7 +493,12 @@ export const previewBatch = wrap(async (req, res) => {
     invoiceNumber: batch.invoice_number || (await model.nextConsolidatedNumber(req.user.company_id, batch)),
     issueDate: klToday(),
   });
-  const record = previewRecord(company, batch, payload);
+  return { batch, grouping, entries, payload, record: previewRecord(company, batch, payload) };
+};
+
+export const previewBatch = wrap(async (req, res) => {
+  const { batch, grouping, entries, payload, record } = await buildPreview(req);
+  const view = await batchView(batch, entries);
   const check = validateInvoiceForSubmission(record);
   handleResponse(res, 200, 'Preview', {
     grouping,
@@ -505,10 +510,28 @@ export const previewBatch = wrap(async (req, res) => {
     },
     invoiceNumber: payload.invoiceNumber,
     ubl: payload.items.length ? buildUblJson(record) : null,
+    // The same record, for the PDF the page draws: not sent yet, so a draft.
+    record: payload.items.length
+      ? { ...record, status: 'draft', is_self_billed: batch.type === 'individual_payments' }
+      : null,
     validation: check,
     phase: view.phase,
     errorCount: view.errorCount,
   });
+});
+
+// ── GET /api/consolidations/:id/download/:format?grouping= ────────────────────
+// The document the preview shows, as the JSON or XML file MyInvois would get.
+export const downloadBatchDocument = wrap(async (req, res) => {
+  const format = String(req.params.format || '').toLowerCase();
+  if (!['json', 'xml'].includes(format)) throw fail(400, 'Choose JSON or XML');
+  const { payload, record } = await buildPreview(req);
+  if (!payload.items.length) throw fail(400, 'There are no receipts in this batch');
+  const { content, mimeType, fileName } = buildUblFile(record, format);
+  res.setHeader('Content-Type', `${mimeType}; charset=utf-8`);
+  res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+  res.send(content);
 });
 
 // ── POST /api/consolidations/:id/submit ───────────────────────────────────────

@@ -143,7 +143,7 @@
           </div>
 
           <div class="sheet-header-right">
-            <span class="badge" data-tour="status" [class]="statusClass(d.status)">{{ statusLabel(d.status) }}</span>
+            <span class="badge" data-tour="status" [class]="statusClass(shownStatus(d))">{{ statusLabel(shownStatus(d)) }}</span>
             <div class="hero-amount">{{ fmtAmt(d.total_payable_amount) }}</div>
           </div>
         </div>

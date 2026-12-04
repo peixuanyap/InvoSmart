@@ -221,7 +221,6 @@
                   }
                 </td>
                 <td class="cell-actions">
-                  <span class="material-icons src-icon" [title]="'Added by ' + e.source">{{ sourceIcon(e.source) }}</span>
                   @if (e.attachment_id) {
                     <button type="button" class="icon-btn" title="View receipt" (click)="viewAttachment(e)"><span class="material-icons">image</span></button>
                   }
@@ -271,6 +270,14 @@
     </div>
   }
 </div>
+
+<!-- Result of the last action: a toast, so the page does not shift -->
+@if (notice(); as n) {
+  <div class="toast" [class]="'toast toast-' + n.tone" role="status">
+    <span>{{ n.text }}</span>
+    <button type="button" class="toast-close" (click)="notice.set(null)" aria-label="Dismiss">×</button>
+  </div>
+}
 
 <!-- ══ Drawers ══════════════════════════════════════════════════════ -->
 @if (drawer() !== 'none') {
@@ -471,12 +478,6 @@
             }
           </div>
 
-          @if (p.ubl) {
-            <button type="button" class="btn-ghost" (click)="showUbl.set(!showUbl())">
-              {{ showUbl() ? 'Hide' : 'Show' }} the document sent to MyInvois
-            </button>
-            @if (showUbl()) { <pre class="ubl">{{ ublText() }}</pre> }
-          }
         }
 
         @if (submitError()) {
@@ -490,19 +491,37 @@
         }
       </div>
       <div class="drawer-ftr">
+        @if (preview()?.ubl) {
+          <div class="tpl-wrap">
+            <button type="button" class="btn-secondary" (click)="dlOpen.set(!dlOpen())" [disabled]="!!downloading()"
+                    [attr.aria-expanded]="dlOpen()" aria-haspopup="menu">
+              @if (downloading()) { <span class="material-icons spin">autorenew</span> }
+              Download
+              <span class="material-icons tpl-caret">expand_less</span>
+            </button>
+            @if (dlOpen()) {
+              <div class="tpl-backdrop" (click)="dlOpen.set(false)"></div>
+              <div class="tpl-menu tpl-menu-up" role="menu">
+                <button type="button" role="menuitem" (click)="downloadDoc('xml')">
+                  <span><strong>XML</strong><small>The document MyInvois receives</small></span>
+                </button>
+                <button type="button" role="menuitem" (click)="downloadDoc('json')">
+                  <span><strong>JSON</strong><small>The same document as JSON</small></span>
+                </button>
+                <button type="button" role="menuitem" (click)="downloadDoc('pdf')">
+                  <span><strong>PDF</strong><small>Readable copy, not yet validated</small></span>
+                </button>
+              </div>
+            }
+          </div>
+        }
+        <span class="ftr-gap"></span>
         <button type="button" class="btn-secondary" (click)="drawer.set('none')">Cancel</button>
         <button type="button" class="btn-primary" [disabled]="!canSubmitNow() || busy()" (click)="submit()">
           @if (busy()) { <span class="material-icons spin">autorenew</span> }
           Submit to MyInvois
         </button>
-        <!-- Result of the last action: a toast, so the page does not shift -->
-  @if (notice(); as n) {
-    <div class="toast" [class]="'toast toast-' + n.tone" role="status">
-      <span>{{ n.text }}</span>
-      <button type="button" class="toast-close" (click)="notice.set(null)" aria-label="Dismiss">×</button>
-    </div>
-  }
-</div>
+      </div>
     }
   </aside>
 }

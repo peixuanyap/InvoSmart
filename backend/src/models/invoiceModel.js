@@ -82,7 +82,7 @@ export const getInvoicesByCompanyService = async (
             i.total_payable_amount,
             i.total_tax_amount, i.is_self_billed, i.is_consolidated,
             i.lhdn_uuid, i.created_at, i.updated_at, i.pending_since, i.approved_at,
-            i.created_by,
+            i.created_by, i.lhdn_rejection_requested_at,
             c.id AS client_id, c.name AS client_name, c.tin AS client_tin,
             u.name AS created_by_name,
             a.name AS approved_by_name,

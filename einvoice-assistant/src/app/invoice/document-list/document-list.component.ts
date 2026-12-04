@@ -107,6 +107,8 @@ export interface DocumentRow {
   amount: number;
   date: string;
   status: string;
+  /** The buyer asked MyInvois to reject it. */
+  lhdn_rejection_requested_at?: string | null;
   refDocId?: string;
   createdBy?: string;
   createdById?: number;
@@ -230,6 +232,7 @@ export class DocumentListComponent implements OnInit {
           amount: Number(inv.total_payable_amount),
           date: inv.issue_date?.slice(0, 10) || '',
           status: inv.status,
+          lhdn_rejection_requested_at: inv.lhdn_rejection_requested_at ?? null,
           createdBy: inv.created_by_name || undefined,
           createdById: inv.created_by,
           approvedBy: inv.approved_by_name || undefined,
@@ -666,6 +669,12 @@ export class DocumentListComponent implements OnInit {
     return this.canUpload() && this.isAuthor(doc) && ['draft', 'pending', 'approved', 'rejected'].includes(doc.status);
   }
 
+  /** The status to show: a validated document the buyer asked to reject says so. */
+  shownStatus(d: { status: string; lhdn_rejection_requested_at?: string | null } | null | undefined): string {
+    if (!d) return '';
+    return d.status === 'validated' && d.lhdn_rejection_requested_at ? 'rejection_requested' : d.status;
+  }
+
   statusClass(status: string): string {
     const map: Record<string, string> = {
       draft: 'st-draft',
@@ -675,6 +684,7 @@ export class DocumentListComponent implements OnInit {
       validated: 'st-validated',
       cancelled: 'st-cancelled',
       rejected: 'st-rejected',
+      rejection_requested: 'st-pending',
     };
     return map[status] ?? 'st-draft';
   }
@@ -688,6 +698,7 @@ export class DocumentListComponent implements OnInit {
       validated: 'Validated',
       cancelled: 'Cancelled',
       rejected: 'Rejected',
+      rejection_requested: 'Rejection requested',
     };
     return map[status] ?? status;
   }

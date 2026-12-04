@@ -158,22 +158,37 @@ const syncSentDocumentsFor = async () => {
 
     // The buyer asked for rejection: the supplier decides whether to cancel.
     if (!doc.rejectRequestDateTime) continue;
-    const { rows } = await pool.query(
-      `UPDATE invoices SET lhdn_rejection_requested_at = $2::timestamp,
-              lhdn_rejection_reason = $3, updated_at = NOW()
-        WHERE lhdn_uuid = $1 AND lhdn_rejection_requested_at IS NULL
-        RETURNING id, company_id, invoice_number, created_by, type_code`,
-      [doc.uuid, doc.rejectRequestDateTime, doc.documentStatusReason || null],
-    );
-    const inv = rows[0];
-    if (!inv) continue;
-    await recordEvent({ invoiceId: inv.id, companyId: inv.company_id, event: EVENTS.BUYER_REJECTION_REQUESTED,
-      at: doc.rejectRequestDateTime || null,
-      note: [doc.buyerName, doc.documentStatusReason || 'no reason given'].filter(Boolean).join(': ') });
-    notifyLhdnRejectionRequested(inv, doc.buyerName, doc.documentStatusReason);
-    changed++;
+    if (await recordBuyerRejection({
+      uuid: doc.uuid, at: doc.rejectRequestDateTime, reason: doc.documentStatusReason, buyerName: doc.buyerName,
+    })) changed++;
   }
   return changed;
+};
+
+/**
+ * A buyer asked to reject a document we issued: mark the invoice, add it to
+ * its history and tell the sender. Only the first time (later calls for the
+ * same document do nothing). Used by the background sync, by the sender's
+ * "LHDN Status" check, and straight away when the buyer is another company
+ * in this app and rejects it from its Received page. Returns true when the
+ * invoice was marked now.
+ */
+export const recordBuyerRejection = async ({ uuid, at, reason, buyerName }) => {
+  if (!uuid) return false;
+  const { rows } = await pool.query(
+    `UPDATE invoices SET lhdn_rejection_requested_at = COALESCE($2::timestamp, NOW()),
+            lhdn_rejection_reason = $3, updated_at = NOW()
+      WHERE lhdn_uuid = $1 AND lhdn_rejection_requested_at IS NULL
+      RETURNING id, company_id, invoice_number, created_by, type_code`,
+    [uuid, at || null, reason || null],
+  );
+  const inv = rows[0];
+  if (!inv) return false;
+  await recordEvent({ invoiceId: inv.id, companyId: inv.company_id, event: EVENTS.BUYER_REJECTION_REQUESTED,
+    at: at || null,
+    note: [buyerName, reason || 'no reason given'].filter(Boolean).join(': ') });
+  notifyLhdnRejectionRequested(inv, buyerName, reason);
+  return true;
 };
 
 /** 3. Documents received by our companies (matched on buyer TIN). */

@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
-import { ApiResponse } from './invoice.service';
+import { ApiResponse, InvoiceDetail } from './invoice.service';
 
 // ── Types (backend/src/controllers/consolidationController.js) ─────────────
 
@@ -114,6 +114,8 @@ export interface BatchPreview {
   totals: { excl: number; tax: number; incl: number };
   invoiceNumber: string;
   ubl: unknown;
+  /** The same document as an invoice record (draft), for the PDF. */
+  record: InvoiceDetail | null;
   validation: { valid: boolean; errors: { field?: string; message: string }[]; warnings: { field?: string; message: string }[] };
   phase: BatchPhase;
   errorCount: number;
@@ -210,6 +212,20 @@ export class ConsolidationService {
     return this.http
       .get<ApiResponse<BatchPreview>>(`${this.api}/${id}/preview`, { params: new HttpParams().set('grouping', grouping) })
       .pipe(map((r) => r.data));
+  }
+
+  /** The document the preview shows, as the JSON or XML file MyInvois would get. */
+  downloadDocument(id: number, grouping: Grouping, format: 'json' | 'xml'): Observable<{ blob: Blob; fileName: string }> {
+    return this.http
+      .get(`${this.api}/${id}/download/${format}`, {
+        params: new HttpParams().set('grouping', grouping),
+        observe: 'response',
+        responseType: 'blob',
+      })
+      .pipe(map((res) => {
+        const m = /filename="?([^";]+)"?/i.exec(res.headers.get('Content-Disposition') || '');
+        return { blob: res.body as Blob, fileName: m ? m[1] : `consolidated-${id}.${format}` };
+      }));
   }
 
   submit(id: number, grouping: Grouping): Observable<ApiResponse<BatchView>> {
