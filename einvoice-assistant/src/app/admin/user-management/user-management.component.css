@@ -909,3 +909,39 @@
 .transfer-check input { margin-top: 3px; }
 .btn-send-danger { background: #dc2626 !important; }
 .btn-send-danger:hover:not(:disabled) { background: #b91c1c !important; }
+
+/* ── Phones: one card per account ───────────────────────────────────────────
+   Name and email, then role and status, then the last login, then the
+   actions. "Created by" is left out to keep each card short. */
+@media (max-width: 600px) {
+  /* Smaller counters: icon beside the number */
+  .stats-grid { gap: 8px; }
+  .stat-card { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 12px; }
+  .stat-icon { width: 32px; height: 32px; margin: 0; grid-row: span 2; }
+  .stat-icon .material-icons { font-size: 17px; }
+  .stat-value { font-size: 1.35rem; margin: 0; }
+  .stat-label { font-size: 0.72rem; }
+  .table-header { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px 16px; }
+  .table-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; }
+  .table-actions > button { justify-content: center; height: 42px; padding: 0 10px; font-size: 0.82rem; white-space: nowrap; }
+  .table-actions > button:only-child { grid-column: 1 / -1; }
+  .data-table, .data-table tbody { display: block; width: 100%; }
+  .data-table thead { display: none; }
+  .data-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--gray-100);
+  }
+  .data-table tr:last-child { border-bottom: none; }
+  .data-table td { display: block; padding: 0; border: 0; }
+  .data-table tr:hover td { background: none; }
+  .data-table td:nth-child(1) { flex: 1 1 100%; min-width: 0; }
+  .data-table td:nth-child(4) { flex: 1 1 auto; text-align: right; font-size: 0.75rem; }
+  .data-table td:nth-child(5) { display: none; }
+  .data-table td:nth-child(6) { flex: 1 1 100%; }
+  .data-table td:nth-child(6):empty { display: none; }
+  .user-email { overflow-wrap: anywhere; }
+}

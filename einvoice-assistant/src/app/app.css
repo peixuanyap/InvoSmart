@@ -2,6 +2,7 @@
 .app-shell {
   display: flex;
   height: 100vh;
+  height: 100dvh;   /* phones: the visible height, so Safari's bars never push the top bar under the status bar */
   overflow: hidden;
   background: #f5f5fa;
 }
@@ -715,10 +716,11 @@ a.nav-item {
   }
   .topbar { padding: 0 12px; gap: 8px; }
   .topbar-right { gap: 8px; min-width: 0; flex: 1; justify-content: flex-end; }
-  .topbar-search { width: auto; flex: 1; min-width: 0; max-width: 320px; }
+  .topbar-search { width: auto; flex: 1; min-width: 0; max-width: none; height: 40px; padding: 0 12px; }
   .topbar-search-input { min-width: 0; }
   .notif-panel { position: fixed; top: 60px; left: 12px; right: 12px; width: auto; max-width: none; }
-  .page-content { padding: 16px 12px; }
+  /* Room under the last item so Safari's bottom bar never covers it */
+  .page-content { padding: 16px 12px calc(72px + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* ══ MIDNIGHT SIDEBAR ═════════════════════════════════════════════

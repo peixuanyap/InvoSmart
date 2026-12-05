@@ -90,7 +90,7 @@ export class MyInvoicesComponent implements OnInit {
   searchQuery = '';
   dateFrom = '';
   dateTo = '';
-  statusFilter = '';
+  statusFilter = 'All statuses';
   amountMin = '';
   amountMax = '';
 
@@ -249,7 +249,7 @@ export class MyInvoicesComponent implements OnInit {
       this.searchQuery = '';
       this.loadDocuments();
     }
-    if (key === 'status') this.statusFilter = '';
+    if (key === 'status') this.statusFilter = 'All statuses';
     if (key === 'dateFrom') this.dateFrom = '';
     if (key === 'dateTo') this.dateTo = '';
     if (key === 'amount') {
@@ -262,7 +262,7 @@ export class MyInvoicesComponent implements OnInit {
 
   clearAll() {
     this.searchQuery = '';
-    this.statusFilter = '';
+    this.statusFilter = 'All statuses';
     this.dateFrom = '';
     this.dateTo = '';
     this.amountMin = '';

@@ -40,8 +40,8 @@
                 <td><strong>{{ d.supplier_name || '—' }}</strong><div class="muted">{{ d.supplier_tin }}</div></td>
                 <td><a class="doc-link" [routerLink]="['/received', d.uuid]" (click)="$event.stopPropagation()">{{ d.internal_id || 'View' }}</a><div class="muted" style="font-size:0.7rem">{{ d.uuid }}</div></td>
                 <td>{{ d.type_name || '—' }}</td>
-                <td class="num">{{ d.total != null ? (d.total | number:'1.2-2') : '—' }}</td>
-                <td>{{ d.validated_at ? (d.validated_at | date:'d MMM y, h:mm a') : '—' }}</td>
+                <td class="num" data-l="RM">{{ d.total != null ? (d.total | number:'1.2-2') : '—' }}</td>
+                <td data-l="Validated">{{ d.validated_at ? (d.validated_at | date:'d MMM y, h:mm a') : '—' }}</td>
                 <td>
                   @if (d.reject_requested_at) {
                     <span class="badge badge-rejected">Rejection requested</span>

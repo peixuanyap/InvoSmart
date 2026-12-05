@@ -359,6 +359,37 @@
 }
 
 .item-title { font-weight: 500; color: var(--text-1); }
+
+/* Phones: each line is description and amount on top, then quantity, unit
+   price, discount and tax in small text underneath. No sideways scrolling.
+   Shared by the invoice, note and received document pages. */
+@media (max-width: 600px) {
+  .table-wrap { overflow-x: visible; }
+  .items { min-width: 0; }
+  .items, .items tbody { display: block; width: 100%; }
+  .items thead { display: none; }
+  .items tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 10px;
+    row-gap: 4px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .items tr::before { content: ''; order: 3; flex-basis: 100%; height: 0; }
+  .items td { display: block; padding: 0 !important; border: 0; }
+  .items td:nth-child(1) { order: 1; flex: 1 1 0; min-width: 0; }
+  .items td:nth-child(6) { order: 2; }
+  .items td:nth-child(2),
+  .items td:nth-child(3),
+  .items td:nth-child(4),
+  .items td:nth-child(5) { order: 4; font-size: 0.75rem; color: var(--text-3); text-align: left; }
+  .items td:nth-child(2)::before { content: 'Qty '; }
+  .items td:nth-child(3)::before { content: 'Unit '; }
+  .items td:nth-child(4)::before { content: 'Discount '; }
+  .items td:nth-child(5)::before { content: '· '; }
+}
 .item-sub   { font-size: 0.75rem; color: var(--text-3); margin-top: 2px; }
 .strong     { font-weight: 600; }
 .muted      { color: var(--text-4); }

@@ -84,6 +84,12 @@
 @media (max-width: 700px) {
   .scan-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@media (max-width: 600px) {
+  /* Saved state on the left, the submit button filling the rest */
+  .header-actions { width: 100%; justify-content: space-between; gap: 10px; }
+  .header-actions .btn-primary { flex: 1 1 auto; justify-content: center; }
+  .grid-scroll { max-height: calc(100dvh - 160px); }
+}
 
 /* Template download: one button with a format menu */
 .tpl-wrap { position: relative; }

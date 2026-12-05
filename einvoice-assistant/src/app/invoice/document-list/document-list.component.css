@@ -392,6 +392,36 @@
   }
 }
 
+/* Phones: header button under the title, tabs scroll sideways, and date
+   fields that iOS would otherwise draw wider than the card. */
+@media (max-width: 600px) {
+  .page-wrap { padding: 16px 16px 24px; }
+  .page-header { flex-direction: column; align-items: stretch; gap: 12px; }
+  .page-title { font-size: 1.35rem; }
+  .page-header .btn-new { justify-content: center; }
+  .type-tabs { overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .type-tabs::-webkit-scrollbar { display: none; }
+  .type-tab { flex: 0 0 auto; white-space: nowrap; }
+  .filter-date {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 40px;
+    line-height: 38px;
+    text-align: left;
+  }
+  .filter-select { height: 40px; }
+  .search-wrap { height: 40px; }
+  .amount-range { display: flex; gap: 6px; align-items: center; }
+  .amount-input { flex: 1 1 0; min-width: 0; width: auto; }
+  .split-btn-container { display: flex; }
+  .split-btn-container .btn-primary-trigger { flex: 1 1 auto; justify-content: center; }
+  .filter-btns { display: flex; gap: 8px; }
+  .filter-btns button { flex: 1 1 0; }
+}
+
 /* ── LHDN submit + approval-voiding edit ──────────────────────────────────── */
 .icon-btn-lhdn { color: #6366F1; }
 .icon-btn-lhdn:hover { background: #EEF2FF; }

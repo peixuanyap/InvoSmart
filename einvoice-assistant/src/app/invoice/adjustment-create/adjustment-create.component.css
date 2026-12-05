@@ -805,3 +805,31 @@
   line-height: 1.55;
 }
 .selfbilled-note .material-icons { font-size: 17px; flex-shrink: 0; margin-top: 1px; }
+
+/* ── Phones: section links scroll sideways; the actions share one width ── */
+@media (max-width: 600px) {
+  .invoice-nav {
+    position: static;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .invoice-nav::-webkit-scrollbar { display: none; }
+  .invoice-nav > nav { display: flex; flex-direction: row; gap: 4px; }
+  .inv-nav-item { width: auto; flex: 0 0 auto; white-space: nowrap; padding: 8px 10px; }
+  .form-header-actions,
+  .bottom-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+  }
+  .form-header-actions > button,
+  .bottom-actions > button { width: 100%; justify-content: center; }
+  .form-header-actions > .btn-submit,
+  .bottom-actions > .btn-submit { grid-column: 1 / -1; order: -1; }
+}

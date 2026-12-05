@@ -114,10 +114,10 @@
               <tr class="clickable" (click)="open(b)">
                 <td><strong>{{ monthLabel(b.period_month) }}</strong></td>
                 <td>{{ typeLabel(b.type) }}</td>
-                <td>{{ b.branch || 'All' }}</td>
-                <td class="num">{{ b.row_count ?? 0 }}</td>
-                <td class="num">{{ (b.total_excl ?? 0) | number:'1.2-2' }}</td>
-                <td class="num">{{ (b.total_tax ?? 0) | number:'1.2-2' }}</td>
+                <td data-l="Branch">{{ b.branch || 'All' }}</td>
+                <td class="num" data-l="Rows">{{ b.row_count ?? 0 }}</td>
+                <td class="num" data-l="Excl. tax RM">{{ (b.total_excl ?? 0) | number:'1.2-2' }}</td>
+                <td class="num" data-l="Tax RM">{{ (b.total_tax ?? 0) | number:'1.2-2' }}</td>
                 <td>
                   <span class="badge" [class]="'badge badge-' + (b.phase?.phase || b.status)">{{ phaseLabel(b.phase?.phase) }}</span>
                   @if (b.error_count) { <span class="badge badge-rejected" style="margin-left:4px">{{ b.error_count }} to fix</span> }

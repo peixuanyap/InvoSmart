@@ -533,6 +533,9 @@
 
 /* ── Responsive ── */
 @media (max-width: 600px) {
+  .page-header      { flex-direction: column; align-items: stretch; gap: 12px; }
+  .page-header .btn-add { justify-content: center; }
+  .page-title       { font-size: 1.35rem; }
   .modal-backdrop   { padding: 0; align-items: flex-end; }
   .modal            { border-radius: 16px 16px 0 0; }
   .modal-wide       { max-width: 100%; }

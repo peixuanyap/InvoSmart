@@ -91,3 +91,37 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* ── Phones: each document is a compact card ───────────────────────────────
+   Number and amount on top, client and status below, then the date (and the
+   original invoice for notes). The table header is hidden. */
+@media (max-width: 700px) {
+  .doc-table, .doc-table tbody { display: block; width: 100%; min-width: 0; }
+  .doc-table thead { display: none; }
+  .doc-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "id     amount"
+      "client status"
+      "date   actions";
+    column-gap: 12px;
+    row-gap: 4px;
+    align-items: center;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--gray-100, #f3f4f6);
+  }
+  .doc-table .doc-row td { display: block; width: auto; min-width: 0; padding: 0; border: 0; background: none; }
+  .doc-row:hover td { background: none; }
+  .doc-row td.col-id      { grid-area: id; }
+  .doc-row td.col-amount  { grid-area: amount; text-align: right; }
+  .doc-row td.col-client  { grid-area: client; min-width: 0; }
+  .doc-row td.col-status  { grid-area: status; justify-self: end; }
+  .doc-row td.col-date    { grid-area: date; font-size: 0.75rem; }
+  .doc-row td.col-ref     { grid-column: 1 / -1; font-size: 0.75rem; color: var(--gray-500, #6b7280); }
+  .doc-row td.col-ref::before { content: 'Original: '; }
+  .doc-table .doc-row td.col-author { display: none; }
+  .doc-row td.col-actions { grid-area: actions; justify-self: end; padding: 0; }
+  .client-name { max-width: 100%; }
+  .cell-sub { white-space: normal; }
+}

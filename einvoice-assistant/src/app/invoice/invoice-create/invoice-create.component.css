@@ -531,8 +531,12 @@ select option[value="__add__"] {
   .field-row-2,
   .field-row-3,
   .field-row-4   { grid-template-columns: 1fr; }
-  .stepper       { font-size: 0.68rem; }
-  .step-label    { display: none; } /* hide labels, keep numbers on mobile */
+  /* Steps keep their names on phones: the name sits under the number. */
+  .stepper       { align-items: flex-start; padding: 12px 8px; margin: 12px 0 18px; overflow-x: visible; }
+  .step          { flex-direction: column; gap: 6px; flex: 0 1 auto; width: 58px; text-align: center; font-size: 0.68rem; }
+  .step-num      { width: 28px; height: 28px; }
+  .step-label    { white-space: normal; line-height: 1.2; }
+  .step-line     { min-width: 6px; margin: 13px 2px 0; }
   .form-header-actions { width: 100%; }
   .tax-option-row { width: 100%; }
 }
@@ -990,3 +994,31 @@ select option[value="__add__"] {
 }
 .fe-close:hover { background: #FEE2E2; }
 .fe-close .material-icons { font-size: 18px; }
+
+/* ── Phones: section links scroll sideways; the actions share one width ── */
+@media (max-width: 600px) {
+  .invoice-nav {
+    position: static;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .invoice-nav::-webkit-scrollbar { display: none; }
+  .invoice-nav > nav { display: flex; flex-direction: row; gap: 4px; }
+  .inv-nav-item { width: auto; flex: 0 0 auto; white-space: nowrap; padding: 8px 10px; }
+  .form-header-actions,
+  .bottom-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+  }
+  .form-header-actions > button,
+  .bottom-actions > button { width: 100%; justify-content: center; }
+  .form-header-actions > .btn-submit,
+  .bottom-actions > .btn-submit { grid-column: 1 / -1; order: -1; }
+}

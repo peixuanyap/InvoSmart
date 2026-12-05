@@ -128,6 +128,27 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   .page-wrap { padding: 20px 16px; }
   .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@media (max-width: 600px) {
+  /* Title and text first, the page's button under them at full width */
+  .page-header { flex-direction: column; align-items: stretch; gap: 12px; }
+  .page-head-text { flex: none; max-width: none; }
+  .page-title { font-size: 1.35rem; }
+  .page-header > .btn-primary,
+  .page-header > .btn-secondary { justify-content: center; }
+  /* Lists (months, received documents): one card per row. The batch grid
+     (.grid) keeps its spreadsheet layout and scrolls sideways. */
+  .tbl:not(.grid), .tbl:not(.grid) tbody { display: block; width: 100%; }
+  .tbl:not(.grid) thead { display: none; }
+  .tbl:not(.grid) tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 14px 16px; border-bottom: 1px solid var(--gray-100); }
+  .tbl:not(.grid) tr:last-child { border-bottom: none; }
+  .tbl:not(.grid) td { display: block; padding: 0; border: 0; font-size: 0.8rem; }
+  .tbl:not(.grid) tr:hover td { background: none; }
+  .tbl:not(.grid) td:first-child { flex: 1 1 100%; font-size: 0.875rem; }
+  .tbl:not(.grid) td:empty { display: none; }
+  .tbl:not(.grid) td.num { text-align: left; }
+  .tbl:not(.grid) td[data-l]::before { content: attr(data-l) ' '; color: var(--gray-400); }
+  .tbl:not(.grid) .muted { overflow-wrap: anywhere; }
+}
 
 /* Small "i" next to a field label; its text shows only when clicked */
 .field-label { display: inline-flex; align-items: center; gap: 4px; }
