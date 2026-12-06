@@ -8,9 +8,9 @@
         <span class="nav-logo-text">InvoSmart</span>
       </div>
       <div class="nav-links" [class.open]="mobileMenuOpen()">
-        <a class="nav-link" href="#features">Features</a>
-        <a class="nav-link" href="#how-it-works">How it works</a>
-        <a class="nav-link" href="#compliance">Compliance</a>
+        <a class="nav-link" href="#features" (click)="scrollTo($event, 'features')">Features</a>
+        <a class="nav-link" href="#how-it-works" (click)="scrollTo($event, 'how-it-works')">How it works</a>
+        <a class="nav-link" href="#compliance" (click)="scrollTo($event, 'compliance')">Compliance</a>
       </div>
       <div class="nav-actions">
         <button class="btn-signin" (click)="goLogin()">Sign in</button>
@@ -24,146 +24,164 @@
 
   <!-- ── Hero ────────────────────────────────────────────────── -->
   <section class="hero">
-    <div class="hero-badge">
-      <span class="material-icons" style="font-size:14px">verified</span>
-      LHDN MyInvois compliant
+    <div class="hero-inner">
+      <div class="hero-copy">
+        <div class="hero-badge">
+          <span class="material-icons" style="font-size:14px">verified</span>
+          Built for LHDN MyInvois
+        </div>
+        <h1 class="hero-title">Your invoices,<br><span class="hero-highlight">simplified.</span></h1>
+        <p class="hero-sub">
+          Upload a receipt, check what AI read from it, and submit the e-Invoice to MyInvois,
+          all from one workspace.
+        </p>
+        <div class="hero-actions">
+          <button class="btn-hero-primary" (click)="goRegister()">Get started for free</button>
+          <button class="btn-hero-secondary" (click)="goLogin()">Sign in</button>
+        </div>
+      </div>
+
+      <!-- Illustrative preview of the dashboard (sample data) -->
+      <div class="hero-visual" aria-hidden="true">
+        <div class="dash-preview">
+          <div class="dp-top">
+            <span class="dp-brand"><img src="favicon.ico" alt="" class="dp-logo"> InvoSmart</span>
+            <span class="dp-avatar">KC</span>
+          </div>
+          <div class="dp-body">
+            <div class="dp-head">
+              <div><span class="dp-eyebrow">Overview</span><div class="dp-hello">Good morning, Kedai Kopi Contoh</div></div>
+              <span class="dp-period">This month</span>
+            </div>
+            <div class="dp-stats">
+              <div class="dp-stat"><span>Invoices sent</span><strong>128</strong><small class="up">12 more than last month</small></div>
+              <div class="dp-stat"><span>Validated by LHDN</span><strong>114</strong><small>89% of sent</small></div>
+            </div>
+            <div class="dp-panel">
+              <div class="dp-panel-title"><strong>Recent invoices</strong><span>View all</span></div>
+              <div class="dp-row"><span class="dp-doc">INV</span><span class="dp-det"><b>INV-202612-0048</b><small>Syarikat Contoh Berhad</small></span><span class="dp-st ok">Validated</span></div>
+              <div class="dp-row"><span class="dp-doc">INV</span><span class="dp-det"><b>INV-202612-0047</b><small>Kedai Runcit Contoh</small></span><span class="dp-st wait">Pending approval</span></div>
+              <div class="dp-row"><span class="dp-doc">CN</span><span class="dp-det"><b>CN-202612-0009</b><small>Perniagaan Ujian Enterprise</small></span><span class="dp-st ok">Validated</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="dp-note">
+          <span class="material-icons">check_circle</span>
+          <span><b>INV-202612-0048 validated</b><small>LHDN UUID received</small></span>
+        </div>
+      </div>
     </div>
-    <h1 class="hero-title">
-      e-Invoicing made<br>
-      <span class="hero-highlight">effortless</span>
-    </h1>
-    <p class="hero-sub">
-      Upload receipts, extract data with AI, generate LHDN-compliant XML invoices,
-      and submit to MyInvois — all from one dashboard.
-    </p>
-    <div class="hero-actions">
-      <button class="btn-hero-primary" (click)="goRegister()">
-        Start free
-      </button>
-      <button class="btn-hero-secondary" (click)="goLogin()">
-        Sign in
-      </button>
-    </div>
-    <!-- <div class="hero-stats">
-      <div class="hero-stat">
-        <span class="hero-stat-num">10k+</span>
-        <span class="hero-stat-label">Invoices processed</span>
-      </div>
-      <div class="hero-stat-divider"></div>
-      <div class="hero-stat">
-        <span class="hero-stat-num">98%</span>
-        <span class="hero-stat-label">Validation pass rate</span>
-      </div>
-      <div class="hero-stat-divider"></div>
-      <div class="hero-stat">
-        <span class="hero-stat-num">&lt;30s</span>
-        <span class="hero-stat-label">Per invoice</span>
-      </div>
-    </div> -->
   </section>
 
   <!-- ── Features ─────────────────────────────────────────────── -->
   <section class="features" id="features">
     <div class="section-header">
       <span class="section-badge">Features</span>
-      <h2 class="section-title">Everything you need for<br>Malaysian e-invoicing</h2>
+      <h2 class="section-title">Built for every step of<br>Malaysian e-invoicing</h2>
+      <p class="section-sub">From reading a supplier receipt to correcting a validated e-Invoice after LHDN's 72-hour window.</p>
     </div>
-    <div class="features-grid">
 
-        <div class="feature-card">
-            <div class="feature-icon fi-purple">
-            <span class="material-icons">document_scanner</span>
+    <!-- Four core features: pick one on the left, see it on the right -->
+    <div class="spotlight">
+      <div class="spot-nav" role="tablist" aria-label="Core features" (keydown)="onFeatureKey($event)">
+        @for (f of coreFeatures; track f.title; let i = $index) {
+          <button type="button" class="spot-tab" role="tab"
+                  [id]="'feat-tab-' + i" [attr.aria-selected]="activeFeature() === i"
+                  [attr.aria-controls]="'feat-panel'" [tabindex]="activeFeature() === i ? 0 : -1"
+                  [class.active]="activeFeature() === i" (click)="activeFeature.set(i)">
+            <span class="spot-tab-title">{{ f.title }}</span>
+            <span class="spot-tab-desc">{{ f.desc }}</span>
+          </button>
+        }
+      </div>
+
+      <div class="spot-stage" id="feat-panel" role="tabpanel" [attr.aria-labelledby]="'feat-tab-' + activeFeature()">
+        @switch (activeFeature()) {
+          @case (0) {
+            <div class="stage-card">
+              <div class="stage-head">
+                <span class="stage-title">receipt-kedai-kopi-contoh.jpg</span>
+                <span class="stage-badge is-ok">Read in 6 seconds</span>
+              </div>
+              <div class="stage-row"><span class="sk">Supplier TIN</span><span class="sv">C1234567890 <em class="conf">97% confident</em></span></div>
+              <div class="stage-row"><span class="sk">Receipt no.</span><span class="sv">KK/0891 <em class="conf">99% confident</em></span></div>
+              <div class="stage-row"><span class="sk">Arabica beans 1 kg × 4</span><span class="sv">RM 800.00 <em class="conf">96% confident</em></span></div>
+              <div class="stage-row"><span class="sk">Paper cups, carton × 2</span><span class="sv">RM 300.00 <em class="conf">92% confident</em></span></div>
+              <div class="stage-row is-warn-row"><span class="sk">Classification code</span><span class="sv">022 Others <em class="conf is-warn">Check this</em></span></div>
             </div>
-            <h3 class="feature-name">AI Document Extraction</h3>
-            <p class="feature-desc">
-            Upload receipts or invoices — our AI reads every field, matches confidence levels,
-            and lets you review before generating the e-invoice.
-            </p>
-        </div>
-
-        <div class="feature-card">
-            <div class="feature-icon fi-orange">
-                <span class="material-icons">download</span>
+          }
+          @case (1) {
+            <div class="stage-card">
+              <div class="stage-head">
+                <span class="stage-title">Checks before submitting</span>
+                <span class="stage-badge is-ok">Ready to submit</span>
+              </div>
+              <div class="check-item"><span class="material-icons ok">check_circle</span>
+                <div><div class="ct">Buyer TIN confirmed with LHDN</div><div class="cs">C9876543210 is a registered taxpayer</div></div></div>
+              <div class="check-item"><span class="material-icons ok">check_circle</span>
+                <div><div class="ct">Totals add up</div><div class="cs">Subtotal RM 1,100.00 + tax RM 88.00 = RM 1,188.00</div></div></div>
+              <div class="check-item"><span class="material-icons ok">check_circle</span>
+                <div><div class="ct">Required fields complete</div><div class="cs">Currency MYR, type 01, state and country codes, issue time</div></div></div>
             </div>
-
-            <h3 class="feature-name">Document Export</h3>
-
-            <p class="feature-desc">
-                Generate human-readable PDF previews and export structured XML or JSON
-                files compatible with the LHDN MyInvois platform.
-            </p>
-        </div>
-
-        <div class="feature-card">
-            <div class="feature-icon fi-indigo">
-                <span class="material-icons">approval</span>
+          }
+          @case (2) {
+            <div class="stage-card">
+              <div class="stage-head">
+                <span class="stage-title">Invoice approvals</span>
+                <span class="stage-badge is-warn">2 high priority</span>
+              </div>
+              <div class="sq-item">
+                <div><div class="sq-top"><strong>INV-202612-0048</strong><span class="sq-tag">8h left to submit</span></div>
+                  <div class="sq-sub">Syarikat Contoh Berhad · by Siti</div></div>
+                <div class="sq-right"><span class="sq-amt">RM 4,250.00</span><span class="sq-btn">Approve</span></div>
+              </div>
+              <div class="sq-item">
+                <div><div class="sq-top"><strong>CN-202612-0009</strong><span class="sq-tag is-neutral">Credit note</span></div>
+                  <div class="sq-sub">Kedai Runcit Contoh · by Arif</div></div>
+                <div class="sq-right"><span class="sq-amt">RM 1,320.00</span><span class="sq-btn">Approve</span></div>
+              </div>
             </div>
-
-            <h3 class="feature-name">Approval Workflow</h3>
-
-            <p class="feature-desc">
-                Route invoices through an approval process before submission —
-                administrators can review, approve, or reject invoices with feedback.
-            </p>
-        </div>
-
-        <div class="feature-card">
-            <div class="feature-icon fi-teal">
-            <span class="material-icons">send</span>
+          }
+          @case (3) {
+            <div class="stage-card">
+              <div class="stage-head">
+                <span class="stage-title">INV-202612-0041</span>
+                <span class="stage-badge is-ok">Validated</span>
+              </div>
+              <div class="stage-row"><span class="sk">LHDN UUID</span><span class="sv">F9D425P6DS7D8IU0NPKSAJQK10</span></div>
+              <div class="stage-row"><span class="sk">Cancel within</span><span class="sv">58 hours left</span></div>
+              <div class="stage-row"><span class="sk">After 72 hours</span><span class="sv">Credit, debit or refund note</span></div>
+              <div class="stage-row"><span class="sk">Download</span><span class="sv">PDF · XML · JSON</span></div>
             </div>
-            <h3 class="feature-name">One-Click Submission</h3>
-            <p class="feature-desc">
-            Submit directly to LHDN MyInvois sandbox or production. Track validation status,
-            UUIDs, and rejection reasons in real time.
-            </p>
-        </div>
+          }
+        }
+      </div>
+    </div>
 
-        <div class="feature-card">
-            <div class="feature-icon fi-cyan">
-                <span class="material-icons">insights</span>
-            </div>
-
-            <h3 class="feature-name">Dashboard Analytics</h3>
-
-            <p class="feature-desc">
-                Monitor invoice trends, submission activity, validation results,
-                and approval status through interactive dashboards and visualizations.
-            </p>
-        </div>
-
-        <div class="feature-card">
-            <div class="feature-icon fi-amber">
-            <span class="material-icons">note_alt</span>
-            </div>
-            <h3 class="feature-name">CN / DN / Refund Notes</h3>
-            <p class="feature-desc">
-            Issue credit notes, debit notes, and refund notes — linked to the original
-            validated invoice with the correct LHDN UUID reference.
-            </p>
-        </div>
-
-        <div class="feature-card">
-            <div class="feature-icon fi-pink">
-            <span class="material-icons">people</span>
-            </div>
-            <h3 class="feature-name">Client Management</h3>
-            <p class="feature-desc">
-            Maintain a client database with TIN, BRN, SST, MSIC codes, and addresses —
-            auto-fill into invoices with one click.
-            </p>
-        </div>
-
-        <div class="feature-card">
-            <div class="feature-icon fi-green">
-            <span class="material-icons">admin_panel_settings</span>
-            </div>
-            <h3 class="feature-name">Role-Based Access</h3>
-            <p class="feature-desc">
-            Invite staff with granular permissions — control who can upload, approve,
-            export, and manage users across your organisation.
-            </p>
-        </div>
-
+    <!-- Supporting features -->
+    <div class="also">
+    <div class="also-head">
+      <h3 class="sub-features-title">Also included</h3>
+      <p class="also-sub">The everyday tools around every e&#8209;Invoice.</p>
+    </div>
+    <div class="sub-features">
+      <div class="sub-feat">
+        <h3 class="sub-feat-title">Client directory</h3>
+        <p class="sub-feat-desc">Keep each client's TIN, BRN, SST number and address, and fill them into invoices in one click.</p>
+      </div>
+      <div class="sub-feat">
+        <h3 class="sub-feat-title">Staff roles</h3>
+        <p class="sub-feat-desc">Invite staff and choose who can upload, approve, export or submit to MyInvois.</p>
+      </div>
+      <div class="sub-feat">
+        <h3 class="sub-feat-title">Consolidated and self-billed</h3>
+        <p class="sub-feat-desc">Turn a month of retail sales into one consolidated e-Invoice, or self-bill when you buy from individuals.</p>
+      </div>
+      <div class="sub-feat">
+        <h3 class="sub-feat-title">Dashboard and history</h3>
+        <p class="sub-feat-desc">See what was submitted and validated, and every step each document went through.</p>
+      </div>
+    </div>
     </div>
   </section>
 
@@ -179,24 +197,15 @@
         <h3 class="step-name">Upload</h3>
         <p class="step-desc">Take a photo or upload a PDF/image of your receipt or invoice.</p>
       </div>
-      <div class="step-connector">
-        <span class="material-icons">arrow_forward</span>
-      </div>
       <div class="step-card">
         <div class="step-num">2</div>
         <h3 class="step-name">Extract</h3>
         <p class="step-desc">AI reads every field — supplier, items, tax, amounts — with confidence scores.</p>
       </div>
-      <div class="step-connector">
-        <span class="material-icons">arrow_forward</span>
-      </div>
       <div class="step-card">
         <div class="step-num">3</div>
         <h3 class="step-name">Review</h3>
         <p class="step-desc">Correct any low-confidence fields, select the client, and finalise the invoice.</p>
-      </div>
-      <div class="step-connector">
-        <span class="material-icons">arrow_forward</span>
       </div>
       <div class="step-card">
         <div class="step-num">4</div>
@@ -270,7 +279,6 @@
     <div class="cta-actions">
       <button class="btn-hero-primary" (click)="goRegister()">
         Get started free
-        <span class="material-icons" style="font-size:18px">arrow_forward</span>
       </button>
     </div>
   </section>
