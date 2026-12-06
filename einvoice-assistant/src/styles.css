@@ -1928,3 +1928,22 @@ button { font-family: inherit; }
   select,
   textarea { font-size: 16px !important; }
 }
+
+/* Phones: iOS Safari draws date and month fields wider than their box, with the
+   value centred. Drop the native look so they fit the box like the other fields. */
+@media (max-width: 900px) {
+  input[type="date"],
+  input[type="month"],
+  input[type="time"],
+  input[type="datetime-local"] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    text-align: left;
+  }
+  /* An empty date field collapses once the native look is off; keep form fields full height. */
+  .field-input[type="date"], .field-input[type="month"] { min-height: 2.6em; line-height: 1.3; }
+  input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+}
