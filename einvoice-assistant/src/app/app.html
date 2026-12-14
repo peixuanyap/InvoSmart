@@ -264,3 +264,24 @@
     </div>
   </div>
 }
+<!-- ══ INACTIVITY WARNING ══ -->
+@if (idle.secondsLeft() !== null) {
+  <div class="modal-backdrop">
+    <div class="confirm-modal" role="alertdialog" aria-labelledby="idle-title" aria-describedby="idle-sub">
+      <div class="confirm-icon confirm-icon-idle">
+        <span class="material-icons">schedule</span>
+      </div>
+      <div class="confirm-title" id="idle-title">Are you still there?</div>
+      <div class="confirm-sub" id="idle-sub">
+        You'll be signed out in <strong class="idle-count">{{ idleTime(idle.secondsLeft()!) }}</strong>
+        because there's been no activity for a while. Anything you haven't saved will be lost.
+      </div>
+      <div class="confirm-footer">
+        <button class="btn-cancel-modal" (click)="auth.logout()">Sign out now</button>
+        <button class="btn-confirm-logout btn-stay" (click)="idle.staySignedIn()" autofocus>
+          Stay signed in
+        </button>
+      </div>
+    </div>
+  </div>
+}

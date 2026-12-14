@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterModule, NavigationEnd, NavigationStart } from '@angular/router';
 import { filter, Subject, debounceTime, distinctUntilChanged, switchMap, of } from 'rxjs';
 import { AuthService } from './core/services/auth.service';
+import { IdleService } from './core/services/idle.service';
 import { PermissionsService } from './core/services/permissions.service';
 import { InvoiceService, SearchResult } from './core/services/invoice.service';
 import { NotificationService, AppNotification } from './core/services/notification.service';
@@ -80,6 +81,11 @@ export class App implements OnInit, OnDestroy {
 
   readonly auth = inject(AuthService);
   readonly perms = inject(PermissionsService);
+  readonly idle = inject(IdleService);
+
+  idleTime(s: number) {
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
   private readonly invoiceSvc = inject(InvoiceService);
 
   // ── Sidebar badge counts (real data) ─────────────────────────

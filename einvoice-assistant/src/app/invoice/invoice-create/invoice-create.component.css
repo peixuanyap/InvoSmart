@@ -1022,3 +1022,40 @@ select option[value="__add__"] {
   .form-header-actions > .btn-submit,
   .bottom-actions > .btn-submit { grid-column: 1 / -1; order: -1; }
 }
+
+/* Server check results under the error banner */
+.fe-issues { margin: 6px 0 0; padding-left: 18px; }
+.fe-issues li { margin: 2px 0; }
+
+/* Note under the totals: amount problems, or a zero total */
+.amount-note {
+  display: flex; gap: 8px; align-items: flex-start;
+  margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+  background: #fffbeb; color: #92400e; font-size: 0.82rem; line-height: 1.45;
+}
+.amount-note .material-icons { font-size: 18px; flex-shrink: 0; }
+.amount-note-error { background: #fef2f2; color: #b91c1c; }
+
+/* ── Info icon with a hover/focus explanation (beside a field label) ── */
+.hint-tip {
+  position: relative; display: inline-flex; vertical-align: -3px; margin-left: 3px;
+  color: var(--gray-400, #9ca3af); cursor: help; border-radius: 50%; outline: none;
+}
+.hint-tip .material-icons { font-size: 15px; }
+.hint-tip:hover, .hint-tip:focus-visible { color: #7c3aed; }
+.hint-tip:focus-visible { box-shadow: 0 0 0 2px #ede9fe; }
+.hint-tip-text {
+  position: absolute; right: -8px; bottom: calc(100% + 8px); z-index: 30;
+  width: 260px; padding: 8px 10px; border-radius: 8px;
+  background: #1f2937; color: #ffffff; font-size: 0.72rem; font-weight: 400; line-height: 1.45;
+  white-space: normal; text-align: left; box-shadow: 0 6px 16px rgba(15, 23, 42, 0.18);
+  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.12s ease;
+}
+.hint-tip-text::after {
+  content: ""; position: absolute; top: 100%; right: 12px;
+  border: 5px solid transparent; border-top-color: #1f2937;
+}
+.hint-tip:hover .hint-tip-text, .hint-tip:focus-visible .hint-tip-text { opacity: 1; visibility: visible; }
+@media (prefers-reduced-motion: reduce) { .hint-tip-text { transition: none; } }
+
+.field-error-sm { font-size: 0.72rem; line-height: 1.35; }

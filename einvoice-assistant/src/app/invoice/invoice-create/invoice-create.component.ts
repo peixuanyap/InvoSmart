@@ -1,5 +1,5 @@
 import { Component, OnDestroy, OnInit, signal, computed, inject, ElementRef, DestroyRef, afterNextRender, effect } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, Location } from '@angular/common';
 import { ReactiveFormsModule, FormsModule, FormBuilder, FormArray, Validators, FormGroup } from '@angular/forms';
 import { positiveNumber } from '../../core/validators/lhdn.validators';
 import { Router, RouterModule, ActivatedRoute } from '@angular/router';
@@ -17,6 +17,8 @@ import {
   matchCounterparty, supplierDraftFromReceipt, buyerDraftFromReceipt, SUPPLIER_FIELD_KEYS,
 } from '../../core/einvoice/scenario';
 import { parseAddress } from '../../core/einvoice/address';
+import { calcInvoice, calcLine, NO_TAX_TYPES } from '../../core/einvoice/invoice-calc';
+import { postcodeForCountry } from '../../core/validators/postcodes';
 import { TourService } from '../../core/tour/tour.service';
 import { AddClientComponent, ClientPrefill } from '../../clients/add-client.component';
 import SELF_BILLED_REASONS from '../../core/lhdn/self-billed-reasons.json';
@@ -155,6 +157,9 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   // ── Edit mode ────────────────────────────────────────────────────
   editMode       = signal(false);
   editId         = signal<number | null>(null);
+  /** What must be fixed before the invoice can go for approval, from the server's check. */
+  saveIssues     = signal<string[]>([]);
+  private readonly location = inject(Location);
   loadingInvoice = signal(false);
   rejectionReason = signal<string | null>(null);
  
@@ -311,7 +316,8 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     shipmentId:      [''], freightCharge: [''],
     shippingAddLine1: [''], shippingAddLine2: [''], shippingAddLine3: [''],
     shippingCity:    [''], shippingState:   [''],
-    shippingPostcode: [''], shippingCountry: ['MYS'],
+    shippingPostcode: ['', postcodeForCountry('shippingCountry', { optional: true, activeWhen: 'showShipping' })],
+    shippingCountry: ['MYS'],
     // payment info
     showPaymentInfo: [false],
     paymentMode:     ['03'], payeeAccountNo: [''],
@@ -370,44 +376,30 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   }
  
   // ── Computed totals ─────────────────────────────────────────────
-  subtotal = computed(() => {
+  // Worked out by invoice-calc.ts, which follows the same steps as the
+  // server; the server saves its own figures, so these always match.
+  calc = computed(() => {
     const v = this._formValues();
-    if (!v?.items) return 0;
-    return (v.items as any[]).reduce((sum: number, item: any) => {
-      const qty = +item.quantity || 0;
-      const up = +item.unitPrice || 0;
-      const disc = +item.discount || 0;
-      return sum + (qty * up) - disc;
-    }, 0);
+    return calcInvoice(v?.items ?? [], {
+      taxOption: v?.taxOption,
+      discount: v?.discountAmount,
+      charge: v?.chargeAmount,
+      rounding: !!v?.roundingEnabled,
+    });
   });
- 
-  totalTax = computed(() => {
-    const v = this._formValues();
-    if (!v?.items) return 0;
-    return (v.items as any[]).reduce((t: number, it: any) => {
-      const qty    = +it.quantity   || 0;
-      const up     = +it.unitPrice  || 0;
-      const disc   = +it.discount   || 0;
-      const taxPct = +it.taxPercent || 0;
-      const base   = (qty * up) - disc;
-      return t + (base * taxPct / 100);
-    }, 0);
-  });
- 
-  chargeTotal   = computed(() => +(this._formValues()?.chargeAmount  || 0));
-  discountGiven = computed(() => +(this._formValues()?.discountAmount || 0));
 
-  taxExclusiveAmount = computed(() => this.subtotal() - this.discountGiven() + this.chargeTotal());
-  taxInclusiveAmount = computed(() => this.taxExclusiveAmount() + this.totalTax());
-
-  rounding = computed(() => {
-    if (!this._formValues()?.roundingEnabled) return 0;
-    const total = this.taxInclusiveAmount();
-    const rounded = Math.round(total / 0.05) * 0.05;
-    return Math.round((rounded - total) * 100) / 100;
-  });
- 
-  grandTotal = computed(() => this.taxInclusiveAmount() + this.rounding());
+  subtotal           = computed(() => this.calc().subtotal);
+  totalTax           = computed(() => this.calc().tax);
+  chargeTotal        = computed(() => +(this._formValues()?.chargeAmount  || 0));
+  discountGiven      = computed(() => +(this._formValues()?.discountAmount || 0));
+  taxExclusiveAmount = computed(() => this.calc().excludingTax);
+  taxInclusiveAmount = computed(() => this.calc().includingTax);
+  rounding           = computed(() => this.calc().rounding);
+  grandTotal         = computed(() => this.calc().payable);
+  /** Amounts that cannot be right; the invoice can only be saved as a draft. */
+  amountProblems     = computed(() => this.calc().problems);
+  /** A zero total is allowed (free goods, fully discounted), but worth a second look. */
+  zeroTotal          = computed(() => this.items.length > 0 && this.grandTotal() === 0 && this.amountProblems().length === 0);
  
   // ── FormArray accessors ─────────────────────────────────────────
   get items(): FormArray { return this.form.get('items') as FormArray; }
@@ -415,6 +407,12 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   get attachments(): FormArray { return this.form.get('attachments') as FormArray; }
  
   ngOnInit() {
+    // The shipping postcode's format depends on the shipping country, and it
+    // is only checked while the shipping section is shown.
+    ['shippingCountry', 'showShipping'].forEach((n) =>
+      this.form.get(n)?.valueChanges.subscribe(() =>
+        this.form.get('shippingPostcode')?.updateValueAndValidity({ emitEvent: false })),
+    );
     this.loadLlmOptions();
     this.subscribeFormSync();
     // A "no client yet" message goes away once a client is chosen or added.
@@ -476,7 +474,7 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
               classifCode: line.classification_code || '',
               uom:         line.unit_code,
               quantity:    line.quantity,
-              unitPrice:   line.unit_price,
+              unitPrice:   this.formUnitPrice(inv.tax_option, line, taxLine),
               discount:    discount?.amount || 0,
               taxType:     taxLine?.tax_type_code || '01',
               taxPercent:  taxLine?.tax_percent   || 0,
@@ -785,24 +783,35 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   private subscribeItemCalc(idx: number) {
     const item = this.items.at(idx) as FormGroup;
     const recalc = () => {
-      const qty = +item.get('quantity')?.value  || 0;
-      const up = +item.get('unitPrice')?.value  || 0;
-      const disc = +item.get('discount')?.value   || 0;
-      const taxPct= +item.get('taxPercent')?.value || 0;
-      const amount = qty * up;
-      const lineBase= amount - disc;
-      const tax = lineBase * taxPct / 100;
-      const lineTot = this.form.get('taxOption')?.value === 'inclusive'
-        ? lineBase : lineBase + tax;
-      item.get('amount')?.setValue(amount.toFixed(2), { emitEvent: false });
-      item.get('lineTotal')?.setValue(lineTot.toFixed(2), { emitEvent: false });
+      const r = calcLine(item.getRawValue(), this.form.get('taxOption')?.value === 'inclusive' ? 'inclusive' : 'exclusive');
+      // The line total includes tax in both modes: it is what the buyer pays.
+      item.get('amount')?.setValue(r.amount.toFixed(2), { emitEvent: false });
+      item.get('lineTotal')?.setValue(r.total.toFixed(2), { emitEvent: false });
     };
-    ['quantity','unitPrice','discount','taxPercent'].forEach(f =>
+    ['quantity','unitPrice','discount','taxType','taxPercent'].forEach(f =>
       item.get(f)?.valueChanges.subscribe(recalc)
     );
+    // Exempt and not-applicable lines carry no tax, so their rate is 0.
+    item.get('taxType')?.valueChanges.subscribe((t) => {
+      if (NO_TAX_TYPES.has(String(t)) && +item.get('taxPercent')?.value !== 0)
+        item.get('taxPercent')?.setValue(0);
+    });
     this.form.get('taxOption')?.valueChanges.subscribe(recalc);
+    recalc();
   }
  
+  /**
+   * The unit price to show when an invoice is opened for editing. LHDN keeps
+   * prices before tax, so for a tax-inclusive invoice the tax is put back in
+   * (line amount + tax, per unit), which is the price the user typed.
+   */
+  private formUnitPrice(taxOption: string, line: any, taxLine: any): number {
+    const qty = Number(line.quantity) || 0;
+    if (taxOption !== 'inclusive' || !qty) return Number(line.unit_price);
+    const gross = Number(line.line_extension_amount ?? Number(line.unit_price) * qty) + Number(taxLine?.tax_amount || 0);
+    return Math.round((gross / qty) * 10000) / 10000;
+  }
+
   removeItem(i: number) { 
     if (this.items.length > 1) {
       this.items.removeAt(i); 
@@ -1789,8 +1798,15 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     if (this.form.invalid) {
       if (this.form.get('clientId')?.invalid) this.error.set(this.noClientMessage('create the invoice'));
       else if (this.form.get('selfBilledReason')?.invalid) this.error.set('Choose why the seller cannot issue the e-Invoice.');
+      else if (this.form.get('shippingPostcode')?.invalid) this.error.set(`Shipping address: ${this.form.get('shippingPostcode')?.errors?.['lhdn']}.`);
       else this.error.set('Some required fields are missing. They are marked in red.');
       this.scrollTo('billing'); return;
+    }
+    const problems = this.amountProblems();
+    if (problems.length) {
+      this.error.set('Some amounts cannot be right. Fix them, or save a draft for now.');
+      this.saveIssues.set(problems);
+      this.scrollTo('items'); return;
     }
     this.postInvoice(false);
   }
@@ -1798,6 +1814,7 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   private postInvoice(saveAsDraft: boolean) {
     this.saving.set(true);
     this.error.set('');
+    this.saveIssues.set([]);
     const f = this.form.getRawValue();
 
     const payload: any = {
@@ -1907,6 +1924,21 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
         this.saving.set(false);
         const msg = e.error?.message || e.message || `Failed to ${this.editMode() ? 'update' : 'create'} invoice.`;
         console.error('Invoice save error:', e.status, e.error);
+        // The server saved it, but as a draft: it has problems to fix before
+        // it can go for approval. Stay on the form, now editing that draft,
+        // so fixing and pressing the button again does not create a copy.
+        if (e.status === 422 && e.error?.data?.savedAsDraft) {
+          const draft = e.error.data.invoice;
+          if (draft?.id && !this.editMode()) {
+            this.editMode.set(true);
+            this.editId.set(draft.id);
+            this.location.replaceState(`/invoices/${draft.id}/edit`);   // the URL only; the form stays as it is
+          }
+          const errors = (e.error.data.errors ?? []) as { message: string }[];
+          this.error.set(`Saved as a draft. Fix ${errors.length === 1 ? 'this' : `these ${errors.length}`} before it can be sent for approval:`);
+          this.saveIssues.set(errors.map((x) => x.message));
+          return;
+        }
         if (e.status === 409) {
           this.numberConflict.set(true);
           this.error.set('Invoice number already exists. Please refresh and try again.');

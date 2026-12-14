@@ -67,9 +67,53 @@ import {
   cancelInLhdn,
 } from "../services/invoiceSubmission.js";
 import { SELF_BILLED_REASONS } from "../config/selfBilledRules.js";
+import { recalcInvoiceBody } from "../services/invoiceCalc.js";
+import { checkPostcode } from "../services/postcodes.js";
+import {
+  canSelfApprove,
+  userCanApprove,
+  checkDocument,
+  describeIssues,
+  SELF_APPROVAL_MESSAGE,
+} from "../services/approvalRules.js";
+import { checkAdjustmentAmount, remainingOnOriginal } from "../services/adjustmentRules.js";
 
 const handleResponse = (res, statusCode, message, data = null) =>
   res.status(statusCode).json({ statusCode, message, data });
+
+/**
+ * Moves a saved document from "draft" to the queue or to "approved", but only
+ * when it passes the full MyInvois check. A document that fails stays a draft
+ * and the caller reports the issues.
+ *
+ * Who decides the status: a document goes to "pending" for someone else to
+ * approve, unless its author is the only person in the company who can
+ * approve (then it is approved straight away).
+ *
+ * @returns {{ ok: boolean, status?: string, check: object }}
+ */
+const promoteIfValid = async (invoiceId, companyId, user) => {
+  const check = await checkDocument(invoiceId, companyId);
+  if (!check.valid) return { ok: false, check };
+  const isApprover = await userCanApprove(user);
+  const selfApprove = isApprover && (await canSelfApprove(companyId, user.id));
+  const status = selfApprove ? "approved" : "pending";
+  await pool.query(
+    `UPDATE invoices SET status = $1, approved_by = $2, rejection_reason = NULL, updated_at = NOW()
+      WHERE id = $3 AND company_id = $4`,
+    [status, selfApprove ? user.id : null, invoiceId, companyId],
+  );
+  return { ok: true, status, check };
+};
+
+/** The 422 answer for a document saved as a draft because it failed the check. */
+const savedAsDraftResponse = (res, invoice, check, verb = "sent for approval") =>
+  handleResponse(
+    res,
+    422,
+    `Saved as a draft. ${describeIssues(check.errors, `must be fixed before it can be ${verb}`)}`,
+    { savedAsDraft: true, invoice, errors: check.errors, warnings: check.warnings },
+  );
 
 /**
  * Rules on WHICH document a request may create, independent of field formats.
@@ -263,13 +307,35 @@ export const getInvoiceById = async (req, res, next) => {
       validation_link = validationLink(environmentOf(creds?.baseUrl) === "production" ? "production" : "sandbox",
         invoice.lhdn_uuid, invoice.lhdn_long_id);
     }
-    handleResponse(res, 200, "Invoice retrieved", { ...invoice, events, validation_link });
+    // How much a credit or refund note can still take back from a validated
+    // invoice, after the notes already issued against it.
+    const adjustable_amount = invoice.status === "validated" && !invoice.original_invoice_id
+      ? await remainingOnOriginal(invoice.id, req.user.company_id).catch(() => null)
+      : null;
+    // The author of a pending document cannot approve it while someone else
+    // in the company can; the page says so instead of offering the button.
+    const self_approval_blocked = invoice.status === "pending" && invoice.created_by === req.user.id &&
+      !(await canSelfApprove(req.user.company_id, req.user.id).catch(() => true));
+    handleResponse(res, 200, "Invoice retrieved", {
+      ...invoice, events, validation_link, adjustable_amount, self_approval_blocked,
+    });
   } catch (err) {
     next(err);
   }
 };
 
 // ── POST /api/invoices ────────────────────────────────────────────────────────
+/**
+ * The shipping address is optional, but a postcode given for it must fit the
+ * shipping country's format, as a client's postcode must.
+ */
+const shippingProblems = (body) => {
+  const pc = String(body?.shipping?.postcode ?? "").trim();
+  if (!pc) return [];
+  const { valid, message } = checkPostcode(pc, body.shipping.countryCode || "MYS");
+  return valid ? [] : [`Shipping address: ${message}`];
+};
+
 export const createInvoice = async (req, res, next) => {
   try {
     const companyId = req.user.company_id;
@@ -375,45 +441,50 @@ export const createInvoice = async (req, res, next) => {
     const scenarioError = checkScenario(req.body, client);
     if (scenarioError) return handleResponse(res, 400, scenarioError);
 
-    // Determine initial status based on role and saveAsDraft flag
-    const isAdminRole = ["super_admin", "admin"].includes(req.user.role);
+    // The server works out every amount itself; the form's totals are only a preview.
+    const calc = recalcInvoiceBody(req.body);
+    calc.problems.push(...shippingProblems(req.body));
+    if (!saveAsDraft && calc.problems.length)
+      return handleResponse(res, 400, calc.problems.join("; "), { problems: calc.problems });
+    if (calc.differences.length)
+      console.warn(`Invoice ${invoiceNumber}: totals recalculated by the server`, calc.differences);
 
-    let initialStatus;
-    let preApprovedBy = null;
-
-    if (saveAsDraft) {
-      initialStatus = "draft";
-    } else if (isAdminRole) {
-      initialStatus = "approved"; // admin self-approves — ready for LHDN submission
-      preApprovedBy = req.user.id;
-    } else {
-      initialStatus = "pending"; // staff — enters approval queue unapproved
+    // A credit or refund note cannot take back more than the original has left.
+    if (isAdjustment && !saveAsDraft) {
+      const adj = await checkAdjustmentAmount(req.body, companyId);
+      if (adj) return handleResponse(res, 400, adj);
     }
 
+    // Every document is saved as a draft first. A document meant for approval
+    // then has to pass the full MyInvois check before it moves on.
     const invoice = await createInvoiceService(
-      { ...req.body, approvedBy: preApprovedBy },
+      { ...req.body, approvedBy: null },
       companyId,
       req.user.id,
-      initialStatus,
+      "draft",
     );
 
     console.log(
       `✓ Invoice ${invoice.invoice_number} created by user ${req.user.id}`,
     );
     await recordEvent({ invoiceId: invoice.id, companyId, event: EVENTS.CREATED, actor: actorOf(req),
-      note: initialStatus === "draft" ? "Saved as a draft" : null });
-    if (invoice.status === "pending") {
+      note: saveAsDraft ? "Saved as a draft" : null });
+
+    if (saveAsDraft) return handleResponse(res, 201, "Invoice created", invoice);
+
+    const moved = await promoteIfValid(invoice.id, companyId, req.user);
+    if (!moved.ok) return savedAsDraftResponse(res, invoice, moved.check);
+
+    const saved = await getInvoiceByIdService(invoice.id, companyId);
+    if (moved.status === "pending") {
       await recordEvent({ invoiceId: invoice.id, companyId, event: EVENTS.SENT_FOR_APPROVAL, actor: actorOf(req) });
-    } else if (invoice.status === "approved") {
+      // The approvers must hear about it, exactly as with Submit for approval.
+      notifyInvoiceSubmittedForApproval(saved, req.user.id, req.user.name);
+    } else {
       await recordEvent({ invoiceId: invoice.id, companyId, event: EVENTS.APPROVED, actor: actorOf(req),
-        note: "Created by an admin, so approved straight away" });
+        note: "Approved by its author: nobody else in the company can approve" });
     }
-    // Created straight into "pending" (staff pressing Submit on the form):
-    // the approvers must hear about it, exactly as with Submit for approval.
-    if (invoice.status === "pending") {
-      notifyInvoiceSubmittedForApproval(invoice, req.user.id, req.user.name);
-    }
-    handleResponse(res, 201, "Invoice created", invoice);
+    handleResponse(res, 201, "Invoice created", { ...saved, warnings: moved.check.warnings });
   } catch (err) {
     if (err.code === "23505")
       return handleResponse(
@@ -476,32 +547,57 @@ export const updateInvoice = async (req, res, next) => {
       }
     }
 
+    // The server works out every amount itself; the form's totals are only a preview.
+    const calc = recalcInvoiceBody(req.body);
+    calc.problems.push(...shippingProblems(req.body));
+    if (!saveAsDraft && calc.problems.length)
+      return handleResponse(res, 400, calc.problems.join("; "), { problems: calc.problems });
+    if (calc.differences.length)
+      console.warn(`Invoice ${invoiceNumber}: totals recalculated by the server`, calc.differences);
+
+    const typeCode = req.body.typeCode;
+    if (["02", "03", "04", "12", "13", "14"].includes(typeCode) && !saveAsDraft) {
+      const adj = await checkAdjustmentAmount(req.body, companyId, invoiceId);
+      if (adj) return handleResponse(res, 400, adj);
+    }
+
     const before = await pool.query(
       `SELECT status FROM invoices WHERE id = $1 AND company_id = $2`,
       [invoiceId, companyId],
     );
     // The document as it was, to record what this edit changed.
     const beforeDoc = await getInvoiceByIdService(invoiceId, companyId).catch(() => null);
-    const updated = await updateInvoiceService(
+    // Saved as a draft first; a document meant for approval moves on only
+    // after it passes the full MyInvois check (promoteIfValid).
+    let updated = await updateInvoiceService(
       invoiceId,
       companyId,
-      { ...req.body, userRole: req.user.role },
+      { ...req.body, saveAsDraft: true, userRole: req.user.role },
       req.user.id,
     );
     const afterDoc = await getInvoiceByIdService(invoiceId, companyId).catch(() => null);
     await recordEvent({ invoiceId, companyId, event: EVENTS.EDITED, actor: actorOf(req),
       changes: describeChanges(beforeDoc, afterDoc) });
-    if (updated?.status === "pending" && before.rows[0]?.status !== "pending") {
+
+    if (saveAsDraft) return handleResponse(res, 200, "Invoice updated", updated);
+
+    const moved = await promoteIfValid(invoiceId, companyId, req.user);
+    if (!moved.ok) return savedAsDraftResponse(res, updated, moved.check);
+    updated = await getInvoiceByIdService(invoiceId, companyId);
+
+    const wasStatus = before.rows[0]?.status;
+    if (moved.status === "pending" && wasStatus !== "pending") {
       await recordEvent({ invoiceId, companyId, event: EVENTS.SENT_FOR_APPROVAL, actor: actorOf(req),
-        note: ["approved", "rejected"].includes(before.rows[0]?.status) ? "Edited, so it needs approval again" : null });
-    }
-    // An edit that puts the document (back) into the approval queue tells the
-    // approvers; editing one that is already waiting does not repeat it.
-    if (updated?.status === "pending" && before.rows[0]?.status !== "pending") {
+        note: ["approved", "rejected"].includes(wasStatus) ? "Edited, so it needs approval again" : null });
+      // An edit that puts the document (back) into the approval queue tells the
+      // approvers; editing one that is already waiting does not repeat it.
       notifyInvoiceSubmittedForApproval(updated, req.user.id, req.user.name);
+    } else if (moved.status === "approved") {
+      await recordEvent({ invoiceId, companyId, event: EVENTS.APPROVED, actor: actorOf(req),
+        note: "Approved by its author: nobody else in the company can approve" });
     }
 
-    handleResponse(res, 200, "Invoice updated", updated);
+    handleResponse(res, 200, "Invoice updated", { ...updated, warnings: moved.check.warnings });
   } catch (err) {
     if (err.statusCode === 404) return handleResponse(res, 404, err.message);
     if (err.statusCode === 400) return handleResponse(res, 400, err.message);
@@ -553,6 +649,14 @@ export const cancelInvoice = async (req, res, next) => {
 // ── PATCH /api/invoices/:id/submit ────────────────────────────────────────────
 export const submitForApproval = async (req, res, next) => {
   try {
+    const check = await checkDocument(parseInt(req.params.id), req.user.company_id);
+    if (!check.valid)
+      return handleResponse(
+        res,
+        422,
+        describeIssues(check.errors, "must be fixed before it can be sent for approval"),
+        { errors: check.errors, warnings: check.warnings },
+      );
     const submitted = await submitForApprovalService(
       parseInt(req.params.id),
       req.user.company_id,
@@ -576,6 +680,24 @@ export const submitForApproval = async (req, res, next) => {
 // ── PATCH /api/invoices/:id/approve ───────────────────────────────────────────
 export const approveInvoice = async (req, res, next) => {
   try {
+    const invoiceId = parseInt(req.params.id);
+    const { rows: own } = await pool.query(
+      `SELECT created_by FROM invoices WHERE id = $1 AND company_id = $2`,
+      [invoiceId, req.user.company_id],
+    );
+    if (own[0] && own[0].created_by === req.user.id &&
+        !(await canSelfApprove(req.user.company_id, req.user.id)))
+      return handleResponse(res, 403, SELF_APPROVAL_MESSAGE);
+
+    const check = await checkDocument(invoiceId, req.user.company_id);
+    if (!check.valid)
+      return handleResponse(
+        res,
+        422,
+        describeIssues(check.errors, "must be fixed before it can be approved. Reject it with these reasons so the author can correct it"),
+        { errors: check.errors, warnings: check.warnings },
+      );
+
     const approved = await approveInvoiceService(
       parseInt(req.params.id),
       req.user.company_id,

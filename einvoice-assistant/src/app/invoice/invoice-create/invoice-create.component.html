@@ -686,7 +686,14 @@
                     <input formControlName="recipientName" type="text" placeholder="e.g. John Doe" class="field-input">
                   </div>
                   <div class="field-group">
-                    <label class="field-label">Recipient TIN <span class="field-opt">(if different from buyer)</span></label>
+                    <label class="field-label">
+                      Recipient TIN <span class="field-opt">(if different from buyer)</span>
+                      <span class="hint-tip" tabindex="0" role="note"
+                            aria-label="Recipient TIN and ID are required by LHDN when shipping to an individual consumer different from the buyer. For B2B deliveries, leave blank.">
+                        <span class="material-icons" aria-hidden="true">info_outline</span>
+                        <span class="hint-tip-text" aria-hidden="true">Recipient TIN and ID are required by LHDN when shipping to an individual consumer different from the buyer. For B2B deliveries, leave blank.</span>
+                      </span>
+                    </label>
                     <input formControlName="recipientTin" type="text" placeholder="e.g. C1234567890" class="field-input">
                   </div>
                   <div class="field-group">
@@ -694,9 +701,6 @@
                     <input formControlName="recipientBrn" type="text" placeholder="NRIC / Passport No." class="field-input">
                   </div>
                 </div>
-                <span class="field-hint" style="margin-bottom:10px;display:block">
-                  Recipient TIN and ID are required by LHDN when shipping to an individual consumer different from the buyer. For B2B deliveries, leave blank.
-                </span>
                 <div class="field-group">
                   <label class="field-label">Address Line 1</label>
                   <input formControlName="shippingAddLine1" type="text" placeholder="Street address" class="field-input">
@@ -727,7 +731,11 @@
                   </div>
                   <div class="field-group">
                     <label class="field-label">Postcode</label>
-                    <input formControlName="shippingPostcode" type="text" placeholder="e.g. 50000" class="field-input">
+                    <input formControlName="shippingPostcode" type="text" placeholder="e.g. 50000" class="field-input"
+                           [class.field-invalid]="f('shippingPostcode')?.invalid && f('shippingPostcode')?.touched">
+                    @if (f('shippingPostcode')?.invalid && f('shippingPostcode')?.touched) {
+                      <span class="field-error field-error-sm">{{ f('shippingPostcode')?.errors?.['lhdn'] }}</span>
+                    }
                   </div>
                   <div class="field-group">
                     <label class="field-label">Country</label>
@@ -1087,6 +1095,19 @@
               </div>
               <div class="total-row total-grand"><span>Total</span><span>RM {{ grandTotal().toFixed(2) }}</span></div>
             </div>
+            @if (amountProblems().length) {
+              <div class="amount-note amount-note-error" role="alert">
+                <span class="material-icons">error_outline</span>
+                <div>
+                  @for (p of amountProblems(); track $index) { <div>{{ p }}</div> }
+                </div>
+              </div>
+            } @else if (zeroTotal()) {
+              <div class="amount-note" role="status">
+                <span class="material-icons">info</span>
+                <div>This invoice totals RM 0.00. That's fine for free-of-charge goods or a fully discounted order; check it's intended.</div>
+              </div>
+            }
           </div>
 
           <!-- ════ SECTION 4 — PAYMENT TERMS ════ -->
@@ -1218,8 +1239,15 @@
           @if (error()) {
             <div class="form-error" role="alert">
               <span class="material-icons">error_outline</span>
-              <span class="fe-text">{{ error() }}</span>
-              <button type="button" class="fe-close" aria-label="Dismiss" (click)="error.set('')"><span class="material-icons">close</span></button>
+              <span class="fe-text">
+                {{ error() }}
+                @if (saveIssues().length) {
+                  <ul class="fe-issues">
+                    @for (m of saveIssues(); track $index) { <li>{{ m }}</li> }
+                  </ul>
+                }
+              </span>
+              <button type="button" class="fe-close" aria-label="Dismiss" (click)="error.set(''); saveIssues.set([])"><span class="material-icons">close</span></button>
             </div>
           }
           <div class="bottom-actions">

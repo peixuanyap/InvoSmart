@@ -65,7 +65,10 @@
         }
 
         @if (canApprove()) {
-          <button type="button" class="btn btn-primary" data-tour="approve" [disabled]="approving()" (click)="approve()">
+          <button type="button" class="btn btn-primary" data-tour="approve"
+                  [disabled]="approving() || selfApprovalBlocked()"
+                  [title]="selfApprovalBlocked() ? 'Another approver must approve a document you created' : ''"
+                  (click)="approve()">
             {{ approving() ? 'Approving…' : 'Approve' }}
           </button>
         }
@@ -111,6 +114,13 @@
     } @else if (inv.rejection_reason) {
       <div class="notice is-warn">
         <strong>Rejected:</strong> {{ inv.rejection_reason }}
+      </div>
+    }
+
+    @if (selfApprovalBlocked()) {
+      <div class="notice">
+        You created this document, so another approver in your company must approve it.
+        This keeps the person who prepares an e-Invoice separate from the person who signs it off.
       </div>
     }
 

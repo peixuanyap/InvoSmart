@@ -833,3 +833,12 @@
   .form-header-actions > .btn-submit,
   .bottom-actions > .btn-submit { grid-column: 1 / -1; order: -1; }
 }
+
+/* Note under the totals: amount problems or over the amount left */
+.amount-note {
+  display: flex; gap: 8px; align-items: flex-start;
+  margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+  background: #fffbeb; color: #92400e; font-size: 0.82rem; line-height: 1.45;
+}
+.amount-note .material-icons { font-size: 18px; flex-shrink: 0; }
+.amount-note-error { background: #fef2f2; color: #b91c1c; }

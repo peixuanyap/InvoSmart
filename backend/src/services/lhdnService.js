@@ -474,10 +474,23 @@ export const translateLhdnError = (e) => {
 
   if (e.code === "ECONNABORTED" || e.code === "ETIMEDOUT") {
     return Object.assign(
-      new Error("LHDN did not respond in time — try again shortly"),
-      {
-        statusCode: 504,
-      },
+      new Error(
+        "LHDN MyInvois did not respond in time. It may still be processing the request, " +
+        "so check the document's LHDN status before sending it again.",
+      ),
+      { statusCode: 504 },
+    );
+  }
+  if (!e.response && ["ENOTFOUND", "ECONNREFUSED", "ECONNRESET", "EAI_AGAIN"].includes(e.code)) {
+    return Object.assign(
+      new Error("LHDN MyInvois could not be reached. Check the internet connection and try again; nothing was sent."),
+      { statusCode: 503 },
+    );
+  }
+  if (status >= 500) {
+    return Object.assign(
+      new Error(`LHDN MyInvois is having problems right now (HTTP ${status}). Try again later; nothing was accepted.`),
+      { statusCode: 502, lhdnError },
     );
   }
 

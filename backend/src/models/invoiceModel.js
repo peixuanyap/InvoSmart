@@ -358,7 +358,13 @@ export const createInvoiceService = async (
     // ── 3. Line items ───────────────────────────────────────────────────
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      const lineExt = (Number(it.quantity) * Number(it.unitPrice)).toFixed(2);
+      // The controller recalculates every line (invoiceCalc.js) and passes the
+      // line amount; fall back to quantity x price for callers that do not.
+      const lineExt = (
+        it.lineExtensionAmount != null
+          ? Number(it.lineExtensionAmount)
+          : Number(it.quantity) * Number(it.unitPrice)
+      ).toFixed(2);
 
       const lineRes = await client.query(
         `INSERT INTO invoice_lines (
@@ -871,7 +877,13 @@ export const updateInvoiceService = async (
 
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      const lineExt = (Number(it.quantity) * Number(it.unitPrice)).toFixed(2);
+      // The controller recalculates every line (invoiceCalc.js) and passes the
+      // line amount; fall back to quantity x price for callers that do not.
+      const lineExt = (
+        it.lineExtensionAmount != null
+          ? Number(it.lineExtensionAmount)
+          : Number(it.quantity) * Number(it.unitPrice)
+      ).toFixed(2);
 
       const lineRes = await client.query(
         `INSERT INTO invoice_lines (

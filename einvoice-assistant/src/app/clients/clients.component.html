@@ -625,7 +625,7 @@
               <label class="field-label">Postcode <span class="req">*</span></label>
               <input formControlName="postcode" type="text"
                      placeholder="e.g. 50450" class="field-input" [class.field-input-err]="einv('postcode')">
-                     @if (einv('postcode')) { <span class="field-hint-err">Postcode is required</span> }
+                     @if (einv('postcode')) { <span class="field-hint-err">{{ editForm.get('postcode')?.errors?.['lhdn'] || 'Postcode is required' }}</span> }
             </div>
           </div>
           <div class="field-row-2">

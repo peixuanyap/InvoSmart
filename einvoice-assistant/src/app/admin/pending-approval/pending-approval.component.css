@@ -461,3 +461,8 @@
 .due-tag.due-over { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
 .amount-myr { font-size: 0.75rem; color: #6b7280; text-align: right; margin-top: -2px; }
 .list-cap-note { margin: 0 0 12px; font-size: 0.78rem; color: #6b7280; }
+
+.error-banner-text { flex: 1; min-width: 0; }
+.error-issues { margin: 6px 0 0; padding-left: 18px; }
+.error-close { background: none; border: none; color: inherit; cursor: pointer; padding: 0; display: flex; }
+.error-banner:has(.error-issues) { align-items: flex-start; }

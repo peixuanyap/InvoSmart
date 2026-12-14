@@ -337,6 +337,11 @@ export class InvoiceDetailsComponent implements OnInit {
   canSubmit(): boolean {
     return this.isAuthor() && this.invoice()?.status === 'draft';
   }
+  /** The author of a pending document, while someone else can approve it. */
+  selfApprovalBlocked(): boolean {
+    return this.canApprove() && !!(this.invoice() as any)?.self_approval_blocked;
+  }
+
   canApprove(): boolean {
     return this.invoice()?.status === 'pending' && this.canApprovePerm();
   }

@@ -282,6 +282,11 @@ export class AdjustmentDetailsComponent implements OnInit {
   canSubmit(): boolean {
     return this.isAuthor() && this.doc()?.status === 'draft';
   }
+  /** The author of a pending document, while someone else can approve it. */
+  selfApprovalBlocked(): boolean {
+    return this.canApprove() && !!(this.doc() as any)?.self_approval_blocked;
+  }
+
   canApprove(): boolean {
     return this.doc()?.status === 'pending' && this.canApprovePerm();
   }

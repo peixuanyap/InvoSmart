@@ -6,6 +6,30 @@ import { catchError } from 'rxjs/operators';
 import { PermissionsService } from '../services/permissions.service';
 import { Router } from '@angular/router';
 
+/**
+ * Gives errors that arrive without a message from our server one in words.
+ * Status 0 means the request never got an answer (offline, server down);
+ * a 502/503/504 without our JSON body comes from the hosting in front of the
+ * server, usually while it starts up. Components show error.message, so
+ * that is where the words go.
+ */
+export function friendlyError(err: HttpErrorResponse): HttpErrorResponse {
+    if (!(err instanceof HttpErrorResponse) || err.error?.message) return err;
+    let message: string | null = null;
+    if (err.status === 0) {
+        message = "Can't reach InvoSmart. Check your internet connection and try again.";
+    } else if ([502, 503, 504].includes(err.status)) {
+        message = 'InvoSmart is not responding right now (it may be starting up). Try again in a minute.';
+    } else if (err.status === 413) {
+        message = 'The upload is too large. Attach smaller files, or fewer at a time.';
+    }
+    if (!message) return err;
+    return new HttpErrorResponse({
+        error: { statusCode: err.status, message, data: null },
+        headers: err.headers, status: err.status, statusText: err.statusText, url: err.url ?? undefined,
+    });
+}
+
 @Injectable()
 export class AuthInterceptor implements HttpInterceptor {
     constructor ( 
@@ -29,13 +53,13 @@ export class AuthInterceptor implements HttpInterceptor {
         ];
 
         if (publicRoutes.some(url => req.url.includes(url))) {
-            return next.handle(req);
+            return next.handle(req).pipe(catchError((e) => throwError(() => friendlyError(e))));
         }
 
         const token = this.auth.getToken();
 
         if (!token) {
-            return next.handle(req);
+            return next.handle(req).pipe(catchError((e) => throwError(() => friendlyError(e))));
         }
 
         const authReq = token
@@ -59,7 +83,7 @@ export class AuthInterceptor implements HttpInterceptor {
                     this.forceLogout(err.error?.message || "This company's account is inactive because it has no active owner.");
                 }
                 
-                return throwError(() => err);
+                return throwError(() => friendlyError(err));
             })
         );
     }

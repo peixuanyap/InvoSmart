@@ -8,6 +8,7 @@ import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
 import { TourService } from '../core/tour/tour.service';
 import { LhdnCodePipe } from '../core/services/lhdn-code.pipe';
 import { AuthService } from '../core/services/auth.service';
+import { postcodeForCountry } from '../core/validators/postcodes';
 
 export interface Client {
     id: number;
@@ -170,9 +171,13 @@ export class ClientsComponent implements OnInit {
             addLine3: [''],
             city: ['', Validators.required],
             state: ['', Validators.required],
-            postcode: ['', [ Validators.required, Validators.pattern(/^\d{5}$/)]],
+            postcode: ['', postcodeForCountry('country')],
             country: ['', Validators.required],
         });
+
+        // The postcode format depends on the country, so re-check it when the country changes.
+        this.editForm.get('country')?.valueChanges.subscribe(() =>
+            this.editForm.get('postcode')?.updateValueAndValidity({ emitEvent: false }));
 
         this.editForm.get('category')?.valueChanges.subscribe((cat: string) => {
             const tinCtrl = this.editForm.get('tin');

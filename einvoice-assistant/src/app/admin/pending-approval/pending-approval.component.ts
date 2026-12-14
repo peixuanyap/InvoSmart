@@ -193,6 +193,8 @@ export class PendingApprovalComponent implements OnInit, OnDestroy {
 
   /** What LHDN said after an approval that was also submitted. */
   result = signal<ModalConfig | null>(null);
+  /** The checks that failed, when approval was refused. */
+  errorIssues = signal<string[]>([]);
 
   confirm() {
     const modal = this.confirmModal();
@@ -212,8 +214,11 @@ export class PendingApprovalComponent implements OnInit, OnDestroy {
       error: (err: any) => {
         this.processing.set(false);
         this.closeConfirm();
+        const issues: string[] = (err.error?.data?.errors ?? []).map((e: any) => e.message);
         this.errorMsg.set(err.error?.message || `Failed to ${modal.action}.`);
-        setTimeout(() => this.errorMsg.set(''), 4000);
+        this.errorIssues.set(issues);
+        // A short failure clears itself; one that explains what to do stays until dismissed.
+        if (err.status !== 403 && err.status !== 422) setTimeout(() => this.errorMsg.set(''), 4000);
       },
     });
   }

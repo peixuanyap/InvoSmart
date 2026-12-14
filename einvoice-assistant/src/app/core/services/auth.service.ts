@@ -112,13 +112,15 @@ export class AuthService {
     return this.http.post(`${this.apiUrl}/reset-password`, data);
   }
 
-  logout() {
+  /** Signs out. A reason, if given, is shown on the sign-in page. */
+  logout(reason?: string) {
     if (this.isBrowser) {
       localStorage.removeItem("token");
       localStorage.removeItem("user");
+      localStorage.removeItem("lastActivity");
     }
     this.currentUser.set(null);
-    this.router.navigate(['/login']);
+    this.router.navigate(['/login'], reason ? { state: { sessionError: reason } } : undefined);
   }
 
   isLoggedIn(): boolean {

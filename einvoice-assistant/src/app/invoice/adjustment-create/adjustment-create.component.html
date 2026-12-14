@@ -553,6 +553,12 @@
                   formatAmount(originalInvoice()!.total_payable_amount)
                 }}</span>
               </div>
+              @if (alreadyAdjusted() > 0.004) {
+                <div class="diff-item">
+                  <span class="diff-label">Already credited or refunded</span>
+                  <span class="diff-value">– {{ formatAmount(alreadyAdjusted()) }}</span>
+                </div>
+              }
               <div class="diff-item">
                 <span class="diff-label">{{
                   cfg().diffSign === '-' ? 'Adjustment' : 'Additional charge'
@@ -565,6 +571,18 @@
                 <span class="diff-label">Net result</span>
                 <span class="diff-value">{{ formatAmount(remaining()) }}</span>
               </div>
+            </div>
+            @if (overLimit()) {
+              <div class="amount-note amount-note-error" role="alert">
+                <span class="material-icons">error_outline</span>
+                <div>This is more than the {{ formatAmount(adjustable()) }} left to credit or refund on this invoice.</div>
+              </div>
+            }
+          }
+          @if (amountProblems().length) {
+            <div class="amount-note amount-note-error" role="alert">
+              <span class="material-icons">error_outline</span>
+              <div>@for (p of amountProblems(); track $index) { <div>{{ p }}</div> }</div>
             </div>
           }
         </div>

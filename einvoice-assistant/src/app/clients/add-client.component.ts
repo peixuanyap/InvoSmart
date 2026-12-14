@@ -4,8 +4,9 @@ import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators, FormsModule } from '@angular/forms';
 import {
   tinValidator, registrationValidator, sstValidator, phoneValidator,
-  emailValidator, msicValidator, postcodeValidator, errorMessageOf,
+  emailValidator, msicValidator, errorMessageOf,
 } from '../core/validators/lhdn.validators';
+import { postcodeForCountry } from '../core/validators/postcodes';
 import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
@@ -187,7 +188,8 @@ export class AddClientComponent implements OnInit {
             addLine3: [''],
             city: ['', Validators.required],
             state: ['', Validators.required],
-            postcode: ['', [Validators.required, postcodeValidator]],
+            // The format follows the country chosen below (5 digits for Malaysia).
+            postcode: ['', postcodeForCountry('country')],
             country: ['', Validators.required],
         });
     }
@@ -216,6 +218,11 @@ export class AddClientComponent implements OnInit {
             error: () => this.error.set('Failed to load client.')
             });
         }
+
+        // The postcode format depends on the country, so re-check it when the country changes.
+        this.form.get('country')?.valueChanges.subscribe(() => {
+            this.form.get('postcode')?.updateValueAndValidity({ emitEvent: false });
+        });
 
         // When category changes update id type default
         // Changing the ID scheme changes which format the number must match.

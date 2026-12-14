@@ -10,6 +10,7 @@ import {
 } from '../models/clientModel.js';
 import pool from '../config/db.js';
 import { generalTinFor, RESERVED_TINS } from '../services/lhdnValidation.js';
+import { checkPostcode, POSTCODE_REQUIRED } from '../services/postcodes.js';
 import { validateTaxpayer } from '../services/lhdnService.js';
 
 const handleResponse = (res, statusCode, message, data = null) => {
@@ -119,9 +120,13 @@ export const createClient = async (req, res, next) => {
         } = req.body;
  
         // Validation
-        if (!category || !name || !phone || !addLine1 || !city || !state || !postcode) {
+        const countryCode = String(country || 'MYS').trim().toUpperCase();
+        // A foreign address may have no postcode (e.g. Hong Kong); a Malaysian one always does.
+        if (!category || !name || !phone || !addLine1 || !city || !state || (!postcode && POSTCODE_REQUIRED.has(countryCode))) {
             return handleResponse(res, 400, 'Fields are required');
         }
+        const pc = checkPostcode(postcode, countryCode);
+        if (!pc.valid) return handleResponse(res, 400, pc.message);
  
         // For non-general-public / non-exempted: require TIN
         if (!generalTinFor(category) && !tin) {
@@ -167,6 +172,10 @@ export const updateClient = async (req, res, next) => {
     try {
         const id = parseInt(req.params.id);
         const before = await getClientByIdService(id, req.user.company_id);
+        if (req.body.postcode !== undefined) {
+            const pc = checkPostcode(req.body.postcode, req.body.country ?? before?.country ?? 'MYS');
+            if (!pc.valid) return handleResponse(res, 400, pc.message);
+        }
 
         const updated = await updateClientService(
             id, req.user.company_id, req.body

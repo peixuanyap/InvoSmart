@@ -23,6 +23,7 @@
 // ── Helpers ───────────────────────────────────────────────────────
 
 import { issuedAt } from "./malaysiaTime.js";
+import { checkPostcode } from "./postcodes.js";
 
 const isBlank = (v) => v === null || v === undefined || String(v).trim() === "";
 const isNA = (v) =>
@@ -389,15 +390,14 @@ export const FIELD_VALIDATORS = {
         };
   },
 
-  postcode: (v) => {
+  // Follows the address's country: 5 digits for Malaysia, the local format
+  // for the countries listed in postcodes.js, unchecked elsewhere.
+  postcode: (v, country = "MYS") => {
     const s = clean(v);
     if (isBlank(s)) return { valid: true, message: "" };
-    return POSTCODE_RE.test(s)
-      ? { valid: true, message: "" }
-      : {
-          valid: false,
-          message: "Postcode must be exactly 5 digits, e.g. 50480",
-        };
+    if ((clean(country).toUpperCase() || "MYS") === "MYS" && !POSTCODE_RE.test(s))
+      return { valid: false, message: "Postcode must be exactly 5 digits, e.g. 50480" };
+    return checkPostcode(s, country);
   },
 
   state: (v) => {
@@ -724,13 +724,14 @@ const validateParty = (
           err(`${prefix}_state`, `${label} state: ${st.message}`, label),
         );
     }
-    if (!isBlank(p.postcode)) {
-      const pc = FIELD_VALIDATORS.postcode(p.postcode);
-      if (!pc.valid)
-        out.push(
-          err(`${prefix}_postcode`, `${label} postcode: ${pc.message}`, label),
-        );
-    }
+  }
+  // Every country's postcode is checked against that country's format.
+  if (!isBlank(p.postcode)) {
+    const pc = FIELD_VALIDATORS.postcode(p.postcode, country);
+    if (!pc.valid)
+      out.push(
+        err(`${prefix}_postcode`, `${label} postcode: ${pc.message}`, label),
+      );
   }
 
   if (requireMsic) {
@@ -1209,6 +1210,18 @@ export const validateInvoiceForSubmission = (invoice) => {
   const totalTax = Number(invoice.total_tax_amount);
   const totalIncl = Number(invoice.total_including_tax);
   const payable = Number(invoice.total_payable_amount);
+
+  // A zero-amount e-Invoice is allowed (free-of-charge goods, a fully
+  // discounted order), but it is easy to create one by mistake.
+  if (Number.isFinite(payable) && payable === 0 && (invoice.lines || []).length) {
+    warnings.push(
+      warn(
+        "total_payable_amount",
+        "This e-Invoice totals 0.00. Check this is intended, for example free-of-charge goods or a fully discounted order",
+        "Totals",
+      ),
+    );
+  }
 
   for (const [key, val, label] of [
     ["total_excluding_tax", totalExcl, "Total excluding tax"],

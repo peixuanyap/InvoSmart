@@ -269,7 +269,7 @@ describe("validateInvoiceForSubmission", () => {
 
   // VALIDATION-GUIDE §3.6 "Through the invoice validator"
   describe("client TIN by category", () => {
-    const foreign = { client_reg_type: "PASSPORT", client_reg_no: "A12345678", client_country: "SGP" };
+    const foreign = { client_reg_type: "PASSPORT", client_reg_no: "A12345678", client_country: "SGP", client_postcode: "018956" };
     const cases = [
       ["Malaysian company, real TIN", {}, true],
       ["Malaysian company using 010", { client_tin: "EI00000000010" }, false],

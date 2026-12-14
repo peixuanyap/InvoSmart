@@ -1,6 +1,6 @@
 // src/app/invoices/adjustment-create/adjustment-create.component.ts
 import { Component, OnInit, signal, computed, inject, ElementRef, DestroyRef, afterNextRender } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, Location } from '@angular/common';
 import {
   ReactiveFormsModule,
   FormsModule,
@@ -15,6 +15,7 @@ import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
 import { TourService } from '../../core/tour/tour.service';
 import { InvoiceService, LhdnWindow } from '../../core/services/invoice.service';
 import { AuthService } from '../../core/services/auth.service';
+import { calcInvoice, calcLine, NO_TAX_TYPES } from '../../core/einvoice/invoice-calc';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -104,6 +105,8 @@ const ADJ_CONFIGS: Record<AdjType, AdjConfig> = {
 
 interface OriginalInvoice {
   id: number;
+  /** What credit and refund notes can still take back (from the server). */
+  adjustable_amount?: number | null;
   invoice_number: string;
   status: string;
   lhdn_uuid: string | null;
@@ -258,32 +261,36 @@ export class AdjustmentCreateComponent implements OnInit {
   }
 
   // ── Computed totals (read from signal, never from FormControl) ────
-  subtotal = computed(() => {
-    const items = (this._fv()?.items as any[]) ?? [];
-    return items.reduce(
-      (s: number, it: any) => s + (+it.quantity || 0) * (+it.unitPrice || 0) - (+it.discount || 0),
-      0,
-    );
-  });
+  // invoice-calc.ts follows the same steps as the server, which saves its own figures.
+  private readonly location = inject(Location);
 
-  totalTax = computed(() => {
-    const items = (this._fv()?.items as any[]) ?? [];
-    return items.reduce((t: number, it: any) => {
-      const base = (+it.quantity || 0) * (+it.unitPrice || 0) - (+it.discount || 0);
-      return t + (it.taxType === 'E' ? 0 : (base * (+it.taxPercent || 0)) / 100);
-    }, 0);
+  calc = computed(() => {
+    const v = this._fv();
+    return calcInvoice(v?.items ?? [], { taxOption: v?.taxOption });
   });
-
-  taxExclusiveAmount = computed(() => this.subtotal());
-  taxInclusiveAmount = computed(() => this.taxExclusiveAmount() + this.totalTax());
-  grandTotal = computed(() => this.taxInclusiveAmount());
+  subtotal = computed(() => this.calc().subtotal);
+  totalTax = computed(() => this.calc().tax);
+  taxExclusiveAmount = computed(() => this.calc().excludingTax);
+  taxInclusiveAmount = computed(() => this.calc().includingTax);
+  grandTotal = computed(() => this.calc().payable);
+  amountProblems = computed(() => this.calc().problems);
 
   origTotalNum = computed(() => +(this.f('origTotal')?.value || 0));
+  /**
+   * What a credit or refund note can take back: the original's total, less
+   * the notes already issued against it (plus any debit notes).
+   */
+  adjustable = computed(() => {
+    const left = this.originalInvoice()?.adjustable_amount;
+    return left != null ? +left : this.origTotalNum();
+  });
+  /** Credited or refunded already by earlier notes, net of debit notes. */
+  alreadyAdjusted = computed(() => Math.round((this.origTotalNum() - this.adjustable()) * 100) / 100);
+  overLimit = computed(() => this.cfg().diffSign === '-' && !!this.originalInvoice() && this.grandTotal() > this.adjustable() + 0.005);
   diffAmount = computed(() => this.grandTotal());
   remaining = computed(() => {
-    const orig = this.origTotalNum();
     const diff = this.diffAmount();
-    return this.cfg().diffSign === '-' ? orig - diff : orig + diff;
+    return this.cfg().diffSign === '-' ? this.adjustable() - diff : this.adjustable() + diff;
   });
 
   // ── FormArray accessor ────────────────────────────────────────────
@@ -610,25 +617,26 @@ export class AdjustmentCreateComponent implements OnInit {
   private subscribeItemCalc(idx: number) {
     const item = this.items.at(idx) as FormGroup;
     const recalc = () => {
-      const qty = +item.get('quantity')?.value || 0;
-      const up = +item.get('unitPrice')?.value || 0;
-      const disc = +item.get('discount')?.value || 0;
-      const taxPct = +item.get('taxPercent')?.value || 0;
-      const gross = qty * up;
-      const base = gross - disc;
-      const tax = item.get('taxType')?.value === 'E' ? 0 : (base * taxPct) / 100;
-      const total = this.f('taxOption')?.value === 'inclusive' ? base : base + tax;
-      item.get('amount')?.setValue(gross.toFixed(2), { emitEvent: false });
-      item.get('lineTotal')?.setValue(total.toFixed(2), { emitEvent: false });
+      const r = calcLine(item.getRawValue(), this.f('taxOption')?.value === 'inclusive' ? 'inclusive' : 'exclusive');
+      item.get('amount')?.setValue(r.amount.toFixed(2), { emitEvent: false });
+      item.get('lineTotal')?.setValue(r.total.toFixed(2), { emitEvent: false });
     };
     ['quantity', 'unitPrice', 'discount', 'taxPercent', 'taxType'].forEach((f) =>
       item.get(f)?.valueChanges.subscribe(recalc),
     );
+    // Exempt and not-applicable lines carry no tax, so their rate is 0.
+    item.get('taxType')?.valueChanges.subscribe((t) => {
+      if (NO_TAX_TYPES.has(String(t)) && +item.get('taxPercent')?.value !== 0) item.get('taxPercent')?.setValue(0);
+    });
     this.form.get('taxOption')?.valueChanges.subscribe(recalc);
+    recalc();
   }
 
   removeItem(i: number) {
-    if (this.items.length > 1) this.items.removeAt(i);
+    if (this.items.length > 1) {
+      this.items.removeAt(i);
+      this.syncFv();
+    }
   }
 
   // ── Nav ───────────────────────────────────────────────────────────
@@ -725,6 +733,24 @@ export class AdjustmentCreateComponent implements OnInit {
       this.scrollTo('reference');
       return;
     }
+    if (this.amountProblems().length) {
+      this.error.set(`Some amounts cannot be right: ${this.amountProblems().join('; ')}.`);
+      this.scrollTo('items');
+      return;
+    }
+    if (!(this.grandTotal() > 0)) {
+      this.error.set('A credit, debit or refund note must be for more than RM 0.00.');
+      this.scrollTo('items');
+      return;
+    }
+    if (this.overLimit()) {
+      this.error.set(
+        `This note is RM ${this.grandTotal().toFixed(2)}, but only ${this.formatAmount(this.adjustable())} of invoice ` +
+        `${this.fv('origInvoiceNumber')} is left to credit or refund.`,
+      );
+      this.scrollTo('items');
+      return;
+    }
     this.error.set('');
     this.postAdjustment(false);
   }
@@ -793,6 +819,14 @@ export class AdjustmentCreateComponent implements OnInit {
       },
       error: (e: any) => {
         this.saving.set(false);
+        // Saved, but only as a draft: keep editing that draft, so pressing the
+        // button again after fixing does not create a second copy.
+        const draft = e.status === 422 && e.error?.data?.savedAsDraft ? e.error.data.invoice : null;
+        if (draft?.id && !this.editMode()) {
+          this.editMode.set(true);
+          this.editId.set(draft.id);
+          this.location.replaceState(`${cfg.backRoute}/${draft.id}/edit`);
+        }
         if (e.status === 409) {
           this.numberConflict.set(true);
           this.error.set('Document number already exists. Click refresh to get a new one.');

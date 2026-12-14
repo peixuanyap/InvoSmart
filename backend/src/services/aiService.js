@@ -60,9 +60,11 @@ const callAi = async (path, { method = 'GET', form, json, query, timeoutMs = AI_
     res = await fetch(`${AI_SERVICE_URL}${path}${qs}`, init);
   } catch (err) {
     if (err.name === 'TimeoutError') {
-      throw new AiServiceError(504, 'The AI service took too long to answer. Please try again.');
+      throw new AiServiceError(504, 'The AI service took too long to answer. Try again, or fill in the details yourself.');
     }
-    throw new AiServiceError(503, `The AI service is unavailable (${AI_SERVICE_URL}).`);
+    // The address is for the log, not the user.
+    console.warn(`AI service unreachable at ${AI_SERVICE_URL}: ${err.message}`);
+    throw new AiServiceError(503, 'The AI service is not available right now. You can fill in the details yourself, or try again in a few minutes.');
   }
 
   if (!res.ok) {
@@ -71,7 +73,10 @@ const callAi = async (path, { method = 'GET', form, json, query, timeoutMs = AI_
     if (typeof detail !== 'string') detail = JSON.stringify(detail);
     // 4xx answers are about what the caller sent and are worth passing through.
     const status = [400, 413, 415, 422].includes(res.status) ? res.status : 502;
-    throw new AiServiceError(status, detail || `AI service request failed (${res.status}).`);
+    if (status === 502) console.warn(`AI service ${path} answered ${res.status}: ${detail}`);
+    throw new AiServiceError(status, status === 502
+      ? 'The AI service could not finish this request. Try again, or fill in the details yourself.'
+      : detail || `The AI service could not use this file (${res.status}).`);
   }
   return res;
 };

@@ -798,3 +798,19 @@ a.nav-item {
   .sidebar, .sidebar-collapsed .sidebar { box-shadow: none; }
   .mobile-nav-open .sidebar { box-shadow: 0 0 40px rgba(10, 8, 40, 0.45); }
 }
+
+/* ══ INACTIVITY WARNING ══ */
+.confirm-icon-idle {
+  background: #ede9fe;
+  color: #7c3aed;
+}
+.idle-count {
+  color: var(--slate-900);
+  font-variant-numeric: tabular-nums;
+}
+.btn-stay {
+  background: #7c3aed;
+}
+.btn-stay:hover {
+  background: #6d28d9;
+}

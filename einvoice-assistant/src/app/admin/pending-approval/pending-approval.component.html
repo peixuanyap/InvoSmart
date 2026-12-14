@@ -25,9 +25,19 @@
     </div>
   }
   @if (errorMsg()) {
-    <div class="error-banner">
+    <div class="error-banner" role="alert">
       <span class="material-icons" style="font-size:16px">error_outline</span>
-      {{ errorMsg() }}
+      <div class="error-banner-text">
+        {{ errorMsg() }}
+        @if (errorIssues().length) {
+          <ul class="error-issues">
+            @for (m of errorIssues(); track $index) { <li>{{ m }}</li> }
+          </ul>
+        }
+      </div>
+      <button type="button" class="error-close" aria-label="Dismiss" (click)="errorMsg.set(''); errorIssues.set([])">
+        <span class="material-icons" style="font-size:16px">close</span>
+      </button>
     </div>
   }
 

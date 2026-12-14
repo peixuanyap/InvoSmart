@@ -56,6 +56,12 @@ before(async () => {
   ids.ownerB = await seedUser(db, { name: "Owner B", email: "owner.b@example.com", role: "super_admin", companyId: ids.B });
   ids.staffB = await seedUser(db, { name: "Staff B", email: "staff.b@example.com", role: "staff", companyId: ids.B, perms: [true, true, false, false, false, false] });
   ids.ownerC = await seedUser(db, { name: "Owner C", email: "owner.c@example.com", role: "super_admin", companyId: ids.C });
+  // Company A submits to LHDN by hand in these tests (the default, "Auto-validate
+  // upon approval", sends at approval; group 17 tests that path).
+  await db.query(
+    `UPDATE companies SET invoice_settings = COALESCE(invoice_settings, '{}'::jsonb) || '{"autoValidateLhdn": false}'::jsonb WHERE id = $1`,
+    [ids.A],
+  );
 });
 
 after(async () => { if (stack) await stack.stop(); });
@@ -255,10 +261,12 @@ describe("7. Approver rejection, drafts, cancellation and credit notes", () => {
     const r = await call("POST", "/invoices", tok.ownerA, { ...invoiceBody("CN-A-0001", ids.client1, "Returned item"), typeCode: "02", originalInvoiceId: ids.inv2 });
     const id = idOf(r);
     assert.ok(id, JSON.stringify(r.body).slice(0, 300));
+    // Created by the owner, so another approver signs it off.
+    assert.equal((await call("PATCH", `/invoices/${id}/approve`, tok.adminA)).status, 200);
     assert.equal((await call("POST", `/invoices/${id}/submit-lhdn`, tok.ownerA)).data?.status, "validated");
   });
   it("company settings: admin may change them, staff may not", async () => {
-    assert.equal((await call("PATCH", "/company/invoice-settings", tok.ownerA, { defaultCurrency: "MYR", digitalSignature: false })).status, 200);
+    assert.equal((await call("PATCH", "/company/invoice-settings", tok.ownerA, { defaultCurrency: "MYR", digitalSignature: false, autoValidateLhdn: false })).status, 200);
     assert.equal((await call("PATCH", "/company/invoice-settings", tok.staffA, { defaultCurrency: "USD" })).status, 403);
   });
 });
@@ -268,6 +276,7 @@ describe("8. Received documents and the buyer's rejection", () => {
     const c = await call("POST", "/clients", tok.adminA, clientBody("Beta Sdn Bhd", "C22222222220", "202001000002"));
     const r = await call("POST", "/invoices", tok.adminA, invoiceBody("INV-A-TO-B", idOf(c)));
     ids.toB = idOf(r);
+    assert.equal((await call("PATCH", `/invoices/${ids.toB}/approve`, tok.ownerA)).status, 200);
     const s = await call("POST", `/invoices/${ids.toB}/submit-lhdn`, tok.adminA);
     assert.equal(s.data?.status, "validated", JSON.stringify(s.body).slice(0, 300));
     ids.toBuuid = s.data.uuid;
@@ -498,7 +507,126 @@ describe("16. The LLM switch on the upload page", () => {
   it("a valid choice is passed on (here the AI service is down, so it says so)", async () => {
     const r = await upload(tok.staffA, "?llm=gemini");
     assert.equal(r.status, 503);
-    assert.match((await r.json()).message, /AI service is unavailable/);
+    assert.match((await r.json()).message, /AI service is not available/);
   });
 });
 
+
+describe("17. UAT round 1: amounts, checks and approval rules", () => {
+  const row = async (id) => (await q(`SELECT status, created_by, approved_by, total_excluding_tax, total_tax_amount, total_payable_amount FROM invoices WHERE id = $1`, [id]))[0];
+  const line = (over = {}) => ({ itemName: "Consulting service", quantity: 2, unitPrice: 100, classifCode: "022", uom: "C62", taxType: "01", taxPercent: 6, ...over });
+
+  it("the author cannot approve their own document while someone else can", async () => {
+    const r = await call("POST", "/invoices", tok.adminA, invoiceBody("INV-A-1701", ids.client1));
+    const id = idOf(r);
+    assert.equal(r.status, 201);
+    assert.equal((await row(id)).status, "pending", "an admin's own invoice waits for another approver");
+    const own = await call("PATCH", `/invoices/${id}/approve`, tok.adminA);
+    assert.equal(own.status, 403);
+    assert.match(own.body.message, /another approver must approve it/);
+    assert.equal((await call("GET", `/invoices/${id}`, tok.adminA)).data.self_approval_blocked, true);
+    assert.equal((await call("PATCH", `/invoices/${id}/approve`, tok.ownerA)).status, 200);
+    const after = await row(id);
+    assert.deepEqual([after.status, after.approved_by], ["approved", ids.ownerA]);
+  });
+
+  it("totals are worked out by the server, not taken from the browser", async () => {
+    const r = await call("POST", "/invoices", tok.staffA, {
+      ...invoiceBody("INV-A-1702", ids.client1),
+      totalExcludingTax: 1, totalTaxAmount: 1, totalIncludingTax: 2, totalPayableAmount: 2,
+      items: [line()],
+    });
+    const saved = await row(idOf(r));
+    assert.deepEqual([+saved.total_excluding_tax, +saved.total_tax_amount, +saved.total_payable_amount], [200, 12, 212]);
+  });
+
+  it("an exempt line carries no tax even with a rate typed in", async () => {
+    const r = await call("POST", "/invoices", tok.staffA, { ...invoiceBody("INV-A-1703", ids.client1), items: [line({ taxType: "E", taxPercent: 6 })] });
+    const saved = await row(idOf(r));
+    assert.deepEqual([+saved.total_tax_amount, +saved.total_payable_amount], [0, 200]);
+  });
+
+  it("a discount larger than its line is refused, but may be kept as a draft", async () => {
+    const bad = { ...invoiceBody("INV-A-1704", ids.client1), items: [line({ discount: 500 })] };
+    const r = await call("POST", "/invoices", tok.staffA, bad);
+    assert.equal(r.status, 400);
+    assert.match(r.body.message, /Line 1: discount is more than the line amount/);
+    assert.equal((await call("POST", "/invoices", tok.staffA, { ...bad, saveAsDraft: true })).status, 201);
+  });
+
+  it("an invoice that fails the checks is saved as a draft and the problems are listed", async () => {
+    const r = await call("POST", "/invoices", tok.staffA, { ...invoiceBody("INV-A-1705", ids.client1), exchangeRate: 0, currency: "USD" });
+    assert.equal(r.status, 422);
+    assert.equal(r.data.savedAsDraft, true);
+    assert.ok(r.data.errors.length > 0);
+    assert.match(r.body.message, /^Saved as a draft\. \d+ issues? must be fixed/);
+    assert.equal((await row(r.data.invoice.id)).status, "draft");
+    // Sending the same draft for approval is refused for the same reasons.
+    const s = await call("PATCH", `/invoices/${r.data.invoice.id}/submit`, tok.staffA);
+    assert.equal(s.status, 422);
+    assert.ok(s.data.errors.length > 0);
+  });
+
+  it("a zero-amount invoice is allowed, with a warning", async () => {
+    const r = await call("POST", "/invoices", tok.staffA, {
+      ...invoiceBody("INV-A-1706", ids.client1),
+      items: [line({ unitPrice: 0, taxType: "06", taxPercent: 0 })],
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.body).slice(0, 300));
+    assert.ok((r.data.warnings || []).some((w) => /totals 0\.00/.test(w.message)));
+  });
+
+  it("credit notes together cannot take back more than the invoice is worth", async () => {
+    const inv = await call("POST", "/invoices", tok.staffA, invoiceBody("INV-A-1707", ids.client1));
+    const invId = idOf(inv);
+    assert.equal((await call("PATCH", `/invoices/${invId}/approve`, tok.adminA)).status, 200);
+    assert.equal((await call("POST", `/invoices/${invId}/submit-lhdn`, tok.adminA)).data?.status, "validated");
+    assert.equal(Number((await call("GET", `/invoices/${invId}`, tok.staffA)).data.adjustable_amount), 200);
+
+    const note = (n, qty) => ({ ...invoiceBody(n, ids.client1, "Returned item"), typeCode: "02", originalInvoiceId: invId,
+      items: [line({ quantity: qty, taxType: "06", taxPercent: 0 })] });
+    const first = await call("POST", "/invoices", tok.staffA, note("CN-A-1701", 1.5));   // RM 150
+    assert.equal(first.status, 201, JSON.stringify(first.body).slice(0, 300));
+    assert.equal(Number((await call("GET", `/invoices/${invId}`, tok.staffA)).data.adjustable_amount), 50);
+
+    const second = await call("POST", "/invoices", tok.staffA, note("CN-A-1702", 1));    // RM 100 > 50 left
+    assert.equal(second.status, 400);
+    assert.match(second.body.message, /only RM 50\.00 of invoice INV-A-1707 is left/);
+    assert.equal((await call("POST", "/invoices", tok.staffA, note("CN-A-1703", 0.5))).status, 201); // exactly what is left
+  });
+
+  it("a note against an invoice LHDN has not validated is refused", async () => {
+    const inv = await call("POST", "/invoices", tok.staffA, invoiceBody("INV-A-1708", ids.client1));
+    const r = await call("POST", "/invoices", tok.staffA, { ...invoiceBody("CN-A-1704", ids.client1), typeCode: "02", originalInvoiceId: idOf(inv) });
+    assert.equal(r.status, 400);
+    assert.match(r.body.message, /has not been validated by LHDN yet/);
+  });
+
+  it("an approver cannot approve a document that fails the checks", async () => {
+    const inv = await call("POST", "/invoices", tok.staffA, invoiceBody("INV-A-1709", ids.client1));
+    const id = idOf(inv);
+    await q(`UPDATE invoices SET currency_code = 'USD', currency_exchange_rate = 0 WHERE id = $1`, [id]);
+    const r = await call("PATCH", `/invoices/${id}/approve`, tok.adminA);
+    assert.equal(r.status, 422);
+    assert.match(r.body.message, /must be fixed before it can be approved/);
+    assert.equal((await row(id)).status, "pending");
+  });
+
+  it("a shipping postcode is checked against the shipping country", async () => {
+    const ship = (postcode) => ({ ...invoiceBody("INV-A-1710", ids.client1),
+      shipping: { recipientName: "Lion Pte Ltd", addLine1: "1 Raffles Place", city: "Singapore", postcode, countryCode: "SGP" } });
+    const bad = await call("POST", "/invoices", tok.staffA, ship("40000"));
+    assert.equal(bad.status, 400);
+    assert.match(bad.body.message, /Shipping address: Postcode for Singapore must be 6 digits/);
+    assert.equal((await call("POST", "/invoices", tok.staffA, ship("048616"))).status, 201);
+  });
+
+  it("a postcode is checked against the client's country", async () => {
+    const sg = { ...clientBody("Lion Pte Ltd", "C77777777770", "201901000077"), country: "SGP", state: "17", city: "Singapore" };
+    let r = await call("POST", "/clients", tok.staffA, { ...sg, postcode: "40000" });
+    assert.equal(r.status, 400);
+    assert.match(r.body.message, /Singapore must be 6 digits/);
+    r = await call("POST", "/clients", tok.staffA, { ...sg, postcode: "018956" });
+    assert.equal(r.status, 201, JSON.stringify(r.body).slice(0, 300));
+  });
+});
