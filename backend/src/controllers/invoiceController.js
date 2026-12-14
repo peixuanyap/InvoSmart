@@ -237,12 +237,11 @@ export const getNextInvoiceNumber = async (req, res, next) => {
       settings: {
         defaultCurrency: settings.defaultCurrency || "MYR",
         defaultTaxType: settings.defaultTaxType || "01",
-        defaultTaxRate: Number(settings.defaultTaxRate ?? 6),
+        defaultTaxRate: Number(settings.defaultTaxRate ?? 10),
         defaultPaymentMode: settings.defaultPaymentMode || "03",
         defaultPaymentTerms: Number(settings.defaultPaymentTerms ?? 30),
         autoValidateLhdn: settings.autoValidateLhdn ?? true,
         digitalSignature: settings.digitalSignature ?? false,
-        consolidatedInvoice: settings.consolidatedInvoice ?? false,
       },
     });
   } catch (err) {
@@ -576,8 +575,12 @@ export const updateInvoice = async (req, res, next) => {
       req.user.id,
     );
     const afterDoc = await getInvoiceByIdService(invoiceId, companyId).catch(() => null);
-    await recordEvent({ invoiceId, companyId, event: EVENTS.EDITED, actor: actorOf(req),
-      changes: describeChanges(beforeDoc, afterDoc) });
+    const changes = describeChanges(beforeDoc, afterDoc);
+    // Sending a draft exactly as it was saved (Create Invoice after the
+    // pre-submission check) is not an edit; the history shows only "Sent".
+    if (changes || saveAsDraft) {
+      await recordEvent({ invoiceId, companyId, event: EVENTS.EDITED, actor: actorOf(req), changes });
+    }
 
     if (saveAsDraft) return handleResponse(res, 200, "Invoice updated", updated);
 

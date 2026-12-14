@@ -182,6 +182,31 @@ export const classifyItem = async ({ description, supplierName, context } = {}) 
     timeoutMs: 30000,
   })).json();
 
+/**
+ * POST /similar: ranks candidate texts from the company's records by
+ * similarity to a query (past items for a typed description, or clients for
+ * a name). Short timeout: it runs while the user types.
+ */
+export const similarTexts = async ({ query, candidates, kind = 'item', topK = 8 } = {}) =>
+  (await callAi('/similar', {
+    method: 'POST',
+    json: { query: String(query ?? ''), candidates: candidates || [], kind, top_k: topK },
+    timeoutMs: 4000,
+  })).json();
+
+/**
+ * POST /explain: plain-language explanations of LHDN rejection reasons the
+ * backend's own table does not cover, from the ai-service's LLM. Only the
+ * error text and the field path are sent, never the invoice itself.
+ * Answers { items: [{ id, title, what, fix: [] }], llm: {...report} }.
+ */
+export const explainErrors = async ({ errors, documentType } = {}) =>
+  (await callAi('/explain', {
+    method: 'POST',
+    json: { errors: errors || [], document_type: documentType || null },
+    timeoutMs: 60000,
+  })).json();
+
 /** POST /corrections: teach the ai-service what the user changed. */
 export const sendCorrections = async (payload) =>
   (await callAi('/corrections', { method: 'POST', json: payload, timeoutMs: 30000 })).json();

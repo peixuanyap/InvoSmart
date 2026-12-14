@@ -1,5 +1,6 @@
 import { checkCompanyTaxProfile } from './authController.js';
 import pool from '../config/db.js';
+import { resolveSigningCredentials } from '../services/signingCertificates.js';
 
 const handleResponse = (res, code, msg, data = null) =>
     res.status(code).json({ statusCode: code, message: msg, data });
@@ -101,6 +102,11 @@ export const updateCompany = async (req, res, next) => {
 
 export const updateInvoiceSettings = async (req, res, next) => {
     try {
+        // Signing needs a certificate. Without one the switch would be on but
+        // every document would still go out unsigned (v1.0), so refuse it.
+        if (req.body?.digitalSignature === true && !(await resolveSigningCredentials(req.user.company_id).catch(() => null)))
+            return handleResponse(res, 400,
+                'Upload your X.509 certificate under MyInvois API before turning on the digital signature.');
         // Store as JSON in a settings column — add to companies table if needed
         const settings = JSON.stringify(req.body);
         await pool.query(

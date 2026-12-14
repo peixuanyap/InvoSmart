@@ -533,9 +533,9 @@
       <div class="form-header-actions">
         <button type="button" class="btn-cancel" (click)="cancel()">Cancel</button>
         <button type="button" class="btn-save-draft" [disabled]="saving()" (click)="saveAsDraft()">Save as Draft</button>
-        <button type="button" class="btn-submit" [disabled]="saving()" (click)="submit()">
-          @if (saving()) { <span class="btn-spinner"></span> }
-          {{ editMode() ? 'Submit for Approval' : 'Create Invoice' }}
+        <button type="button" class="btn-submit" [disabled]="saving() || checking()" (click)="submit()">
+          @if (saving() || checking()) { <span class="btn-spinner"></span> }
+          {{ checking() ? 'Checking…' : editMode() && !createdHere() ? 'Submit for Approval' : 'Create Invoice' }}
         </button>
       </div>
     </div>
@@ -639,7 +639,21 @@
             </div>
 
             <!-- The receipt names someone who is not a saved client yet -->
-            @if (!form.value.clientId && unmatchedName()) {
+            @if (!form.value.clientId && clientGuess(); as g) {
+              <div class="sg-box" role="region" aria-label="Possible existing client">
+                <p class="sg-text">
+                  Is <strong>“{{ unmatchedName() }}”</strong> on the receipt your {{ partyWord() }}
+                  <strong>{{ g.name }}</strong>?&nbsp;<span class="sg-why">
+                    {{ g.reason === 'tin' ? 'Same TIN.' : g.reason === 'brn' ? 'Same registration number.' : (g.score >= 0.99 ? 'Same name' : 'Similar name (' + (g.score * 100 | number: '1.0-0') + '% match)') + '.' }}
+                  </span>
+                </p>
+                <div class="sg-actions">
+                  <button type="button" class="sg-btn" (click)="useClientGuess()">Use {{ g.name }}</button>
+                  <button type="button" class="sg-link" (click)="dismissClientGuess()">No, a different {{ partyWord() }}</button>
+                </div>
+              </div>
+            }
+            @if (!form.value.clientId && unmatchedName() && !clientGuess()) {
               <div class="cp-banner">
                 <span class="material-icons cp-banner-icon">person_add</span>
                 <div class="cp-banner-text">
@@ -671,6 +685,26 @@
               </div>
             }
 
+            <!-- The last invoice to this client, offered as a starting point -->
+            @if (form.value.clientId && lastDetails(); as d) {
+              @if (lastDetailsLines().length) {
+                <div class="sg-box" role="region" aria-label="Details from the last invoice to this client">
+                  <p class="sg-text">
+                    Your last invoice to this {{ partyWord() }}, <strong>{{ d.invoice.number }}</strong>
+                    ({{ d.invoice.issueDate | date: 'd MMM y' }}), used:
+                  </p>
+                  <ul class="sg-list">
+                    @for (l of lastDetailsLines(); track l) { <li>{{ l }}</li> }
+                  </ul>
+                  <div class="sg-actions">
+                    <button type="button" class="sg-btn" (click)="useLastDetails()">Use these details</button>
+                    <button type="button" class="sg-link" (click)="dismissLastDetails()">Not this time</button>
+                  </div>
+                  <p class="sg-note">Fields you have already changed are kept.</p>
+                </div>
+              }
+            }
+
             <!-- Shipping -->
             <div class="toggle-check-row">
               <label class="toggle-check">
@@ -689,9 +723,9 @@
                     <label class="field-label">
                       Recipient TIN <span class="field-opt">(if different from buyer)</span>
                       <span class="hint-tip" tabindex="0" role="note"
-                            aria-label="Recipient TIN and ID are required by LHDN when shipping to an individual consumer different from the buyer. For B2B deliveries, leave blank.">
+                            aria-label="Optional. Fill in only when the goods go to someone other than the buyer. If you leave it empty, an individual&#39;s IC number below is enough: InvoSmart sends LHDN&#39;s general TIN with it.">
                         <span class="material-icons" aria-hidden="true">info_outline</span>
-                        <span class="hint-tip-text" aria-hidden="true">Recipient TIN and ID are required by LHDN when shipping to an individual consumer different from the buyer. For B2B deliveries, leave blank.</span>
+                        <span class="hint-tip-text" aria-hidden="true">Optional. Fill in only when the goods go to someone other than the buyer. If you leave it empty, an individual&#39;s IC number below is enough: InvoSmart sends LHDN&#39;s general TIN with it.</span>
                       </span>
                     </label>
                     <input formControlName="recipientTin" type="text" placeholder="e.g. C1234567890" class="field-input">
@@ -895,12 +929,14 @@
                 <input type="checkbox" formControlName="showBillingPeriod">
                 <span class="toggle-check-label">Specify billing period</span>
               </label>
+              <span class="hint-tip hint-tip-start" tabindex="0" role="note"
+                    aria-label="Optional. For recurring services, subscriptions, or retainer invoices covering a specific period.">
+                <span class="material-icons" aria-hidden="true">info_outline</span>
+                <span class="hint-tip-text" aria-hidden="true">Optional. For recurring services, subscriptions, or retainer invoices covering a specific period.</span>
+              </span>
             </div>
             @if (fv('showBillingPeriod')) {
               <div class="sub-section">
-                <div class="field-hint" style="margin-bottom:8px">
-                  Optional — for recurring services, subscriptions, or retainer invoices covering a specific period.
-                </div>
                 <div class="field-row-3">
                   <div class="field-group">
                     <label class="field-label">Period Start</label>
@@ -979,7 +1015,10 @@
                 <tbody formArrayName="items">
                   @for (item of items.controls; track $index; let i = $index) {
                     <tr [formGroupName]="i">
-                      <td><input formControlName="itemName" type="text" class="tbl-input tbl-wide" placeholder="Item name"></td>
+                      <td><input formControlName="itemName" type="text" class="tbl-input tbl-wide" placeholder="Item name"
+                                 autocomplete="off" role="combobox" aria-autocomplete="list"
+                                 [attr.aria-expanded]="itemSug()?.row === i" [attr.aria-controls]="itemSug()?.row === i ? 'item-sug' : null"
+                                 (input)="onItemNameInput(i, $event)" (keydown)="onItemNameKeydown($event)" (blur)="closeItemSug()"></td>
 
                       <td>
                         <div class="classif-cell">
@@ -1031,6 +1070,19 @@
                         </button>
                       </td>
                     </tr>
+                    <!-- LHDN needs the reason for an exempt (E) line -->
+                    @if (item.get('taxType')?.value === 'E') {
+                      <tr class="exempt-row" [formGroupName]="i">
+                        <td colspan="11">
+                          <label class="exempt-field">
+                            <span class="exempt-label">Reason for tax exemption <span class="req">*</span></span>
+                            <input formControlName="taxExemptionReason" type="text" maxlength="300" class="tbl-input"
+                                   [class.field-invalid]="item.get('taxExemptionReason')?.invalid && item.get('taxExemptionReason')?.touched"
+                                   placeholder="e.g. Exempted under the Sales Tax (Goods Exempted From Tax) Order 2022">
+                          </label>
+                        </td>
+                      </tr>
+                    }
                   }
                 </tbody>
               </table>
@@ -1250,12 +1302,21 @@
               <button type="button" class="fe-close" aria-label="Dismiss" (click)="error.set(''); saveIssues.set([])"><span class="material-icons">close</span></button>
             </div>
           }
+          @if (precheck() || checking() || precheckError()) {
+            <div id="sec-precheck" class="precheck-wrap">
+              <app-precheck-panel
+                [result]="precheck()" [loading]="checking()" [error]="precheckError()" [editable]="true"
+                [proceedLabel]="awaitingConfirm() ? (editMode() && !createdHere() ? 'Submit anyway' : 'Create anyway') : null"
+                (applyFix)="applyFinding($event)" (show)="showFinding($event)" (recheck)="checkInvoice()"
+                (proceed)="proceedAnyway()" />
+            </div>
+          }
           <div class="bottom-actions">
             <button type="button" class="btn-cancel" (click)="cancel()">Cancel</button>
             <button type="button" class="btn-save-draft" [disabled]="saving()" (click)="saveAsDraft()">Save as Draft</button>
-            <button type="submit" class="btn-submit" [disabled]="saving()">
-              @if (saving()) { <span class="btn-spinner"></span> }
-              {{ editMode() ? 'Submit for Approval' : 'Create Invoice' }}
+            <button type="submit" class="btn-submit" [disabled]="saving() || checking()">
+              @if (saving() || checking()) { <span class="btn-spinner"></span> }
+              {{ checking() ? 'Checking…' : editMode() && !createdHere() ? 'Submit for Approval' : 'Create Invoice' }}
             </button>
           </div>
 
@@ -1274,6 +1335,43 @@
       [prefill]="clientPrefill()"
       [side]="isSelfBilled() ? 'supplier' : 'buyer'"
       (saved)="onClientSaved($event)"
+      (useExisting)="onUseExistingClient($event)"
       (cancelled)="closeClientPanel()" />
   </aside>
+}
+
+<!-- Past items like the name being typed (fixed, so the table's scroll box does not clip it) -->
+@if (itemSug(); as sg) {
+  <div class="isg" id="item-sug" role="listbox" aria-label="Items invoiced before"
+       [style.top.px]="sg.top" [style.left.px]="sg.left" [style.width.px]="sg.width"
+       (mousedown)="$event.preventDefault()">
+    <p class="isg-head">Invoiced before</p>
+    @for (it of sg.items; track it.key; let k = $index) {
+      <div class="isg-row" role="option" [attr.aria-selected]="k === itemSugActive()" [class.is-active]="k === itemSugActive()"
+           (click)="pickItem(it)" (mouseenter)="itemSugActive.set(k)">
+        <div class="isg-main">
+          <span class="isg-name">{{ it.description }}</span>
+          <span class="isg-meta">{{ itemSugMeta(it) }}</span>
+        </div>
+        <div class="isg-prices">
+          @if (it.usualPrice !== it.lastPrice) {
+            <!-- Two prices: say which is which -->
+            <button type="button" class="isg-price" [class.is-pref]="it.preferredPrice === 'last'" title="The price on the last invoice"
+                    (click)="$event.stopPropagation(); pickItem(it, 'last')">
+              <small>Last time</small> {{ money(it.lastPrice) }}
+            </button>
+            <button type="button" class="isg-price" [class.is-pref]="it.preferredPrice === 'usual'" title="The price it is usually invoiced at"
+                    (click)="$event.stopPropagation(); pickItem(it, 'usual')">
+              <small>Usually</small> {{ money(it.usualPrice) }}
+            </button>
+          } @else {
+            <button type="button" class="isg-price is-pref" title="The price it was invoiced at"
+                    (click)="$event.stopPropagation(); pickItem(it, 'last')">
+              {{ money(it.lastPrice) }}
+            </button>
+          }
+        </div>
+      </div>
+    }
+  </div>
 }

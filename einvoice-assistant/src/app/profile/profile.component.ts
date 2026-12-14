@@ -1,5 +1,5 @@
 // frontend/src/app/profile/profile.component.ts
-import { Component, OnInit, signal, computed, inject, ElementRef, DestroyRef, afterNextRender } from '@angular/core';
+import { Component, OnInit, signal, computed, inject, ElementRef, DestroyRef, afterNextRender, effect, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule, FormBuilder, Validators } from '@angular/forms';
 import {
@@ -15,6 +15,8 @@ import { TourService } from '../core/tour/tour.service';
 import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
 import { LhdnCodePipe } from '../core/services/lhdn-code.pipe';
 import { LhdnConnectionComponent } from './lhdn-connection/lhdn-connection.component';
+import { rateForType } from '../core/einvoice/invoice-calc';
+import { InvoiceService, LhdnConnection } from '../core/services/invoice.service';
 
 type Section = 'profile' | 'company' | 'invoice' | 'lhdn';
 
@@ -44,6 +46,13 @@ export class ProfileComponent implements OnInit {
     readonly lhdn = inject(LhdnLookupService);
 
     private readonly http = inject(HttpClient);
+    private readonly invoiceSvc = inject(InvoiceService);
+
+    /**
+     * Whether the digital signature can be switched on: only with a usable
+     * certificate (MyInvois API tab). null while it is being checked.
+     */
+    readonly signing = signal<{ ready: boolean; reason: string } | null>(null);
     private readonly host = inject(ElementRef<HTMLElement>);
     private readonly destroyRef = inject(DestroyRef);
 
@@ -136,12 +145,11 @@ export class ProfileComponent implements OnInit {
         invoicePrefix: ['INV'],
         invoiceNumberFormat: ['PREFIX-YYYY-NNNN'],
         defaultTaxType: ['01'],
-        defaultTaxRate: ['6'],
+        defaultTaxRate: ['10'],
         defaultPaymentTerms: ['30'],
         defaultPaymentMode: ['03'],
         digitalSignature: [false],
         autoValidateLhdn: [true],
-        consolidatedInvoice: [false],
     });
 
     readonly registrationTypes = [
@@ -159,6 +167,19 @@ export class ProfileComponent implements OnInit {
     ];
 
     constructor() {
+        // Each time Invoice Defaults is opened (e.g. after uploading a
+        // certificate on the MyInvois API tab), check whether signing can be on.
+        effect(() => {
+            if (this.activeSection() === 'invoice' && this.isAdmin()) untracked(() => this.loadSigning());
+        });
+        // Changing the default tax moves the rate to one that belongs to it
+        // (sales tax 10%, service tax 8%, exempt 0%), as on the invoice form.
+        this.invoiceForm.get('defaultTaxType')?.valueChanges.subscribe((t) => {
+            const ctl = this.invoiceForm.get('defaultTaxRate');
+            const rate = Number(ctl?.value);
+            const next = rateForType(String(t), rate);
+            if (next !== rate) ctl?.setValue(String(next));
+        });
         // Browser only (the app also renders on the server): follow the scroll
         // so the nav highlights the section being read.
         afterNextRender(() => {
@@ -187,6 +208,25 @@ export class ProfileComponent implements OnInit {
             this.regType = v ?? 'BRN';
             this.companyForm.get('registrationNo')?.updateValueAndValidity();
         });
+    }
+
+    // ── Digital signature: allowed only with a usable certificate ───
+    loadSigning() {
+        this.invoiceSvc.getLhdnConnection().subscribe({
+            next: (c) => this.applySigning(signingState(c)),
+            error: () => this.applySigning({ ready: false, reason: 'Could not check the signing certificate. Open the MyInvois API tab to see it.' }),
+        });
+    }
+
+    private applySigning(state: { ready: boolean; reason: string }) {
+        this.signing.set(state);
+        // Without a certificate nothing is signed, so the switch shows off;
+        // saving then stores off too.
+        const ctl = this.invoiceForm.get('digitalSignature');
+        if (!state.ready && ctl?.value) {
+            ctl.setValue(false);
+            ctl.markAsDirty();
+        }
     }
 
     // ── Load user profile ─────────────────────────────────────────
@@ -226,6 +266,19 @@ export class ProfileComponent implements OnInit {
                     state: c.state || '', postcode: c.postcode || '',
                     country: c.country || 'MYS',
                 });
+                // Show the invoice defaults that are saved, not the built-in ones.
+                const inv = c.invoice_settings || {};
+                const saved: Record<string, any> = {};
+                for (const k of Object.keys(this.invoiceForm.controls)) {
+                    if (inv[k] === undefined || inv[k] === null) continue;
+                    saved[k] = typeof inv[k] === 'number' ? String(inv[k]) : inv[k];
+                }
+                // emitEvent false: the saved rate is shown as it is, not moved
+                // to suit the saved tax type.
+                this.invoiceForm.patchValue(saved, { emitEvent: false });
+                // The signing check may have finished first: keep it in force.
+                const sg = this.signing();
+                if (sg) this.applySigning(sg);
                 this.companyLoaded.set(true);
                 this.tour.offer('profile');
             },
@@ -392,3 +445,15 @@ export class ProfileComponent implements OnInit {
         return !!c && c.valid && c.touched && !!String(c.value ?? '').trim();
     }
 }
+
+/** Can documents be signed now? With the reason when they cannot. */
+export const signingState = (c: LhdnConnection | null | undefined): { ready: boolean; reason: string } => {
+    const s = c?.signing;
+    if (!s) return { ready: false, reason: 'Could not check the signing certificate.' };
+    if (s.mode === 'off') return { ready: false, reason: 'Signing is turned off on the server (LHDN_SIGN=off).' };
+    const cert = s.certificate;
+    if (!cert?.configured) return { ready: false, reason: 'Upload your X.509 certificate under MyInvois API to turn this on.' };
+    const problem = (cert as any).problems?.[0] || (cert.valid === false ? 'it has expired or cannot be read' : '');
+    if (problem) return { ready: false, reason: `Your certificate cannot be used: ${problem}. Replace it under MyInvois API.` };
+    return { ready: true, reason: '' };
+};

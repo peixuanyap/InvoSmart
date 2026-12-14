@@ -11,6 +11,7 @@ import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
 import { LhdnCodePipe } from '../core/services/lhdn-code.pipe';
+import { ClientMatch, SuggestionsService } from '../core/services/suggestions.service';
 
 /** Values to start the form with, e.g. what was read off a receipt. */
 export interface ClientPrefill {
@@ -41,6 +42,40 @@ export class AddClientComponent implements OnInit {
     @Input() side: 'buyer' | 'supplier' = 'buyer';
     @Output() saved = new EventEmitter<{ id: number; name: string }>();
     @Output() cancelled = new EventEmitter<void>();
+    /** Embedded in the invoice form: the user chose an existing client instead. */
+    @Output() useExisting = new EventEmitter<{ id: number; name: string }>();
+
+    // ── Already a client? ─────────────────────────────────────────
+    // The same TIN or registration number (exact), or a similar name (the
+    // ai-service), checked when the user leaves those fields.
+    private readonly suggest = inject(SuggestionsService);
+    duplicate = signal<ClientMatch | null>(null);
+    private duplicateDismissed = new Set<number>();
+
+    checkDuplicate() {
+        const v = this.form.getRawValue();
+        if (!v.name && !v.tin && !v.registrationNo) { this.duplicate.set(null); return; }
+        this.suggest.matchClient({ name: v.name, tin: v.tin, regNo: v.registrationNo, excludeId: this.clientId }).subscribe({
+            next: (m) => this.duplicate.set(m.find((x) => !this.duplicateDismissed.has(x.id)) ?? null),
+            error: () => {},
+        });
+    }
+
+    useDuplicate() {
+        const d = this.duplicate();
+        if (!d) return;
+        this.suggest.feedback('client_match', d.name, 'picked', d.reason);
+        if (this.embedded) this.useExisting.emit({ id: d.id, name: d.name });
+        else this.router.navigate(['/clients', d.id, 'edit']);
+    }
+
+    dismissDuplicate() {
+        const d = this.duplicate();
+        if (!d) return;
+        this.suggest.feedback('client_match', d.name, 'dismissed', d.reason);
+        this.duplicateDismissed.add(d.id);
+        this.duplicate.set(null);
+    }
 
     loading  = signal(false);
     error    = signal('');

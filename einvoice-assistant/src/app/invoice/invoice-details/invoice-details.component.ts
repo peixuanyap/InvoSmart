@@ -1,3 +1,6 @@
+import { PrecheckPanelComponent } from '../../core/precheck/precheck-panel.component';
+import { LhdnHelpComponent } from '../../core/precheck/lhdn-help.component';
+import { PrecheckResult, PrecheckService } from '../../core/precheck/precheck.service';
 import { Component, OnInit, signal, inject, computed, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -23,11 +26,13 @@ import { PermissionsService } from '../../core/services/permissions.service';
 import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
 import { InvoicePdfService } from '../../core/services/invoice-pdf.service';
 import { AuthService } from '../../core/services/auth.service';
+import { linesTotal } from '../../core/einvoice/invoice-calc';
+import { ApprovalDecisionModalComponent } from '../../core/components/approval-decision-modal.component';
 
 @Component({
   selector: 'app-invoice-details',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, LhdnCodePipe, ConfirmModalComponent],
+  imports: [CommonModule, FormsModule, RouterModule, LhdnCodePipe, ConfirmModalComponent, ApprovalDecisionModalComponent, PrecheckPanelComponent, LhdnHelpComponent],
   templateUrl: './invoice-details.component.html',
   styleUrls: ['./invoice-details.component.css'],
 })
@@ -304,6 +309,9 @@ export class InvoiceDetailsComponent implements OnInit {
       year: 'numeric',
     });
   }
+  /** Subtotal row: the lines, before the invoice discount and charge. */
+  readonly linesTotal = linesTotal;
+
   fmtAmt(n: string | number | null): string {
     if (n === null || n === undefined) return '—';
     return `RM ${Number(n).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -373,26 +381,62 @@ export class InvoiceDetailsComponent implements OnInit {
     }
   });
 
-  approve() {
-    this.askConfirm(
-      {
-        icon: 'check_circle',
-        variant: 'success',
-        title: 'Approve for LHDN',
-        message: 'Approve this document? It can then be submitted to LHDN.',
-        confirmLabel: 'Approve',
-      },
-      () => {
+  // ── Approve / Reject: the same dialog as Pending Approvals ──────────
+  decision = signal<'approve' | 'reject' | null>(null);
+  rejecting = signal(false);
+  /** "invoice", "credit note"…, for the dialog's title. */
+  decisionDocType(): string { return 'invoice'; }
+  /** The amount as Pending Approvals shows it. */
+  decisionAmount(): string {
+    const doc: any = this.inv;
+    const cur = doc?.currency_code || 'MYR';
+    const v = Number(doc?.total_payable_amount || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return cur === 'MYR' ? `RM ${v}` : `${cur} ${v}`;
+  }
+
+  approve() { this.decision.set('approve'); }
+  /** Sends a pending document back to its author with a reason. */
+  reject() { this.decision.set('reject'); }
+
+  onDecision(reason: string) {
+    const action = this.decision();
+    if (action === 'reject') {
+      this.rejecting.set(true);
+      this.invoiceSvc.rejectInvoice(this.inv.id, reason).subscribe({
+        next: () => {
+          this.rejecting.set(false);
+          this.decision.set(null);
+          this.reload();
+        },
+        error: (err) => {
+          this.rejecting.set(false);
+          this.decision.set(null);
+          this.showMessage({
+            icon: 'error_outline', variant: 'danger',
+            title: 'Could not reject',
+            message: this.errorText(err, 'Could not reject.'),
+            details: this.errorDetails(err),
+          });
+        },
+      });
+    } else if (action === 'approve') {
+      this.doApprove();
+    }
+  }
+
+  private doApprove() {
         this.approving.set(true);
         this.invoiceSvc.approveInvoice(this.inv.id).subscribe({
       next: (res) => {
         this.approving.set(false);
+        this.decision.set(null);
         this.reload();
         const m = approvalResultModal(res?.lhdn);   // sent to LHDN too, when switched on
         if (m) this.showMessage(m);
       },
       error: (err) => {
         this.approving.set(false);
+        this.decision.set(null);
         this.showMessage({
               icon: 'error_outline', variant: 'danger',
               title: 'Could not approve',
@@ -401,8 +445,6 @@ export class InvoiceDetailsComponent implements OnInit {
             });
       },
       });
-      },
-    );
   }
 
   /** Join address parts, resolving state/country codes via LHDN lookup */
@@ -718,26 +760,25 @@ export class InvoiceDetailsComponent implements OnInit {
   errorCount = computed(() => this.validation()?.errors.length ?? 0);
   warningCount = computed(() => this.validation()?.warnings.length ?? 0);
 
+  private readonly precheckSvc = inject(PrecheckService);
+  /** The pre-submission check: LHDN's rules, the company's history and the AI classifier. */
+  precheck = signal<PrecheckResult | null>(null);
+  precheckError = signal('');
+
   runValidation() {
     const inv = this.invoice();
     if (!inv || this.checking()) return;
 
     this.checking.set(true);
     this.showValidation.set(true);
-    this.invoiceSvc.validateInvoice(inv.id).subscribe({
+    this.precheckError.set('');
+    this.precheckSvc.check(inv.id).subscribe({
       next: (r) => {
-        this.validation.set(r);
+        this.precheck.set(r);
         this.checking.set(false);
       },
-      error: () => {
-        this.validation.set({
-          valid: false,
-          errors: [{
-            field: '', path: 'Document', severity: 'error',
-            message: 'Could not run the validation check. Try again.',
-          }],
-          warnings: [],
-        });
+      error: (e) => {
+        this.precheckError.set(e?.error?.message || 'Could not run the check. Try again.');
         this.checking.set(false);
       },
     });

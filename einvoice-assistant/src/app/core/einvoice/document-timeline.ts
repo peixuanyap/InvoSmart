@@ -62,6 +62,32 @@ export const describeEdit = (c: DocumentEvent['changes']): string | null => {
   return parts.length ? parts.join(' · ') : null;
 };
 
+/**
+ * LHDN's rejection message, short enough for the Activity list: without the
+ * repeated "Rejected by LHDN:", the validator step names, the step headlines,
+ * the SDK links and the field paths. The full message stays in the rejection
+ * box at the top of the page.
+ *   "Rejected by LHDN: Step05-Taxpayer Profile Validator: Step05-Invalid Taxpayer
+ *    Profile Validator [Error05]; Step05-…: Buyer TIN is invalid. … Please refer
+ *    to https://… (document.Invoice.…)"  →  "Buyer TIN is invalid. …"
+ */
+export const shortLhdnReason = (note?: string | null): string | null => {
+  if (!note) return null;
+  const parts = note
+    .replace(/^\s*Rejected by LHDN:\s*/i, '')
+    .split(/;\s+(?=Step\d+-)/)
+    .map((p) => p
+      .replace(/^Step\d+-[^:]*:\s*/i, '')                     // "Step05-Taxpayer Profile Validator: "
+      .replace(/\(document\.[^)]*\)/g, '')                     // field path
+      .replace(/\s*Please refer to\s+https?:\/\/\S+/gi, '')     // SDK link and its lead-in
+      .replace(/https?:\/\/\S+/g, '')
+      .replace(/\s+/g, ' ')
+      .trim())
+    .filter((p) => p && !/^Step\d+-Invalid .*\[Error\d+\]$/i.test(p));
+  const out = [...new Set(parts)].join(' ');
+  return out || note;
+};
+
 /** One stored event as a line of the Activity list. */
 export const fromEvent = (e: DocumentEvent): TimelineEvent => {
   const who = by(e.actor_name);
@@ -76,7 +102,7 @@ export const fromEvent = (e: DocumentEvent): TimelineEvent => {
     case 'cancelled':         return { ...base, title: `Cancelled${who}`, tone: 'bad' };
     case 'submitted_to_lhdn': return { ...base, title: `Submitted to LHDN${who}`, tone: 'done' };
     case 'lhdn_validated':    return { ...base, title: 'Validated by LHDN', tone: 'ok' };
-    case 'lhdn_invalid':      return { ...base, title: 'Rejected by LHDN', tone: 'bad' };
+    case 'lhdn_invalid':      return { ...base, title: 'Rejected by LHDN', note: shortLhdnReason(e.note), tone: 'bad' };
     case 'lhdn_cancelled':    return { ...base, title: `Cancelled in MyInvois${who}`, tone: 'bad' };
     case 'buyer_rejection_requested': return { ...base, title: 'Buyer asked to reject it', tone: 'warn' };
     default:                  return { ...base, title: e.event.replace(/_/g, ' '), tone: 'plain' };
@@ -98,7 +124,9 @@ const fromColumns = (d: TimelineSource): TimelineEvent[] => {
     out.push({
       kind: d.lhdn_status === 'Invalid' ? 'lhdn_invalid' : 'rejected',
       title: d.lhdn_status === 'Invalid' ? 'Rejected by LHDN' : 'Rejected',
-      at: null, note: d.rejection_reason || null, tone: 'bad',
+      at: null,
+      note: d.lhdn_status === 'Invalid' ? shortLhdnReason(d.rejection_reason) : d.rejection_reason || null,
+      tone: 'bad',
     });
   }
   return out;

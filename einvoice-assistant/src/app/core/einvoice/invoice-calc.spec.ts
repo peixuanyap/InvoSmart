@@ -1,4 +1,5 @@
 import { calcLine, calcInvoice } from './invoice-calc';
+import { linesTotal, rateForType } from './invoice-calc';
 
 describe('invoice-calc', () => {
   it('adds tax on top for tax-exclusive prices, rounding per line', () => {
@@ -46,5 +47,26 @@ describe('invoice-calc', () => {
     const t = calcInvoice([{ quantity: 1, unitPrice: 0, taxType: '06' }]);
     expect(t.payable).toBe(0);
     expect(t.problems).toEqual([]);
+  });
+});
+
+describe('rateForType', () => {
+  it('moves a rate that does not belong to the new tax to its usual rate', () => {
+    expect(rateForType('01', 6)).toBe(10);
+    expect(rateForType('02', 10)).toBe(8);
+    expect(rateForType('01', 0)).toBe(10);
+  });
+  it('keeps a rate that fits, and zeroes exempt and not applicable', () => {
+    expect(rateForType('01', 5)).toBe(5);
+    expect(rateForType('02', 6)).toBe(6);
+    expect(rateForType('E', 8)).toBe(0);
+    expect(rateForType('06', 10)).toBe(0);
+  });
+});
+
+describe('linesTotal', () => {
+  it('puts the invoice discount back and takes the charge off', () => {
+    expect(linesTotal({ total_excluding_tax: '2850.00', allowance_total_amount: '50.00', charge_total_amount: '0' })).toBe(2900);
+    expect(linesTotal({ total_excluding_tax: 1020, allowance_total_amount: 0, charge_total_amount: 20 })).toBe(1000);
   });
 });

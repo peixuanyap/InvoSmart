@@ -1352,16 +1352,26 @@ export const getDashboardDataService = async (companyId, { months = 12, range = 
                WHEN lhdn_status = 'Invalid' THEN 'Invalid'
                WHEN status = 'rejected'     THEN 'Rejected'
                WHEN status = 'submitted'    THEN 'Pending'
+               WHEN status IN ('draft','pending','approved') THEN 'Deadline'
                ELSE COALESCE(lhdn_status, status)
              END AS status,
              COALESCE(rejection_reason,
                       CASE WHEN status = 'submitted'
-                           THEN 'Awaiting LHDN validation' END) AS reason,
+                           THEN 'Awaiting LHDN validation'
+                           -- LHDN accepts a document only within 72 hours of its issue date
+                           WHEN issue_date + issue_time < (NOW() AT TIME ZONE 'Asia/Kuala_Lumpur') - INTERVAL '72 hours'
+                           THEN 'Issue date is past LHDN''s 72-hour limit: change it to today before submitting'
+                           ELSE 'Not yet sent to LHDN: submit within 72 hours of the issue date' END) AS reason,
              updated_at
         FROM base_all
        WHERE lhdn_status = 'Invalid'
           OR status IN ('rejected','submitted')
-       ORDER BY updated_at DESC
+          OR (status IN ('draft','pending','approved') AND consolidation_batch_id IS NULL
+              AND issue_date + issue_time < (NOW() AT TIME ZONE 'Asia/Kuala_Lumpur') - INTERVAL '48 hours'
+              AND issue_date >= (NOW() AT TIME ZONE 'Asia/Kuala_Lumpur')::date - 14)
+       ORDER BY CASE WHEN lhdn_status = 'Invalid' OR status = 'rejected' THEN 0
+                     WHEN status IN ('draft','pending','approved') THEN 1 ELSE 2 END,
+                updated_at DESC
        LIMIT 6
     ),
     -- Latest activity

@@ -675,3 +675,13 @@
   .parties, .sheet-bottom { grid-template-columns: 1fr; }
   .sheet-header-right { align-items: flex-start; text-align: left; }
 }
+/* ── Pre-submission check and LHDN help ── */
+.precheck-wrap { margin-bottom: 16px; }
+.precheck-note { margin: 8px 2px 0; font-size: 0.78rem; color: #6b7280; }
+.link-btn { padding: 0; border: none; background: none; font: inherit; font-weight: 600; color: #6d28d9; cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }
+.notice-label { margin: 14px 0 4px; font-size: 0.74rem; font-weight: 700; color: #7f1d1d; }
+
+/* Activity text wraps inside the card, even a long reason with no spaces. */
+.tl-body { flex: 1; min-width: 0; }
+.tl-note { overflow-wrap: anywhere; }

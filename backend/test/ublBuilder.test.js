@@ -8,6 +8,7 @@ import {
   isAdjustmentType,
   isSelfBilledType,
   jsonToXml,
+  deliveryIdentification,
 } from "../src/services/ublBuilder.js";
 import { makeInvoice } from "./fixtures/invoice.js";
 
@@ -337,5 +338,20 @@ describe("buildUblFile", () => {
 
   it("rejects unknown formats with a 400", () => {
     assert.throws(() => buildUblFile(makeInvoice(), "pdf"), { status: 400 });
+  });
+});
+
+describe("shipping recipient TIN", () => {
+  const ids = (ship) => (deliveryIdentification(ship).PartyIdentification || []).map((p) => [p.ID[0].schemeID, p.ID[0]._]);
+  it("sends the TIN that was entered", () => {
+    assert.deepEqual(ids({ recipient_tin: "C1234567890", recipient_brn: "201901000003" }), [["TIN", "C1234567890"], ["BRN", "201901000003"]]);
+  });
+  it("never sends NA as the TIN", () => {
+    // Malaysian with an IC: LHDN's general TIN with that IC.
+    assert.deepEqual(ids({ recipient_brn: "040821-10-0604" }), [["TIN", "EI00000000010"], ["NRIC", "040821100604"]]);
+    // Foreign: the foreign recipient's general TIN.
+    assert.deepEqual(ids({ country_code: "SGP", recipient_brn: "K1234567" }), [["TIN", "EI00000000020"], ["PASSPORT", "K1234567"]]);
+    // Nothing known: left out (optional for a shipping recipient).
+    assert.deepEqual(ids({ recipient_name: "John" }), []);
   });
 });

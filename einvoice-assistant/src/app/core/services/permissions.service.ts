@@ -1,7 +1,7 @@
 // frontend/src/app/core/services/permissions.service.ts
 import { Injectable, signal, computed, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, tap } from 'rxjs';
+import { Observable, catchError, map, of, shareReplay, tap } from 'rxjs';
 
 export interface Permissions {
   can_upload: boolean;
@@ -47,7 +47,7 @@ export class PermissionsService {
       this.permissions.set(permsFromServer);
     } else {
       // FIX Bug 7: was `this.fetchMe()` with no .subscribe() — Observable never executed
-      this.fetchMe().subscribe();
+      this.ensureLoaded().subscribe();
     }
   }
 
@@ -73,6 +73,31 @@ export class PermissionsService {
     );
   }
 
+  /** The /me request while it runs, so guards and pages share one call. */
+  private loading$: Observable<Permissions | null> | null = null;
+
+  /**
+   * The permissions, waiting for them when they are not known yet. A staff
+   * user's permissions come from the server after a page load, so a guard
+   * checking at once (a refresh, a new tab, a link) would see none and send
+   * them to the dashboard.
+   */
+  ensureLoaded(role?: string): Observable<Permissions | null> {
+    const known = this.permissions();
+    if (known) return of(known);
+    if (role === 'admin' || role === 'super_admin') {
+      this.permissions.set(ADMIN_PERMISSIONS);
+      return of(ADMIN_PERMISSIONS);
+    }
+    this.loading$ ??= this.fetchMe().pipe(
+      map(() => this.permissions()),
+      catchError(() => of(null)),
+      tap(() => (this.loading$ = null)),
+      shareReplay(1),
+    );
+    return this.loading$;
+  }
+
   can(flag: keyof Permissions): boolean {
     return this.permissions()?.[flag] === true;
   }
@@ -85,5 +110,5 @@ export class PermissionsService {
     return flags.every(f => this.can(f));
   }
 
-  clear() { this.permissions.set(null); }
+  clear() { this.permissions.set(null); this.loading$ = null; }
 }

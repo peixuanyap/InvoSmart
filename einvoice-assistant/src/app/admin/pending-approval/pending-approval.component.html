@@ -217,60 +217,11 @@
 <!-- ══════════════════════════════════════════════════════════════
      CONFIRM MODAL — Approve or Reject
 ══════════════════════════════════════════════════════════════ -->
-@if (confirmModal()) {
-  <div class="modal-backdrop" (click)="closeConfirm()">
-    <div class="confirm-modal" (click)="$event.stopPropagation()">
-
-      @if (confirmModal()!.action === 'approve') {
-        <!-- APPROVE -->
-        <div class="confirm-icon confirm-icon-approve">
-          <span class="material-icons">check_circle</span>
-        </div>
-        <div class="confirm-title">Approve invoice?</div>
-        <div class="confirm-sub">
-          <strong>{{ confirmModal()!.item.docId }}</strong> —
-          {{ confirmModal()!.item.clientName }}
-        </div>
-        <div class="confirm-amount">{{ amountText(confirmModal()!.item) }}</div>
-        <div class="confirm-note">
-          This will mark the invoice as approved and queue it for LHDN submission.
-        </div>
-        <div class="confirm-footer">
-          <button class="btn-cancel-modal" (click)="closeConfirm()">Cancel</button>
-          <button class="btn-confirm-approve" [disabled]="processing()" (click)="confirm()">
-            @if (processing()) { <span class="btn-spinner"></span> }
-            Approve
-          </button>
-        </div>
-
-      } @else {
-        <!-- REJECT -->
-        <div class="confirm-icon confirm-icon-reject">
-          <span class="material-icons">cancel</span>
-        </div>
-        <div class="confirm-title">Reject invoice?</div>
-        <div class="confirm-sub">
-          <strong>{{ confirmModal()!.item.docId }}</strong> —
-          {{ confirmModal()!.item.clientName }}
-        </div>
-        <div class="confirm-amount">{{ amountText(confirmModal()!.item) }}</div>
-        <div class="field-group">
-          <label class="field-label">Reason for rejection <span class="req">*</span></label>
-          <textarea [(ngModel)]="rejectReason" rows="3"
-                    class="reject-reason"
-                    placeholder="Explain why this invoice is being rejected…"></textarea>
-        </div>
-        <div class="confirm-footer">
-          <button class="btn-cancel-modal" (click)="closeConfirm()">Cancel</button>
-          <button class="btn-confirm-reject" [disabled]="processing() || !rejectReason.trim()" (click)="confirm()">
-            @if (processing()) { <span class="btn-spinner"></span> }
-            Reject
-          </button>
-        </div>
-      }
-
-    </div>
-  </div>
+@if (confirmModal(); as m) {
+  <app-approval-decision-modal
+    [action]="m.action" [docType]="docTypeLabel(m.item).toLowerCase()" [docId]="m.item.docId"
+    [clientName]="m.item.clientName" [amount]="amountText(m.item)" [busy]="processing()"
+    (confirmed)="confirm($event)" (dismissed)="closeConfirm()" />
 }
 
 <!-- LHDN's answer when approving also submitted the document -->

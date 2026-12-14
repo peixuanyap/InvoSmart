@@ -16,7 +16,22 @@ export interface TourStep {
   nav?: true | string;
   /** Show this step only when true for the signed-in user. */
   when?: (ctx: TourContext) => boolean;
+  /**
+   * The tour version that added or changed this step. Someone who already
+   * saw an older version of the tour is shown only these steps, once.
+   */
+  since?: number;
 }
+
+/**
+ * The current version of each tour that has changed since it first shipped.
+ * Raise it, and mark the new or changed steps with the same `since`, so
+ * people who saw the old tour get a short "what's new" instead of nothing.
+ */
+export const TOUR_VERSIONS: Record<string, number> = {
+  'invoice-form': 2,       // pre-submission check on Create, past items, last invoice's details
+  'document-details': 2,   // plain-language LHDN help, "Check invoice"
+};
 
 export const TOURS: Record<string, TourStep[]> = {
   // ── First sign-in: the dashboard and the sidebar ──────────────────────────
@@ -45,7 +60,7 @@ export const TOURS: Record<string, TourStep[]> = {
     {
       target: '.attn-card',
       title: 'Fix what needs attention',
-      body: 'Documents LHDN rejected, or that are still waiting to be validated, appear here with the reason. Click one to open it.',
+      body: 'Documents LHDN rejected, still waiting to be validated, or close to LHDN’s 72-hour limit appear here with the reason. Click one to open it.',
     },
     {
       target: '[data-tour="/my-invoices"]',
@@ -159,7 +174,14 @@ export const TOURS: Record<string, TourStep[]> = {
     {
       target: 'select[formcontrolname="clientId"]',
       title: 'Choose the buyer',
-      body: 'Pick the buyer from your saved clients. A document cannot be saved without one. If the name read from the document is not saved yet, add it as a client first.',
+      body: 'Pick the buyer from your saved clients. A document cannot be saved without one. If you have invoiced them before, InvoSmart offers the payment and delivery details of the last invoice; nothing changes until you choose "Use these details".',
+      since: 2,
+    },
+    {
+      target: '#sec-items [formcontrolname="itemName"]',
+      title: 'Items you invoiced before',
+      body: 'Start typing an item and the ones you have invoiced before appear, even when worded differently. Pick one to fill in its code, unit, tax and price, either its last price or its usual one.',
+      since: 2,
     },
     {
       target: '.btn-suggest',
@@ -169,7 +191,8 @@ export const TOURS: Record<string, TourStep[]> = {
     {
       target: '.form-header-actions',
       title: 'Save or create',
-      body: 'Save as Draft to finish later. Create Invoice sends it for approval; once approved it is submitted to LHDN.',
+      body: 'Save as Draft to finish later. Create Invoice first checks the invoice against LHDN’s rules, your past invoices and the AI. If something is worth a look, it is listed with a fix before anything is sent; otherwise it goes straight for approval.',
+      since: 2,
     },
   ],
 
@@ -377,7 +400,8 @@ export const TOURS: Record<string, TourStep[]> = {
     {
       target: '[data-tour="lhdn-reject"]',
       title: 'LHDN said Invalid',
-      body: 'LHDN’s reasons are listed here. Reopen it for editing, fix them, then send it for approval and submit again.',
+      body: 'What went wrong and how to fix it are explained in plain words, with buttons for the fix (for example, check the buyer’s TIN with LHDN). LHDN’s own message is underneath. Reopen it for editing, fix it, then send it for approval and submit again.',
+      since: 2,
     },
     {
       target: '[data-tour="edit"]',
@@ -386,8 +410,9 @@ export const TOURS: Record<string, TourStep[]> = {
     },
     {
       target: '[data-tour="check"]',
-      title: 'Check LHDN Rules',
-      body: 'Checks every field against the MyInvois rules before you send it, and lists anything to fix.',
+      title: 'Check invoice',
+      body: 'Checks the document against LHDN’s rules, your past invoices and the AI classifier, and lists anything worth a look with a suggested fix. Approvers can use it before approving.',
+      since: 2,
     },
     {
       target: '[data-tour="submit"]',
@@ -398,6 +423,12 @@ export const TOURS: Record<string, TourStep[]> = {
       target: '[data-tour="approve"]',
       title: 'Approve',
       body: 'For managers: confirms the document is correct, so it can be submitted to LHDN.',
+    },
+    {
+      target: '[data-tour="reject"]',
+      title: 'Reject',
+      body: 'For managers: sends it back to its author with your reason, to fix and send for approval again.',
+      since: 2,
     },
     {
       target: '[data-tour="send"]',

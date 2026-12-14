@@ -48,6 +48,9 @@ export const NOTIFY = {
 
   // System
   VALIDATION_FAILED: "validation_failed",
+
+  // Compliance deadlines (jobs/complianceAlerts.js)
+  COMPLIANCE_ALERT: "compliance_alert",
 };
 
 const SEVERITY = {
@@ -67,6 +70,7 @@ const SEVERITY = {
   [NOTIFY.OWNERSHIP_TRANSFERRED]: "warning",
   [NOTIFY.USER_INVITED]: "info",
   [NOTIFY.VALIDATION_FAILED]: "warning",
+  [NOTIFY.COMPLIANCE_ALERT]: "warning",
 };
 
 /**
@@ -188,7 +192,7 @@ export const enrichInvoice = async (invoice) => {
  * matching route and falls through to the dashboard, which is what every
  * adjustment notification used to do.
  */
-const documentLink = (typeCode, id) => {
+export const documentLink = (typeCode, id) => {
   switch (String(typeCode ?? "")) {
     case "02": case "12": return `/credit-notes/${id}`;
     case "03": case "13": return `/debit-notes/${id}`;

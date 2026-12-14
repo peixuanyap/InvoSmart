@@ -326,6 +326,58 @@ const migrations = [
     // Documents already waiting: the best known time is their last change.
     `UPDATE invoices SET pending_since = updated_at WHERE status = 'pending' AND pending_since IS NULL`,
 
+    // ── Pre-submission check: what users do with each finding ─────
+    // Applied or dismissed, per finding, so dismissed warnings stay hidden
+    // for that document and the acceptance rate can be reported.
+    `CREATE TABLE IF NOT EXISTS precheck_feedback (
+        id          SERIAL PRIMARY KEY,
+        company_id  INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+        user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        invoice_id  INTEGER REFERENCES invoices(id) ON DELETE CASCADE,
+        finding_id  VARCHAR(120) NOT NULL,
+        kind        VARCHAR(60)  NOT NULL,
+        source      VARCHAR(10),
+        action      VARCHAR(10)  NOT NULL CHECK (action IN ('applied', 'dismissed')),
+        created_at  TIMESTAMP    NOT NULL DEFAULT NOW()
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_precheck_feedback_invoice ON precheck_feedback (invoice_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_precheck_feedback_company ON precheck_feedback (company_id, kind)`,
+
+    // ── LHDN rejection explanations written by the LLM, cached ────
+    // Keyed by a hash of LHDN's message, so each distinct message is
+    // explained once whichever company receives it (no invoice data stored).
+    `CREATE TABLE IF NOT EXISTS lhdn_error_explanations (
+        key          CHAR(64) PRIMARY KEY,
+        explanation  JSONB     NOT NULL,
+        created_at   TIMESTAMP NOT NULL DEFAULT NOW()
+    )`,
+
+    // ── Suggestions from past invoices: what users pick or dismiss ──
+    // kind: item | client_details | client_match. For items, choice says which
+    // price was used (last | usual), so each item learns which one to offer.
+    `CREATE TABLE IF NOT EXISTS suggestion_feedback (
+        id          SERIAL PRIMARY KEY,
+        company_id  INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+        user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        kind        VARCHAR(20)  NOT NULL,
+        key         VARCHAR(200) NOT NULL,
+        choice      VARCHAR(20),
+        action      VARCHAR(10)  NOT NULL CHECK (action IN ('picked', 'dismissed')),
+        created_at  TIMESTAMP    NOT NULL DEFAULT NOW()
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_suggestion_feedback ON suggestion_feedback (company_id, kind, key)`,
+
+    // ── Compliance alerts already sent (one per document, kind and deadline) ──
+    `CREATE TABLE IF NOT EXISTS compliance_alerts (
+        id          SERIAL PRIMARY KEY,
+        company_id  INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+        invoice_id  INTEGER REFERENCES invoices(id) ON DELETE CASCADE,
+        kind        VARCHAR(40)  NOT NULL,
+        ref         VARCHAR(80)  NOT NULL DEFAULT '',
+        sent_at     TIMESTAMP    NOT NULL DEFAULT NOW(),
+        UNIQUE (company_id, invoice_id, kind, ref)
+    )`,
+
 ];
 
 const runMigrations = async () => {

@@ -17,8 +17,11 @@ import {
   matchCounterparty, supplierDraftFromReceipt, buyerDraftFromReceipt, SUPPLIER_FIELD_KEYS,
 } from '../../core/einvoice/scenario';
 import { parseAddress } from '../../core/einvoice/address';
-import { calcInvoice, calcLine, NO_TAX_TYPES } from '../../core/einvoice/invoice-calc';
+import { calcInvoice, calcLine, rateForType } from '../../core/einvoice/invoice-calc';
 import { postcodeForCountry } from '../../core/validators/postcodes';
+import { PrecheckPanelComponent } from '../../core/precheck/precheck-panel.component';
+import { ClientMatch, ItemSuggestion, LastClientDetails, SuggestionsService, termsFromNote } from '../../core/services/suggestions.service';
+import { PrecheckFinding, PrecheckResult, PrecheckService } from '../../core/precheck/precheck.service';
 import { TourService } from '../../core/tour/tour.service';
 import { AddClientComponent, ClientPrefill } from '../../clients/add-client.component';
 import SELF_BILLED_REASONS from '../../core/lhdn/self-billed-reasons.json';
@@ -124,7 +127,7 @@ interface ReviewRow {
 @Component({
   selector: 'app-new-invoice',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterModule, AddClientComponent],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterModule, AddClientComponent, PrecheckPanelComponent],
   templateUrl: './invoice-create.component.html',
   styleUrls: ['./invoice-create.component.css'],
 })
@@ -160,6 +163,15 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   /** What must be fixed before the invoice can go for approval, from the server's check. */
   saveIssues     = signal<string[]>([]);
   private readonly location = inject(Location);
+  private readonly precheckSvc = inject(PrecheckService);
+  /** The pre-submission check's last result for this document. */
+  precheck       = signal<PrecheckResult | null>(null);
+  checking       = signal(false);
+  /** Checked with only warnings or suggestions left: waiting for "Create anyway". */
+  awaitingConfirm = signal(false);
+  /** This invoice was first saved (as a draft) on this page, so it is still being created. */
+  createdHere    = signal(false);
+  precheckError  = signal('');
   loadingInvoice = signal(false);
   rejectionReason = signal<string | null>(null);
  
@@ -263,7 +275,13 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
         this.spy();
       };
       target.addEventListener('scroll', onScroll, { passive: true });
+      // Any scroll (the page, or the items table sideways) or resize moves the
+      // item suggestions with their line.
+      document.addEventListener('scroll', this.followItemSug, { passive: true, capture: true });
+      window.addEventListener('resize', this.followItemSug, { passive: true });
       this.destroyRef.onDestroy(() => {
+        document.removeEventListener('scroll', this.followItemSug, { capture: true });
+        window.removeEventListener('resize', this.followItemSug);
         target.removeEventListener('scroll', onScroll);
         clearTimeout(this.navTimer);
       });
@@ -478,12 +496,15 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
               discount:    discount?.amount || 0,
               taxType:     taxLine?.tax_type_code || '01',
               taxPercent:  taxLine?.tax_percent   || 0,
+              taxExemptionReason: taxLine?.tax_exemption_reason || '',
             });
           }
           const docDiscount = inv.doc_allowance_charges?.find((ac: any) => !ac.charge_indicator);
           const docCharge   = inv.doc_allowance_charges?.find((ac: any) =>  ac.charge_indicator);
-          if (docDiscount) this.form.patchValue({ discountAmount: docDiscount.amount });
-          if (docCharge)   this.form.patchValue({ chargeAmount:   docCharge.amount });
+          if (docDiscount) this.form.patchValue({ discountAmount: docDiscount.amount, discountReason: docDiscount.reason || '' });
+          if (docCharge)   this.form.patchValue({ chargeAmount:   docCharge.amount, chargeReason: docCharge.reason || '' });
+          // Show the discount and charge section when the invoice has either.
+          if (docDiscount || docCharge) this.form.patchValue({ showChargeDiscount: true });
           if (inv.shipping) {
             this.form.patchValue({
               showShipping:     true,
@@ -501,7 +522,20 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
               shippingCountry:  inv.shipping.country_code    || 'MYS',
             });
           }
-          if (inv.payment)  this.form.patchValue({ showPaymentInfo: true });
+          if (inv.payment) {
+            // Load what was saved, so saving an edit keeps it (the form's
+            // defaults used to replace the invoice's payment details).
+            const p: any = inv.payment;
+            this.form.patchValue({
+              showPaymentInfo: true,
+              paymentMode:     p.payment_mode_code || '03',
+              payeeAccountNo:  p.payee_account_no  || '',
+              ...(termsFromNote(p.payment_terms_note) ?? {}),
+              prepaymentRefId: p.prepayment_ref_id || '',
+              prepaidAmount:   Number(p.prepayment_amount) ? String(p.prepayment_amount) : '',
+              prepaidDate:     p.prepayment_date?.slice?.(0, 10) || '',
+            });
+          }
         },
         error: () => { this.loadingInvoice.set(false); this.error.set('Failed to load invoice.'); },
       });
@@ -597,6 +631,208 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       clientPhone: client.phone || '', clientEmail: client.email || '',
       clientAddress: addr,
     });
+    this.loadLastDetails(id);
+  }
+
+  // ── Suggestions from past invoices ───────────────────────────────
+  private readonly suggest = inject(SuggestionsService);
+
+  /** The last invoice to the chosen client, offered as a starting point. */
+  lastDetails = signal<LastClientDetails | null>(null);
+
+  private loadLastDetails(clientId: number) {
+    this.lastDetails.set(null);
+    if (this.editMode()) return;                 // an existing invoice keeps its own details
+    this.suggest.lastForClient(clientId, this.form.get('typeCode')?.value || '01').subscribe({
+      next: (d) => {
+        if (Number(this.form.get('clientId')?.value) !== clientId || !d) return;
+        if (this.lastDetailsLines(d).length) this.lastDetails.set(d);
+      },
+      error: () => {},
+    });
+  }
+
+  /** What the banner lists: only details that differ from the form now. */
+  lastDetailsLines(d: LastClientDetails | null = this.lastDetails()): string[] {
+    if (!d) return [];
+    const f = this.form.getRawValue();
+    const out: string[] = [];
+    if (d.payment?.mode && (d.payment.mode !== f.paymentMode || !f.showPaymentInfo)) {
+      out.push(`Payment by ${this.lhdn.paymentModes.find((m) => m.Code === d.payment!.mode)?.Description || d.payment.mode}`);
+    }
+    if (d.payment?.termsNote && (!f.showPaymentInfo || termsFromNote(d.payment.termsNote)?.paymentDays !== Number(f.paymentDays))) {
+      out.push(d.payment.termsNote.startsWith('[') ? 'Several payment terms' : d.payment.termsNote);
+    }
+    if (d.payment?.payeeAccountNo && d.payment.payeeAccountNo !== f.payeeAccountNo) out.push(`Account ${d.payment.payeeAccountNo}`);
+    if (d.currency && d.currency !== f.currency) out.push(`Currency ${d.currency}`);
+    if (d.shipping?.addLine1 && d.shipping.addLine1 !== f.shippingAddLine1) {
+      out.push(`Delivered to ${[d.shipping.recipientName, d.shipping.addLine1, d.shipping.city].filter(Boolean).join(', ')}`);
+    }
+    return out;
+  }
+
+  /** Fills in the last invoice's details, leaving anything the user changed. */
+  useLastDetails() {
+    const d = this.lastDetails();
+    if (!d) return;
+    const untouched = (name: string) => !this.form.get(name)?.dirty;
+    const set: Record<string, any> = {};
+    const put = (name: string, value: any) => { if (value !== null && value !== undefined && untouched(name)) set[name] = value; };
+    if (d.payment) {
+      set['showPaymentInfo'] = true;
+      put('paymentMode', d.payment.mode);
+      put('payeeAccountNo', d.payment.payeeAccountNo);
+      const terms = termsFromNote(d.payment.termsNote);
+      if (terms) { put('paymentTermType', terms.paymentTermType); put('paymentDays', terms.paymentDays); }
+    }
+    if (d.shipping) {
+      set['showShipping'] = true;
+      put('recipientName', d.shipping.recipientName); put('recipientTin', d.shipping.recipientTin);
+      put('recipientBrn', d.shipping.recipientBrn);
+      put('shippingAddLine1', d.shipping.addLine1); put('shippingAddLine2', d.shipping.addLine2);
+      put('shippingAddLine3', d.shipping.addLine3); put('shippingCity', d.shipping.city);
+      put('shippingState', d.shipping.state); put('shippingPostcode', d.shipping.postcode);
+      put('shippingCountry', d.shipping.countryCode || 'MYS');
+    }
+    const currencyChanges = d.currency && untouched('currency') && d.currency !== this.form.get('currency')?.value;
+    if (currencyChanges) set['currency'] = d.currency;
+    this.form.patchValue(set);
+    if (currencyChanges && d.currency !== 'MYR') this.refreshRate();
+    this.suggest.feedback('client_details', String(this.form.get('clientId')?.value), 'picked');
+    this.lastDetails.set(null);
+  }
+
+  dismissLastDetails() {
+    this.suggest.feedback('client_details', String(this.form.get('clientId')?.value), 'dismissed');
+    this.lastDetails.set(null);
+  }
+
+  /** A saved client the receipt's name probably means, when no exact match was found. */
+  clientGuess = signal<ClientMatch | null>(null);
+
+  private guessClient(name: string, tin?: string | null, regNo?: string | null) {
+    this.clientGuess.set(null);
+    if (!name && !tin && !regNo) return;
+    this.suggest.matchClient({ name, tin: tin || undefined, regNo: regNo || undefined }).subscribe({
+      next: (m) => {
+        if (this.form.get('clientId')?.value) return;
+        const best = m.find((x) => this.clientOptions().some((c) => c.id === x.id));
+        this.clientGuess.set(best ?? null);
+      },
+      error: () => {},
+    });
+  }
+
+  useClientGuess() {
+    const g = this.clientGuess();
+    if (!g) return;
+    this.suggest.feedback('client_match', this.unmatchedName() || g.name, 'picked', g.reason);
+    this.clientGuess.set(null);
+    this.unmatchedName.set('');
+    this.selectClient(g.id);
+  }
+
+  dismissClientGuess() {
+    const g = this.clientGuess();
+    if (g) this.suggest.feedback('client_match', this.unmatchedName() || g.name, 'dismissed', g.reason);
+    this.clientGuess.set(null);
+  }
+
+  // Item names: past items like what is being typed.
+  itemSug = signal<{ row: number; items: ItemSuggestion[]; top: number; left: number; width: number } | null>(null);
+  itemSugActive = signal(0);
+  private itemSugTimer: ReturnType<typeof setTimeout> | null = null;
+  private itemSugRun = 0;
+
+  onItemNameInput(i: number, ev: Event) {
+    const input = ev.target as HTMLInputElement;
+    const q = input.value.trim();
+    if (this.itemSugTimer) clearTimeout(this.itemSugTimer);
+    if (q.length < 2) { this.itemSug.set(null); return; }
+    this.itemSugTimer = setTimeout(() => {
+      const run = ++this.itemSugRun;
+      this.suggest.items(q, this.form.get('currency')?.value || 'MYR').subscribe({
+        next: (r) => {
+          if (run !== this.itemSugRun || document.activeElement !== input) return;
+          const items = r.items.filter((s) => s.description.trim().toLowerCase() !== q.toLowerCase() || s.uses > 0);
+          if (!items.length) { this.itemSug.set(null); return; }
+          this.itemSugInput = input;
+          const box = input.getBoundingClientRect();
+          this.itemSug.set({ row: i, items, top: box.bottom + 4, left: box.left, width: Math.max(box.width, 380) });
+          this.itemSugActive.set(0);
+        },
+        error: () => this.itemSug.set(null),
+      });
+    }, 300);
+  }
+
+  /** The item name box the suggestions belong to, so they can follow it. */
+  private itemSugInput: HTMLInputElement | null = null;
+
+  /** Keeps the suggestions under their item name while the page or table scrolls; closes them once it is out of sight. */
+  private followItemSug = () => {
+    const s = this.itemSug();
+    const input = this.itemSugInput;
+    if (!s || !input) return;
+    const box = input.getBoundingClientRect();
+    if (box.bottom < 0 || box.top > window.innerHeight || !input.isConnected) { this.itemSug.set(null); return; }
+    this.itemSug.set({ ...s, top: box.bottom + 4, left: box.left });
+  };
+
+  /** "Others · Piece · Sales Tax 6% · invoiced twice, last on 14 Dec 2026" */
+  itemSugMeta(it: ItemSuggestion): string {
+    const parts: string[] = [];
+    if (it.classifCode) parts.push(this.lhdn.getClassification(it.classifCode));
+    if (it.uom) {
+      const u = this.lhdn.getUom(it.uom);
+      parts.push(u === 'one' ? 'unit' : u);   // C62 is "one" in LHDN's list
+    }
+    if (it.taxType) {
+      const t = this.lhdn.getTaxType(it.taxType);
+      parts.push(it.taxPercent ? `${t} ${it.taxPercent}%` : t);
+    }
+    const times = it.uses === 1 ? 'once' : it.uses === 2 ? 'twice' : `${it.uses} times`;
+    const when = it.lastUsed ? new Date(it.lastUsed).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    parts.push(`invoiced ${times}${when ? ', last on ' + when : ''}`);
+    return parts.join(' · ');
+  }
+
+  /** "RM 3.00", or "USD 3.00" on an invoice in another currency. */
+  money(n: number): string {
+    const cur = this.form.get('currency')?.value || 'MYR';
+    const v = Number(n || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return cur === 'MYR' ? `RM ${v}` : `${cur} ${v}`;
+  }
+
+  onItemNameKeydown(ev: KeyboardEvent) {
+    const s = this.itemSug();
+    if (!s) return;
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); this.itemSugActive.set((this.itemSugActive() + 1) % s.items.length); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); this.itemSugActive.set((this.itemSugActive() - 1 + s.items.length) % s.items.length); }
+    else if (ev.key === 'Enter') { ev.preventDefault(); this.pickItem(s.items[this.itemSugActive()]); }
+    else if (ev.key === 'Escape') { this.itemSug.set(null); }
+  }
+
+  closeItemSug() {
+    setTimeout(() => this.itemSug.set(null), 150);   // after a click on a suggestion lands
+  }
+
+  /** Fills the line from a past item, with the price users of this company prefer for it (or the one clicked). */
+  pickItem(s: ItemSuggestion, price: 'last' | 'usual' = s.preferredPrice) {
+    const open = this.itemSug();
+    if (!open) return;
+    const row = this.items.at(open.row);
+    if (!row) return;
+    row.patchValue({
+      itemName: s.description,
+      ...(s.uom ? { uom: s.uom } : {}),
+      ...(s.classifCode ? { classifCode: s.classifCode } : {}),
+      ...(s.taxType ? { taxType: s.taxType } : {}),
+      ...(s.taxPercent !== null ? { taxPercent: s.taxPercent } : {}),
+      unitPrice: price === 'usual' ? s.usualPrice : s.lastPrice,
+    });
+    this.suggest.feedback('item', s.key, 'picked', price);
+    this.itemSug.set(null);
   }
  
   clearClientFields() {
@@ -632,6 +868,14 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   }
 
   closeClientPanel() { this.clientPanelOpen.set(false); }
+
+  /** The Add Client panel found the client already exists; use that one. */
+  onUseExistingClient(c: { id: number; name: string }) {
+    this.closeClientPanel();
+    this.unmatchedName.set('');
+    this.clientGuess.set(null);
+    this.selectClient(c.id);
+  }
 
   onClientSaved(c: { id: number; name: string }) {
     this.clientPanelOpen.set(false);
@@ -726,7 +970,7 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
           if (this.items.length > 0) {
             this.items.at(0).patchValue({
               taxType:    s.defaultTaxType || '01',
-              taxPercent: s.defaultTaxRate ?? 6,
+              taxPercent: s.defaultTaxRate ?? 10,
             });
           }
           this.invoiceSettings.set(s);
@@ -765,11 +1009,14 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       // positiveNumber also rejects scientific notation, which LHDN no longer
       // accepts in amount fields.
       unitPrice: [0, [Validators.required, positiveNumber(true)]],
-      uom: ['Unit'],
+      uom: ['C62'],   // C62 = one (unit); the list holds LHDN codes
       quantity: [1, [Validators.required, positiveNumber()]],
       discount: [0],
-      taxType: ['01'],
-      taxPercent: [6],
+      // A new line starts with the company's default tax (Invoice Defaults).
+      taxType: [this.invoiceSettings()?.defaultTaxType || '01'],
+      taxPercent: [this.invoiceSettings()?.defaultTaxRate ?? 10],
+      // Required only for an exempt (E) line; see the taxType subscription.
+      taxExemptionReason: [''],
       amount: [{ value: 0, disabled: true }],
       lineTotal: [{ value: 0, disabled: true }],
       // Index of the receipt line this row was read from (null if typed in),
@@ -791,10 +1038,18 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     ['quantity','unitPrice','discount','taxType','taxPercent'].forEach(f =>
       item.get(f)?.valueChanges.subscribe(recalc)
     );
-    // Exempt and not-applicable lines carry no tax, so their rate is 0.
+    // Exempt and not-applicable lines carry no tax, so their rate is 0. A
+    // sales or service tax line whose rate does not belong to that tax moves
+    // to its usual rate (sales tax 10%, service tax 8%); a rate that fits stays.
     item.get('taxType')?.valueChanges.subscribe((t) => {
-      if (NO_TAX_TYPES.has(String(t)) && +item.get('taxPercent')?.value !== 0)
-        item.get('taxPercent')?.setValue(0);
+      const rate = +item.get('taxPercent')?.value;
+      const next = rateForType(String(t), rate);
+      if (next !== rate) item.get('taxPercent')?.setValue(next);
+      // An exempt line must say why; other lines carry no reason.
+      const reason = item.get('taxExemptionReason');
+      if (String(t) === 'E') reason?.setValidators([Validators.required, Validators.maxLength(300)]);
+      else { reason?.clearValidators(); reason?.setValue('', { emitEvent: false }); }
+      reason?.updateValueAndValidity({ emitEvent: false });
     });
     this.form.get('taxOption')?.valueChanges.subscribe(recalc);
     recalc();
@@ -1626,6 +1881,10 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       this.selectClient(match.id);
     } else {
       this.unmatchedName.set(counterpartyName);
+      // Not an exact match; the ai-service may still recognise the name
+      // written differently, or the TIN / registration number.
+      const buying = this.isSelfBilled();
+      this.guessClient(counterpartyName, buying ? parties?.supplierTin : null, buying ? parties?.supplierRegNo : null);
     }
 
     this.syncFormValues();
@@ -1754,6 +2013,106 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   classificationConfidenceTitle(c: number): string { return `Classification ${c}% confident`; }
  
   // ── Nav helpers ───────────────────────────────────────────────────
+  // ── Pre-submission check ─────────────────────────────────────────
+  /**
+   * Saves the form as a draft (staying on the page) and runs the check on it.
+   * Like a draft, it needs a client and an invoice number first.
+   */
+  checkInvoice(andSend = false) {
+    const cid = this.form.get('clientId');
+    const inv = this.form.get('invoiceNumber');
+    if (!cid?.value) { cid?.markAsTouched(); this.error.set(this.noClientMessage('check the invoice')); this.scrollTo('billing'); return; }
+    if (!inv?.value) { inv?.markAsTouched(); this.error.set('Enter an invoice number in General Info, then check again.'); this.scrollTo('general'); return; }
+    this.error.set('');
+    this.saveIssues.set([]);
+    this.checking.set(true);
+    this.awaitingConfirm.set(false);
+    this.precheckError.set('');
+    const payload = this.buildPayload(true);
+    const request$ = this.editMode()
+      ? this.invoiceSvc.updateInvoice(this.editId()!, payload)
+      : this.invoiceSvc.createInvoice(payload);
+    request$.subscribe({
+      next: (saved: any) => {
+        const id = saved?.id ?? this.editId();
+        if (id && !this.editMode()) {
+          this.editMode.set(true);
+          this.editId.set(id);
+          this.createdHere.set(true);
+          this.location.replaceState(`/invoices/${id}/edit`);   // saved as a draft; keep editing it
+        }
+        this.form.markAsPristine();
+        this.runPrecheck(id, andSend);
+      },
+      error: (e: any) => {
+        this.checking.set(false);
+        if (e.status === 409) {
+          this.numberConflict.set(true);
+          this.error.set('Invoice number already exists. Please refresh and try again.');
+          return;
+        }
+        this.precheckError.set(e.error?.message || 'The invoice could not be saved for checking.');
+      },
+    });
+  }
+
+  /**
+   * Runs the check on the saved draft. With `andSend` (Create Invoice):
+   *   nothing found              → sent for approval straight away;
+   *   problems that must be fixed → the panel, and it stays a draft;
+   *   only warnings / suggestions → the panel, with "Create anyway".
+   * If the check itself cannot run, the invoice is still sent: the server
+   * checks LHDN's rules again before accepting it.
+   */
+  private runPrecheck(id: number | null | undefined, andSend = false) {
+    if (!id) { this.checking.set(false); return; }
+    this.checking.set(true);
+    this.precheckError.set('');
+    this.precheckSvc.check(id).subscribe({
+      next: (r) => {
+        this.precheck.set(r);
+        this.checking.set(false);
+        const { errors, warnings, tips } = r.summary;
+        if (andSend && !errors && !warnings && !tips) { this.precheck.set(null); this.postInvoice(false); return; }
+        if (andSend && errors) {
+          this.error.set(`Saved as a draft. ${errors === 1 ? 'One problem needs' : `${errors} problems need`} fixing before it can be sent for approval; see the pre-submission check below.`);
+        }
+        this.awaitingConfirm.set(andSend && !errors);
+        setTimeout(() => document.getElementById('sec-precheck')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      },
+      error: (e) => {
+        this.checking.set(false);
+        if (andSend) { this.postInvoice(false); return; }
+        this.precheckError.set(e?.error?.message || 'The check could not run. Try again.');
+      },
+    });
+  }
+
+  /** Puts a finding's suggested values into the form. */
+  applyFinding(f: PrecheckFinding) {
+    if (f.fix?.type !== 'form') return;
+    for (const c of f.fix.changes) {
+      const ctl = this.form.get(c.control);
+      if (!ctl) continue;
+      ctl.setValue(c.value);
+      ctl.markAsDirty();
+    }
+  }
+
+  /** Scrolls to where a finding is, and briefly marks the line. */
+  showFinding(f: PrecheckFinding) {
+    if (f.section === 'company') return;
+    this.scrollTo(f.section);
+    if (f.line === undefined) return;
+    setTimeout(() => {
+      const row = document.querySelectorAll('#sec-items tbody tr')[f.line!] as HTMLElement | undefined;
+      if (!row) return;
+      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      row.classList.add('row-flash');
+      setTimeout(() => row.classList.remove('row-flash'), 2200);
+    }, 450);
+  }
+
   scrollTo(section: string) {
     this.activeSection.set(section);
     this.navScrolling = true;
@@ -1799,6 +2158,10 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       if (this.form.get('clientId')?.invalid) this.error.set(this.noClientMessage('create the invoice'));
       else if (this.form.get('selfBilledReason')?.invalid) this.error.set('Choose why the seller cannot issue the e-Invoice.');
       else if (this.form.get('shippingPostcode')?.invalid) this.error.set(`Shipping address: ${this.form.get('shippingPostcode')?.errors?.['lhdn']}.`);
+      else if (this.items.controls.some((c) => c.get('taxExemptionReason')?.invalid)) {
+        this.error.set('Give the reason for each tax-exempt line.');
+        this.scrollTo('items'); return;
+      }
       else this.error.set('Some required fields are missing. They are marked in red.');
       this.scrollTo('billing'); return;
     }
@@ -1808,6 +2171,15 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       this.saveIssues.set(problems);
       this.scrollTo('items'); return;
     }
+    // Checked already, only warnings or suggestions were left, and nothing
+    // changed since: pressing the button again means "send it as it is".
+    if (this.awaitingConfirm() && this.form.pristine) { this.proceedAnyway(); return; }
+    this.checkInvoice(true);
+  }
+
+  /** Sends the invoice for approval despite the check's warnings or suggestions. */
+  proceedAnyway() {
+    this.awaitingConfirm.set(false);
     this.postInvoice(false);
   }
 
@@ -1815,6 +2187,15 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     this.saving.set(true);
     this.error.set('');
     this.saveIssues.set([]);
+    const payload = this.buildPayload(saveAsDraft);
+    const request$ = this.editMode()
+      ? this.invoiceSvc.updateInvoice(this.editId()!, payload)
+      : this.invoiceSvc.createInvoice(payload);
+    this.handleSave(request$);
+  }
+
+  /** The request body for create and update, from the form. */
+  private buildPayload(saveAsDraft: boolean): any {
     const f = this.form.getRawValue();
 
     const payload: any = {
@@ -1856,6 +2237,7 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
         unitPrice:   it.unitPrice,   uom:         it.uom,
         quantity:    it.quantity,    discount:    it.discount || 0,
         taxType:     it.taxType,     taxPercent:  it.taxPercent,
+        taxExemptionReason: it.taxType === 'E' ? (it.taxExemptionReason || '').trim() || undefined : undefined,
       })),
     };
     if (f.showShipping) {
@@ -1910,10 +2292,10 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       }));
     }
 
-    const request$ = this.editMode()
-      ? this.invoiceSvc.updateInvoice(this.editId()!, payload)
-      : this.invoiceSvc.createInvoice(payload);
+    return payload;
+  }
 
+  private handleSave(request$: import('rxjs').Observable<any>) {
     request$.subscribe({
       next: (saved: any) => {
         this.saving.set(false);
@@ -1935,8 +2317,8 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
             this.location.replaceState(`/invoices/${draft.id}/edit`);   // the URL only; the form stays as it is
           }
           const errors = (e.error.data.errors ?? []) as { message: string }[];
-          this.error.set(`Saved as a draft. Fix ${errors.length === 1 ? 'this' : `these ${errors.length}`} before it can be sent for approval:`);
-          this.saveIssues.set(errors.map((x) => x.message));
+          this.error.set(`Saved as a draft. ${errors.length === 1 ? 'One problem needs' : `${errors.length} problems need`} fixing before it can be sent for approval; see the pre-submission check below.`);
+          this.runPrecheck(draft?.id ?? this.editId());
           return;
         }
         if (e.status === 409) {

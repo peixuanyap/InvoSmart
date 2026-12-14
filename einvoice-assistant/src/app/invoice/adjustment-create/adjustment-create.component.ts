@@ -15,7 +15,7 @@ import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
 import { TourService } from '../../core/tour/tour.service';
 import { InvoiceService, LhdnWindow } from '../../core/services/invoice.service';
 import { AuthService } from '../../core/services/auth.service';
-import { calcInvoice, calcLine, NO_TAX_TYPES } from '../../core/einvoice/invoice-calc';
+import { calcInvoice, calcLine, rateForType } from '../../core/einvoice/invoice-calc';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -402,6 +402,7 @@ export class AdjustmentCreateComponent implements OnInit {
               discount: discount?.amount || 0,
               taxType: taxLine?.tax_type_code || '01',
               taxPercent: taxLine?.tax_percent || 0,
+              taxExemptionReason: taxLine?.tax_exemption_reason || '',
             });
           }
           this.syncFv();
@@ -606,7 +607,9 @@ export class AdjustmentCreateComponent implements OnInit {
         quantity: [1, [Validators.required, Validators.min(0.0001)]],
         discount: [0],
         taxType: ['01'],
-        taxPercent: [6],
+        taxPercent: [10],
+        // Required only for an exempt (E) line; see the taxType subscription.
+        taxExemptionReason: [''],
         amount: [{ value: 0, disabled: true }],
         lineTotal: [{ value: 0, disabled: true }],
       }),
@@ -624,9 +627,17 @@ export class AdjustmentCreateComponent implements OnInit {
     ['quantity', 'unitPrice', 'discount', 'taxPercent', 'taxType'].forEach((f) =>
       item.get(f)?.valueChanges.subscribe(recalc),
     );
-    // Exempt and not-applicable lines carry no tax, so their rate is 0.
+    // Exempt and not-applicable lines carry no tax, so their rate is 0; a
+    // sales or service tax line moves to a rate that belongs to it. An exempt
+    // line must also say why.
     item.get('taxType')?.valueChanges.subscribe((t) => {
-      if (NO_TAX_TYPES.has(String(t)) && +item.get('taxPercent')?.value !== 0) item.get('taxPercent')?.setValue(0);
+      const rate = +item.get('taxPercent')?.value;
+      const next = rateForType(String(t), rate);
+      if (next !== rate) item.get('taxPercent')?.setValue(next);
+      const reason = item.get('taxExemptionReason');
+      if (String(t) === 'E') reason?.setValidators([Validators.required, Validators.maxLength(300)]);
+      else { reason?.clearValidators(); reason?.setValue('', { emitEvent: false }); }
+      reason?.updateValueAndValidity({ emitEvent: false });
     });
     this.form.get('taxOption')?.valueChanges.subscribe(recalc);
     recalc();
@@ -727,6 +738,11 @@ export class AdjustmentCreateComponent implements OnInit {
       return;
     }
     if (this.form.invalid) {
+      if (this.items.controls.some((c) => c.get('taxExemptionReason')?.invalid)) {
+        this.error.set('Give the reason for each tax-exempt line.');
+        this.scrollTo('items');
+        return;
+      }
       this.error.set(!this.f('origInvoiceId')?.value && !this.editMode()
         ? 'Choose the invoice this document adjusts, under Original invoice.'
         : 'Some required fields are missing. They are marked in red.');
@@ -796,6 +812,7 @@ export class AdjustmentCreateComponent implements OnInit {
         discount: it.discount || 0,
         taxType: it.taxType,
         taxPercent: it.taxPercent,
+        taxExemptionReason: it.taxType === 'E' ? (it.taxExemptionReason || '').trim() || undefined : undefined,
       })),
     };
 

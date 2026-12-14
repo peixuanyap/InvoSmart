@@ -4,6 +4,7 @@
 
 import { runConsolidationReminders } from './consolidationReminders.js';
 import { runVerdictSync, runDocumentSync } from './lhdnStatusSync.js';
+import { runComplianceAlerts } from './complianceAlerts.js';
 
 const MINUTE = 60 * 1000;
 export const VERDICT_SYNC_MINUTES = 2;
@@ -26,6 +27,10 @@ export const startBackgroundJobs = () => {
   // minutes, two calls per connected company (sent and received).
   const verdicts = safely('lhdnVerdictSync', runVerdictSync);
   const documents = safely('lhdnDocumentSync', runDocumentSync);
+  // LHDN deadlines (72-hour issue limit, cancel window, certificate expiry): hourly.
+  const compliance = safely('complianceAlerts', runComplianceAlerts);
+  setTimeout(compliance, 3 * MINUTE);
+  setInterval(compliance, 60 * MINUTE).unref();
   setTimeout(reminders, MINUTE);
   setTimeout(verdicts, MINUTE);
   setTimeout(documents, 2 * MINUTE);

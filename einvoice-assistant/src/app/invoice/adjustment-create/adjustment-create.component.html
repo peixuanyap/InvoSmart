@@ -519,6 +519,19 @@
                       </button>
                     </td>
                   </tr>
+                  <!-- LHDN needs the reason for an exempt (E) line -->
+                  @if (item.get('taxType')?.value === 'E') {
+                    <tr class="exempt-row" [formGroupName]="i">
+                      <td colspan="11">
+                        <label class="exempt-field">
+                          <span class="exempt-label">Reason for tax exemption <span class="req">*</span></span>
+                          <input formControlName="taxExemptionReason" type="text" maxlength="300" class="tbl-input"
+                                 [class.field-invalid]="item.get('taxExemptionReason')?.invalid && item.get('taxExemptionReason')?.touched"
+                                 placeholder="e.g. Exempted under the Sales Tax (Goods Exempted From Tax) Order 2022" />
+                        </label>
+                      </td>
+                    </tr>
+                  }
                 }
               </tbody>
             </table>

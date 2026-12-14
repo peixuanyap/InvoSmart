@@ -88,7 +88,7 @@ export const startStack = async () => {
     if (server.exitCode !== null) throw new Error(`The backend stopped while starting:\n${output.join("").slice(-3000)}`);
     try {
       await fetch(`${api}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-      const { rows } = await db.query(`SELECT to_regclass('public.ownership_transfers') AS t`);
+      const { rows } = await db.query(`SELECT to_regclass('public.compliance_alerts') AS t`);
       if (rows[0].t) break;
     } catch { /* not up yet */ }
     if (Date.now() > deadline) throw new Error(`The backend did not start within 90 s:\n${output.join("").slice(-3000)}`);

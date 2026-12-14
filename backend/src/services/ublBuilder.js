@@ -211,6 +211,32 @@ const buildParty = (party, { includeMsic = false } = {}) => ({
   ],
 });
 
+/**
+ * The shipping recipient's TIN and ID. LHDN rejects "NA" as a TIN, so when
+ * none was entered:
+ *  - a foreign recipient gets the general TIN EI00000000020;
+ *  - a Malaysian one with an IC (12 digits) gets EI00000000010 with that IC
+ *    (the only ID LHDN accepts with it outside consolidated e-Invoices);
+ *  - otherwise both are left out: the shipping recipient's TIN and ID are
+ *    optional, and a general TIN with ID "NA" would be rejected.
+ */
+export const deliveryIdentification = (ship) => {
+  const tin = str(ship.recipient_tin);
+  const id = str(ship.recipient_brn);
+  const nric = /^\d{12}$/.test(String(id || '').replace(/-/g, '')) ? String(id).replace(/-/g, '') : null;
+  const foreign = (ship.country_code || 'MYS') !== 'MYS';
+  const ids = (t, idValue, scheme) => ({
+    PartyIdentification: [
+      { ID: leaf(t, { schemeID: 'TIN' }) },
+      { ID: leaf(idValue, { schemeID: scheme }) },
+    ],
+  });
+  if (tin) return ids(tin, id || 'NA', 'BRN');   // as entered, unchanged
+  if (foreign) return ids('EI00000000020', id || 'NA', 'PASSPORT');
+  if (nric) return ids('EI00000000010', nric, 'NRIC');
+  return {};
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Tax
 // ─────────────────────────────────────────────────────────────────────────────
@@ -473,10 +499,7 @@ export const buildUblDocument = (invoice) => {
               {
                 DeliveryParty: [
                   {
-                    PartyIdentification: [
-                      { ID: leaf(str(ship.recipient_tin) || 'NA', { schemeID: 'TIN' }) },
-                      { ID: leaf(str(ship.recipient_brn) || 'NA', { schemeID: 'BRN' }) },
-                    ],
+                    ...deliveryIdentification(ship),
                     PostalAddress: [
                       buildPostalAddress({
                         add1: ship.add_line1,

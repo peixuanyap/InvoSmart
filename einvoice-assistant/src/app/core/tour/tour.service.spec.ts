@@ -79,11 +79,11 @@ describe('TourService', () => {
 
   it('counts only the buttons that are on this page', () => {
     // A validated document: no Edit, Submit, Approve, Submit to LHDN or Cancel.
-    const absent = ['edit', 'submit', 'approve', 'send', 'cancel'].map((b) => `[data-tour="${b}"]`);
+    const absent = ['edit', 'submit', 'approve', 'reject', 'send', 'cancel'].map((b) => `[data-tour="${b}"]`);
     const t = setup('admin', 7, (sel) => !absent.includes(sel) && sel !== '[data-tour="lhdn-reject"]');
     t.start('document-details:validated');
     expect(t.active()!.steps.map((s) => s.title)).toEqual([
-      'Where this document stands', 'Check LHDN Rules', 'LHDN Status', 'The 72-hour window', 'View PDF', 'Download',
+      'Where this document stands', 'Check invoice', 'LHDN Status', 'The 72-hour window', 'View PDF', 'Download',
     ]);
   });
 
@@ -102,5 +102,47 @@ describe('TourService', () => {
     t.onNavigate();
     expect(t.active()).toBeNull();
     expect(t.pageTour()).toBeNull();
+  });
+
+  it('after a tour changes, someone who saw the old one gets only the new steps, once', () => {
+    vi.useFakeTimers();
+    const t = setup('staff', 9);
+    localStorage.setItem('tour.seen.9', JSON.stringify(['invoice-form']));   // saw version 1
+    expect(t.hasSeen('invoice-form')).toBe(false);
+    t.offer('invoice-form');
+    vi.advanceTimersByTime(800);
+    const steps = t.active()!.steps;
+    expect(steps.length).toBeGreaterThan(0);
+    expect(steps.every((s) => (s.since ?? 1) >= 2)).toBe(true);
+    t.end();
+    expect(t.hasSeen('invoice-form')).toBe(true);
+    t.offer('invoice-form');
+    vi.advanceTimersByTime(800);
+    expect(t.active()).toBeNull();
+  });
+
+  it('a new user gets the whole tour, and the ? button always plays all of it', () => {
+    const t = setup('staff', 10);
+    t.start('invoice-form');
+    const all = t.active()!.steps.length;
+    expect(t.active()!.steps.some((s) => !s.since)).toBe(true);
+    t.end();
+    t.start('invoice-form');
+    expect(t.active()!.steps.length).toBe(all);
+  });
+
+  it('waits for an open dialog to close before starting', () => {
+    vi.useFakeTimers();
+    const t = setup('staff', 11);
+    const dlg = document.createElement('div');
+    dlg.className = 'modal-backdrop';
+    document.body.appendChild(dlg);
+    t.offer('invoice-form');
+    vi.advanceTimersByTime(3000);
+    expect(t.active()).toBeNull();
+    dlg.remove();
+    vi.advanceTimersByTime(600);
+    expect(t.active()).not.toBeNull();
+    t.end();
   });
 });

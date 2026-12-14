@@ -809,12 +809,12 @@ select option[value="__add__"] {
   border: 1px solid #e5e7eb; border-radius: 12px; background: #fafafa;
 }
 .cp-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.cp-card-icon { font-size: 18px; color: #7c3aed; }
-.cp-card-name { flex: 1; font-size: 14.5px; color: #111827; }
-.cp-card-edit { font-size: 12.5px; white-space: nowrap; }
+.cp-card-icon { font-size: 1.1rem; color: #7c3aed; }
+.cp-card-name { flex: 1; font-size: 0.9rem; color: #111827; }
+.cp-card-edit { font-size: 0.78rem; white-space: nowrap; }
 .cp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 16px; margin: 0; }
-.cp-grid dt { font-size: 11.5px; color: #6b7280; margin-bottom: 2px; }
-.cp-grid dd { margin: 0; font-size: 13.5px; color: #111827; overflow-wrap: anywhere; }
+.cp-grid dt { font-size: 0.72rem; color: #6b7280; margin-bottom: 2px; }
+.cp-grid dd { margin: 0; font-size: 0.83rem; color: #111827; overflow-wrap: anywhere; }
 .cp-wide { grid-column: 1 / -1; }
 
 /* ── Add Client side panel ── */
@@ -1059,3 +1059,65 @@ select option[value="__add__"] {
 @media (prefers-reduced-motion: reduce) { .hint-tip-text { transition: none; } }
 
 .field-error-sm { font-size: 0.72rem; line-height: 1.35; }
+
+/* ── Pre-submission check ── */
+.precheck-wrap { width: 100%; margin-bottom: 16px; scroll-margin-top: 80px; }
+#sec-items tbody tr.row-flash td { background: #fef9c3; transition: background 0.3s ease; }
+@media (prefers-reduced-motion: reduce) { #sec-items tbody tr.row-flash td { transition: none; } }
+
+/* ── Suggestions from past invoices ── */
+.sg-box {
+  margin: -4px 0 16px; padding: 12px 14px;
+  border: 1px solid #e5e7eb; border-radius: 8px; background: #ffffff;
+  font-size: 0.83rem; color: #374151;
+}
+.sg-text { margin: 0; line-height: 1.5; }
+.sg-text strong { color: #111827; }
+.sg-why { color: #6b7280; }
+.sg-list { margin: 6px 0 0; padding-left: 18px; line-height: 1.55; }
+.sg-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; }
+.sg-btn {
+  height: 30px; padding: 0 12px; background: #ffffff; color: #1f2937;
+  border: 1px solid #d1d5db; border-radius: 6px; font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer;
+}
+.sg-btn:hover { border-color: #6b7280; }
+.sg-link {
+  padding: 0; border: none; background: none; font: inherit; font-size: 0.78rem; color: #4b5563;
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
+.sg-link:hover { color: #111827; }
+.sg-note { margin: 6px 0 0; font-size: 0.74rem; color: #9ca3af; }
+.sg-btn:focus-visible, .sg-link:focus-visible { outline: 2px solid #7c3aed; outline-offset: 2px; }
+
+/* Item suggestions under the item name */
+.isg {
+  position: fixed; z-index: 60; max-width: calc(100vw - 16px);
+  background: #ffffff; border: 1px solid #d1d5db; border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12); padding: 4px 0; font-size: 0.8rem;
+}
+.isg-head { margin: 4px 12px 4px; font-size: 0.72rem; color: #9ca3af; }
+.isg-row { display: flex; align-items: center; gap: 12px; padding: 7px 12px; cursor: pointer; }
+.isg-row.is-active { background: #f3f4f6; }
+.isg-main { flex: 1; min-width: 0; }
+.isg-name { display: block; color: #111827; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.isg-meta { display: block; color: #6b7280; font-size: 0.72rem; }
+.isg-prices { display: flex; gap: 6px; flex-shrink: 0; }
+.isg-price {
+  padding: 3px 8px; border: 1px solid #e5e7eb; border-radius: 6px; background: #ffffff;
+  font: inherit; font-size: 0.76rem; color: #374151; cursor: pointer; white-space: nowrap;
+}
+.isg-price small { color: #6b7280; font-size: 0.68rem; font-weight: 400; margin-right: 2px; }
+.isg-price.is-pref { border-color: #9ca3af; color: #111827; font-weight: 600; }
+.isg-price:hover { border-color: #6b7280; }
+
+/* An info icon beside a tick box (e.g. "Specify billing period"). Its tip
+   opens to the right, since the box sits at the left edge of the card. */
+.toggle-check-row:has(> .hint-tip) { display: flex; align-items: center; gap: 2px; }
+.hint-tip-start .hint-tip-text { right: auto; left: -8px; }
+.hint-tip-start .hint-tip-text::after { right: auto; left: 12px; }
+
+/* The exemption reason, on its own row under an exempt (E) line. */
+.items-table tr.exempt-row td { padding-top: 0; }
+.exempt-field { display: flex; align-items: center; gap: 10px; max-width: 760px; }
+.exempt-label { flex: none; font-size: 0.76rem; font-weight: 600; color: var(--gray-700, #374151); }
+.exempt-field .tbl-input { flex: 1; min-width: 0; }

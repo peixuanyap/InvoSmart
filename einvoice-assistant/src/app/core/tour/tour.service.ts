@@ -4,7 +4,7 @@
 // in the top bar replays the tour of the page being shown.
 import { Injectable, inject, signal } from '@angular/core';
 import { AuthService } from '../services/auth.service';
-import { TOURS, TourStep } from './tours';
+import { TOURS, TOUR_VERSIONS, TourStep } from './tours';
 
 /** Lets the tour open the sidebar (a drawer on phones) for sidebar steps. */
 export interface TourNavHooks {
@@ -33,14 +33,23 @@ export class TourService {
     if (this.hasSeen(id) || this.active()) return;
     if (this.pending) clearTimeout(this.pending);
     // Let the page finish drawing before measuring what to highlight.
-    this.pending = setTimeout(() => {
+    // Someone who saw an older version is shown only what changed since.
+    // A dialog open on the page (e.g. "LHDN rejected this document") comes
+    // first: the tour waits until it is closed, so the two never overlap.
+    const tryStart = () => {
       this.pending = null;
-      if (this.pageTour() === id && !this.hasSeen(id)) this.start(id);
-    }, 700);
+      if (this.pageTour() !== id || this.hasSeen(id) || this.active()) return;
+      if (dialogOpen()) { this.pending = setTimeout(tryStart, 500); return; }
+      this.start(id, this.seenVersion(id));
+    };
+    this.pending = setTimeout(tryStart, 700);
   }
 
-  /** Plays a tour now, seen or not (the ? button). */
-  start(id: string) {
+  /**
+   * Plays a tour now, seen or not (the ? button plays all of it).
+   * `after`: only the steps added or changed after that version.
+   */
+  start(id: string, after = 0) {
     // "document-details:validated" uses the "document-details" steps, but is
     // remembered separately, so each stage of a document is explained once.
     const all = TOURS[id] ?? TOURS[id.split(':')[0]];
@@ -55,7 +64,7 @@ export class TourService {
       const sel = typeof s.nav === 'string' ? `[data-tour="group-${s.nav}"]` : s.target;
       return !!document.querySelector(sel);
     };
-    const steps = all.filter((s) => (!s.when || s.when(ctx)) && onPage(s));
+    const steps = all.filter((s) => (!s.when || s.when(ctx)) && onPage(s) && (s.since ?? 1) > after);
     if (!steps.length) return;
     this.direction = 1;
     this.index.set(0);
@@ -106,16 +115,38 @@ export class TourService {
     }
   }
 
+  /** The tour's current version ("document-details:validated" follows "document-details"). */
+  private version(id: string): number {
+    return TOUR_VERSIONS[id.split(':')[0]] ?? 1;
+  }
+
+  /** The newest version of this tour the user has seen; 0 when never. */
+  seenVersion(id: string): number {
+    let v = 0;
+    for (const s of this.seenList()) {
+      if (s === id) v = Math.max(v, 1);                     // seen before tours had versions
+      else if (s.startsWith(id + '@')) v = Math.max(v, Number(s.slice(id.length + 1)) || 0);
+    }
+    return v;
+  }
+
   hasSeen(id: string): boolean {
-    return this.seenList().includes(id);
+    return this.seenVersion(id) >= this.version(id);
   }
 
   private markSeen(id: string) {
     try {
+      const v = this.version(id);
+      const entry = v > 1 ? `${id}@${v}` : id;
       const seen = this.seenList();
-      if (!seen.includes(id)) localStorage.setItem(this.key(), JSON.stringify([...seen, id]));
+      if (!seen.includes(entry)) localStorage.setItem(this.key(), JSON.stringify([...seen, entry]));
     } catch {
       /* private mode: the tour may show again next time */
     }
   }
 }
+
+/** True while a dialog is open over the page. */
+const dialogOpen = (): boolean =>
+  typeof document !== 'undefined' &&
+  document.querySelectorAll('.modal-backdrop, [role="dialog"][aria-modal="true"]').length > 0;

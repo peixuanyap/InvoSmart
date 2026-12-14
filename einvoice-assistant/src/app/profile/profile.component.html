@@ -497,7 +497,7 @@
               </div>
               <div class="ws-field">
                 <label class="ws-label">Default Tax Rate (%)</label>
-                <input formControlName="defaultTaxRate" type="number" min="0" max="100" placeholder="6"
+                <input formControlName="defaultTaxRate" type="number" min="0" max="100" placeholder="10"
                        class="ws-input ws-mono" [attr.readonly]="!isAdmin() || null">
               </div>
             </div>
@@ -525,7 +525,7 @@
         <div class="ws-split-row">
           <div class="ws-split-aside">
             <h2 class="ws-row-title">Submission Policies</h2>
-            <p class="ws-row-desc">Configure automatic MyInvois dispatch, B2C consolidation, and X.509 signing.</p>
+            <p class="ws-row-desc">Sending approved documents to MyInvois automatically, and signing them with your X.509 certificate.</p>
           </div>
           <div class="ws-split-main">
             <div class="ws-policy-list">
@@ -545,31 +545,26 @@
 
               <div class="ws-policy-row">
                 <div>
-                  <div class="ws-policy-name">Consolidated e-Invoice mode</div>
-                  <div class="ws-policy-sub">Allow batching multiple B2C retail receipts into a single monthly submission</div>
-                </div>
-                <button type="button" role="switch" class="ws-switch"
-                        [attr.aria-checked]="!!f3('consolidatedInvoice')?.value"
-                        [class.on]="f3('consolidatedInvoice')?.value"
-                        [disabled]="!isAdmin()"
-                        (click)="isAdmin() && f3('consolidatedInvoice')?.setValue(!f3('consolidatedInvoice')?.value)">
-                  <span></span>
-                </button>
-              </div>
-
-              <div class="ws-policy-row">
-                <div>
                   <div class="ws-policy-name">
                     Cryptographic Digital Signature
                     <span class="ws-schema-chip">v1.1</span>
                   </div>
                   <div class="ws-policy-sub">Sign documents using your configured X.509 certificate before dispatch</div>
+                  @if (isAdmin() && signing(); as sg) {
+                    @if (!sg.ready) {
+                      <div class="ws-policy-lock">
+                        <span>{{ sg.reason }}</span>
+                        <button type="button" class="ws-policy-link" (click)="activeSection.set('lhdn')">Go to MyInvois API</button>
+                      </div>
+                    }
+                  }
                 </div>
                 <button type="button" role="switch" class="ws-switch"
                         [attr.aria-checked]="!!f3('digitalSignature')?.value"
                         [class.on]="f3('digitalSignature')?.value"
-                        [disabled]="!isAdmin()"
-                        (click)="isAdmin() && f3('digitalSignature')?.setValue(!f3('digitalSignature')?.value)">
+                        [disabled]="!isAdmin() || !signing()?.ready"
+                        [title]="signing()?.ready === false ? signing()!.reason : ''"
+                        (click)="isAdmin() && signing()?.ready && f3('digitalSignature')?.setValue(!f3('digitalSignature')?.value)">
                   <span></span>
                 </button>
               </div>

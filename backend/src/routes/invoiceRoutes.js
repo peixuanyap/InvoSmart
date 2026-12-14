@@ -1,4 +1,5 @@
 import express from 'express';
+import { getPrecheck, postPrecheckFeedback, getPrecheckStats, getLhdnHelp } from '../controllers/precheckController.js';
 import { requireAuth, requireAdmin, requireOwner } from '../middlewares/authMiddleware.js';
 import { can, canAny } from '../middlewares/permissionMiddleware.js';
 import { attachPermissions } from '../middlewares/permissionMiddleware.js';
@@ -53,6 +54,8 @@ router.delete('/lhdn-credentials', requireOwner, removeLhdnCredentials);
 router.put('/lhdn-certificate', requireOwner, express.json({ limit: '200kb' }), uploadSigningCertificate);
 router.delete('/lhdn-certificate', requireOwner, removeSigningCertificate);
 router.post('/validate-field', validateSingleField);
+// How users respond to the pre-submission check's findings (admins).
+router.get('/precheck/stats', requireAdmin, getPrecheckStats);
 
 // Read a receipt with the ai-service and return a prefilled draft (nothing is
 // saved). The file is sent as the raw request body; the limit sits just above
@@ -70,6 +73,11 @@ router.get('/', (req, res, next) =>
   getInvoices);
 // A creator may always open their own document; anything else needs history.
 router.get('/:id', canAny(['can_view_history', 'can_upload']), getInvoiceById);
+// Pre-submission check: findings with suggested fixes, and what users did with them.
+router.get('/:id/precheck', canAny(['can_view_history', 'can_upload']), getPrecheck);
+router.post('/:id/precheck/feedback', canAny(['can_view_history', 'can_upload']), postPrecheckFeedback);
+// Plain-language help for LHDN's rejection reasons (table, then the LLM).
+router.get('/:id/lhdn-help', canAny(['can_view_history', 'can_upload']), getLhdnHelp);
 router.post('/', can('can_upload'), createInvoice);
 router.put('/:id', can('can_upload'), updateInvoice);
 router.patch('/:id/lhdn', updateLhdnStatus);

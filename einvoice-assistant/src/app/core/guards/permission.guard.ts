@@ -1,5 +1,6 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
+import { map } from 'rxjs';
 import { PermissionsService, Permissions } from '../services/permissions.service';
 import { AuthService } from '../services/auth.service';
 
@@ -13,11 +14,13 @@ export const permission = (flag: keyof Permissions): CanActivateFn => {
 
     if (!auth.isLoggedIn()) { router.navigate(['/login']); return false; }
 
-    if (perms.can(flag)) return true;
-
-    // Redirect to dashboard with a reason in state so page can show a message
-    router.navigate(['/dashboard'], { state: { permissionDenied: true, required: flag } });
-    return false;
+    // Wait for the permissions when the page was opened directly (refresh,
+    // new tab, link): until they arrive, a staff user would look powerless.
+    return perms.ensureLoaded(auth.currentUser()?.role).pipe(map(() => {
+      if (perms.can(flag)) return true;
+      // Redirect to dashboard with a reason in state so page can show a message
+      return router.createUrlTree(['/dashboard']);
+    }));
   };
 };
 
@@ -31,10 +34,8 @@ export const permissionAny = (flags: Array<keyof Permissions>): CanActivateFn =>
 
     if (!auth.isLoggedIn()) { router.navigate(['/login']); return false; }
 
-    if (perms.canAny(flags)) return true;
-
-    router.navigate(['/dashboard'], { state: { permissionDenied: true } });
-    return false;
+    return perms.ensureLoaded(auth.currentUser()?.role).pipe(map(() =>
+      perms.canAny(flags) ? true : router.createUrlTree(['/dashboard'])));
   };
 };
 
@@ -47,9 +48,7 @@ export const permissionAll = (flags: Array<keyof Permissions>): CanActivateFn =>
 
     if (!auth.isLoggedIn()) { router.navigate(['/login']); return false; }
 
-    if (perms.canAll(flags)) return true;
-
-    router.navigate(['/dashboard'], { state: { permissionDenied: true } });
-    return false;
+    return perms.ensureLoaded(auth.currentUser()?.role).pipe(map(() =>
+      perms.canAll(flags) ? true : router.createUrlTree(['/dashboard'])));
   };
 };

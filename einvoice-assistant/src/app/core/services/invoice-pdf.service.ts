@@ -4,6 +4,7 @@ import { InvoiceDetail } from './invoice.service';
 import pdfMake from 'pdfmake/build/pdfmake';
 import pdfFonts from 'pdfmake/build/vfs_fonts';
 import { formatQuantity } from '../einvoice/quantity';
+import { linesTotal } from '../einvoice/invoice-calc';
 
 (pdfMake as any).vfs = (pdfFonts as any).pdfMake?.vfs ?? (pdfFonts as any).vfs;
 
@@ -166,7 +167,7 @@ export class InvoicePdfService {
   /** "Service tax 8%", "Exempt", or "—". */
   private taxLabel(t: any): string {
     if (!t) return '—';
-    if (t.tax_type_code === 'E') return 'Exempt';
+    if (t.tax_type_code === 'E') return t.tax_exemption_reason ? `Exempt: ${t.tax_exemption_reason}` : 'Exempt';
     if (t.tax_type_code === '06') return 'Not applicable';
     const name = this.lhdn.getTaxType(t.tax_type_code).replace(/\s*\(.*\)\s*$/, '');
     return `${name} ${Number(t.tax_percent)}%`;
@@ -329,7 +330,8 @@ export class InvoicePdfService {
     const totalRows: any[][] = [];
     const row = (k: string, v: string, strong = false) =>
       totalRows.push([{ text: k, bold: strong }, { text: v, alignment: 'right', bold: strong }]);
-    row('Subtotal', m(inv.total_excluding_tax));
+    // Subtotal is the lines, before the invoice discount and charge shown under it.
+    row('Subtotal', m(linesTotal(inv)));
     if (Number(inv.allowance_total_amount) > 0) row('Discount', `−${m(inv.allowance_total_amount)}`);
     if (Number(inv.charge_total_amount) > 0) row('Charges', m(inv.charge_total_amount));
     if (taxGroups.size) {

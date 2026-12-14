@@ -1,0 +1,99 @@
+<section class="pc" aria-labelledby="pc-title">
+  <div class="pc-head">
+    <div>
+      <h2 class="pc-title" id="pc-title">Pre-submission check</h2>
+      @if (loading()) {
+        <p class="pc-sub">Checking…</p>
+      } @else if (result(); as r) {
+        <p class="pc-sub">
+          {{ summary() }}
+          <span class="pc-muted">Checked at {{ r.checkedAt | date: 'h:mm a' }}{{ r.ai.classifier ? '' : '; AI classifier unavailable' }}.</span>
+        </p>
+      }
+    </div>
+    <button type="button" class="pc-btn" (click)="recheck.emit()" [disabled]="loading()">
+      {{ result() ? 'Check again' : 'Check now' }}
+    </button>
+  </div>
+
+  @if (error()) {
+    <p class="pc-error" role="alert">{{ error() }}</p>
+  }
+
+  @if (!loading() && result()) {
+    @if (!visible().length) {
+      <p class="pc-clear">No problems found. Ready to send.</p>
+    }
+
+    <ul class="pc-list">
+      @for (f of visible(); track f.id) {
+        <li class="pc-row" [class.is-done]="isApplied(f)">
+          <span class="pc-sev" [class]="'pc-sev sev-' + f.severity">{{ isApplied(f) ? 'Applied' : label(f) }}</span>
+          <div class="pc-body">
+            <p class="pc-msg"><strong>{{ f.title }}.</strong> {{ f.message }}</p>
+            <p class="pc-from">From {{ sourceLabel(f) }}</p>
+
+            @if (tinState()[f.id]; as t) {
+              <p class="pc-tin" [class.is-ok]="t.ok === true" [class.is-bad]="t.ok === false" role="status">
+                {{ t.busy ? 'Asking LHDN…' : t.text }}
+              </p>
+            }
+
+            @if (isApplied(f)) {
+              <p class="pc-done">Changed in the form. Save, or check again, to confirm.</p>
+            } @else {
+              <div class="pc-actions">
+                @if (f.choices?.length) {
+                  @if (editable()) {
+                    @for (c of f.choices; track c.label) {
+                      <button type="button" class="pc-btn" (click)="onFix(f, c)">{{ c.label }}</button>
+                    }
+                  } @else {
+                    <span class="pc-muted">In the editor: {{ choiceList(f) }}</span>
+                  }
+                } @else if (f.fix; as fix) {
+                  @if (fix.type !== 'form' || editable()) {
+                    <button type="button" class="pc-btn" (click)="onFix(f)" [disabled]="tinState()[f.id]?.busy">{{ fix.label }}</button>
+                  } @else {
+                    <span class="pc-muted">In the editor: {{ fix.label }}</span>
+                  }
+                }
+                @if (canShow(f)) {
+                  <button type="button" class="pc-link" (click)="show.emit(f)">
+                    Go to {{ sectionLabel(f) }}{{ f.line !== undefined ? ((f.lines?.length ?? 0) > 1 ? ', line ' + (f.line + 1) + ' first' : ', line ' + (f.line + 1)) : '' }}
+                  </button>
+                }
+                @if (f.severity !== 'error') {
+                  <button type="button" class="pc-link" (click)="dismiss(f)">Dismiss</button>
+                }
+              </div>
+            }
+          </div>
+        </li>
+      }
+    </ul>
+
+    @if (proceedLabel() && !counts().errors) {
+      <div class="pc-proceed">
+        <p class="pc-muted">Nothing here stops the invoice. Fix what you want, or send it as it is.</p>
+        <button type="button" class="pc-btn pc-btn-main" (click)="proceed.emit()">{{ proceedLabel() }}</button>
+      </div>
+    }
+
+    @if (hidden().length) {
+      <button type="button" class="pc-link pc-more" (click)="showDismissed.set(!showDismissed())" [attr.aria-expanded]="showDismissed()">
+        {{ showDismissed() ? 'Hide' : 'Show' }} {{ hidden().length }} dismissed
+      </button>
+      @if (showDismissed()) {
+        <ul class="pc-list">
+          @for (f of hidden(); track f.id) {
+            <li class="pc-row is-done">
+              <span class="pc-sev">Dismissed</span>
+              <div class="pc-body"><p class="pc-msg"><strong>{{ f.title }}.</strong> {{ f.message }}</p></div>
+            </li>
+          }
+        </ul>
+      }
+    }
+  }
+</section>

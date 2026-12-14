@@ -842,3 +842,10 @@
 }
 .amount-note .material-icons { font-size: 18px; flex-shrink: 0; }
 .amount-note-error { background: #fef2f2; color: #b91c1c; }
+
+/* The exemption reason, on its own row under an exempt (E) line. */
+.items-table tr.exempt-row td { padding-top: 0; }
+.exempt-field { display: flex; align-items: center; gap: 10px; max-width: 760px; }
+.exempt-label { flex: none; font-size: 0.76rem; font-weight: 600; color: var(--gray-700, #374151); }
+.exempt-field .tbl-input { flex: 1; min-width: 0; }
+.field-invalid { border-color: #dc2626 !important; }

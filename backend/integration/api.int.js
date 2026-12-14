@@ -269,6 +269,11 @@ describe("7. Approver rejection, drafts, cancellation and credit notes", () => {
     assert.equal((await call("PATCH", "/company/invoice-settings", tok.ownerA, { defaultCurrency: "MYR", digitalSignature: false, autoValidateLhdn: false })).status, 200);
     assert.equal((await call("PATCH", "/company/invoice-settings", tok.staffA, { defaultCurrency: "USD" })).status, 403);
   });
+  it("the digital signature cannot be turned on without a certificate", async () => {
+    const r = await call("PATCH", "/company/invoice-settings", tok.ownerA, { defaultCurrency: "MYR", digitalSignature: true, autoValidateLhdn: false });
+    assert.equal(r.status, 400);
+    assert.match(r.body.message, /Upload your X\.509 certificate/);
+  });
 });
 
 describe("8. Received documents and the buyer's rejection", () => {
@@ -628,5 +633,183 @@ describe("17. UAT round 1: amounts, checks and approval rules", () => {
     assert.match(r.body.message, /Singapore must be 6 digits/);
     r = await call("POST", "/clients", tok.staffA, { ...sg, postcode: "018956" });
     assert.equal(r.status, 201, JSON.stringify(r.body).slice(0, 300));
+  });
+});
+
+describe("18. Pre-submission check, LHDN explanations and compliance alerts", () => {
+  const line = (over = {}) => ({ itemName: "Consulting service", quantity: 2, unitPrice: 100, classifCode: "022", uom: "C62", taxType: "06", taxPercent: 0, ...over });
+  const draft = async (number, over = {}) => idOf(await call("POST", "/invoices", tok.staffA, { ...invoiceBody(number, ids.client1), saveAsDraft: true, ...over }));
+  const check = async (id, token = tok.staffA) => (await call("GET", `/invoices/${id}/precheck`, token)).data;
+  const find = (r, prefix) => r.findings.find((f) => f.id.startsWith(prefix));
+
+  it("keeps the reason given for a tax-exempt line, and the LHDN check accepts it", async () => {
+    const id = await draft("INV-A-1891", { items: [line({ taxType: "E", taxPercent: 0, taxExemptionReason: "Fresh fruit, exempt from sales tax" })] });
+    const got = await call("GET", `/invoices/${id}`, tok.staffA);
+    assert.equal(got.data.lines[0].tax_lines[0].tax_exemption_reason, "Fresh fruit, exempt from sales tax");
+    const r = await check(id);
+    assert.ok(!r.findings.some((f) => /exemption reason/.test(f.message)), JSON.stringify(r.findings.map((f) => f.message)));
+    const none = await draft("INV-A-1892", { items: [line({ taxType: "E", taxPercent: 0 })] });
+    const r2 = await check(none);
+    assert.ok(r2.findings.some((f) => f.severity === "error" && /exemption reason/.test(f.message)));
+  });
+
+  it("questions a 6% sales tax once for all its lines, with the real choices", async () => {
+    const id = await draft("INV-A-1801", { items: [line({ taxType: "01", taxPercent: 6 }), line({ itemName: "Training", taxType: "01", taxPercent: 6 })] });
+    const r = await check(id);
+    const fs = r.findings.filter((f) => f.id.startsWith("smart:tax-type"));
+    assert.equal(fs.length, 1, JSON.stringify(r.findings.map((x) => x.id)));
+    assert.deepEqual(fs[0].lines, [0, 1]);
+    assert.deepEqual(fs[0].choices.map((c) => c.label), ["Sales Tax 10%", "Sales Tax 5%", "Service Tax 6%", "Exempt"]);
+    assert.equal(r.ai.classifier, false, "the ai-service is not running in these tests");
+  });
+
+  it("flags a unit price far above the company's usual price for the item", async () => {
+    for (let n = 0; n < 5; n++) {
+      const id = idOf(await call("POST", "/invoices", tok.staffA, { ...invoiceBody(`INV-A-18H${n}`, ids.client1), items: [line({ itemName: "Monthly office cleaning", quantity: 1, unitPrice: 450 + n * 5 })] }));
+      assert.equal((await call("PATCH", `/invoices/${id}/approve`, tok.adminA)).status, 200);
+    }
+    const id = await draft("INV-A-1802", { items: [line({ itemName: "Monthly office cleaning", quantity: 1, unitPrice: 4500 })] });
+    const f = find(await check(id), "ml:unusual-price:0");
+    assert.ok(f);
+    assert.match(f.message, /typically RM 460.00/);
+    assert.deepEqual(f.fix.changes, [{ control: "items.0.unitPrice", value: 460 }]);
+  });
+
+  it("points out a possible duplicate and can be dismissed", async () => {
+    const first = await draft("INV-A-1803", { items: [line({ unitPrice: 333 })] });
+    const second = await draft("INV-A-1804", { items: [line({ unitPrice: 333 })] });
+    const f = find(await check(second), "data:duplicate:");
+    assert.ok(f);
+    assert.match(f.message, /INV-A-1803/);
+    assert.equal(f.fix.route, `/invoices/${first}`);
+
+    assert.equal((await call("POST", `/invoices/${second}/precheck/feedback`, tok.staffA, { findingId: f.id, source: f.source, action: "dismissed" })).status, 201);
+    const after = await check(second);
+    assert.equal(find(after, "data:duplicate:").dismissed, true);
+    assert.equal(after.summary.dismissed, 1);
+    const stats = (await call("GET", "/invoices/precheck/stats", tok.adminA)).data;
+    assert.ok(stats.some((s) => s.kind === "data:duplicate" && s.dismissed === 1));
+    assert.equal((await call("GET", "/invoices/precheck/stats", tok.staffA)).status, 403);
+  });
+
+  it("sending a checked draft unchanged records no 'Edited' step", async () => {
+    const body = invoiceBody("INV-A-1809", ids.client1);
+    const id = idOf(await call("POST", "/invoices", tok.staffA, { ...body, saveAsDraft: true }));
+    assert.equal((await call("PUT", `/invoices/${id}`, tok.staffA, body)).status, 200);
+    const events = (await call("GET", `/invoices/${id}`, tok.staffA)).data.events.map((e) => e.event);
+    assert.deepEqual(events, ["created", "sent_for_approval"]);
+    // A real change on the way is still recorded.
+    const id2 = idOf(await call("POST", "/invoices", tok.staffA, { ...invoiceBody("INV-A-1810", ids.client1), saveAsDraft: true }));
+    await call("PUT", `/invoices/${id2}`, tok.staffA, { ...invoiceBody("INV-A-1810", ids.client1), items: [{ itemName: "Consulting service", quantity: 3, unitPrice: 100, classifCode: "022", uom: "C62", taxType: "06", taxPercent: 0 }] });
+    assert.ok((await call("GET", `/invoices/${id2}`, tok.staffA)).data.events.some((e) => e.event === "edited"));
+  });
+
+  it("another company cannot check this company's document", async () => {
+    const id = await draft("INV-A-1805");
+    assert.equal((await call("GET", `/invoices/${id}/precheck`, tok.ownerB)).status, 404);
+  });
+
+  it("explains LHDN's ERR406 in plain words, with buttons for the buyer", async () => {
+    const id = await draft("INV-A-1806");
+    const reasons = [
+      "Step05-Taxpayer Profile Validator: Step05-Invalid Taxpayer Profile Validator [Error05]",
+      "Step05-Taxpayer Profile Validator: Buyer TIN is invalid. Please refer to https://sdk.myinvois.hasil.gov.my/documentvalidationrules/taxpayer-validator-error/#ERR406 (document.Invoice.AccountingCustomerParty.Party.PartyIdentification.ID)",
+    ];
+    await q(`UPDATE invoices SET lhdn_validation_errors = $2 WHERE id = $1`, [id, JSON.stringify(reasons)]);
+    const r = await call("GET", `/invoices/${id}/lhdn-help`, tok.staffA);
+    assert.equal(r.status, 200);
+    const [e] = r.data.explanations;
+    assert.equal(r.data.explanations.length, 1);
+    assert.equal(e.code, "ERR406");
+    assert.equal(e.source, "lhdn-guide");
+    assert.deepEqual(e.actions.map((a) => a.action || a.type), ["verify_tin", "client"]);
+  });
+
+  it("an unknown reason falls back to what LHDN's validator step checks when no LLM answers", async () => {
+    const id = await draft("INV-A-1807");
+    await q(`UPDATE invoices SET lhdn_validation_errors = $2 WHERE id = $1`,
+      [id, JSON.stringify(["Step04-Code Field Validator: A brand new message LHDN added (document.Invoice.InvoiceLine.Item)"])]);
+    const [e] = (await call("GET", `/invoices/${id}/lhdn-help`, tok.staffA)).data.explanations;
+    assert.equal(e.source, "lhdn-step");
+    assert.match(e.what, /not one LHDN accepts/);
+  });
+
+  it("alerts the approvers once when a pending document nears LHDN's 72-hour limit", async () => {
+    const { runComplianceAlerts } = await import("../src/jobs/complianceAlerts.js");
+    const id = idOf(await call("POST", "/invoices", tok.staffA, invoiceBody("INV-A-1808", ids.client1)));
+    const now = new Date();
+    const issued = new Date(now.getTime() - 60 * 36e5);
+    const day = issued.toLocaleDateString("en-CA", { timeZone: "Asia/Kuala_Lumpur" });
+    const time = issued.toLocaleTimeString("en-GB", { timeZone: "Asia/Kuala_Lumpur", hour12: false });
+    await q(`UPDATE invoices SET issue_date = $2, issue_time = $3 WHERE id = $1`, [id, day, time]);
+    await runComplianceAlerts(now);
+    const rows = await q(`SELECT user_id, title FROM notifications WHERE type = 'compliance_alert' AND invoice_id = $1`, [id]);
+    assert.ok(rows.length >= 1);
+    assert.match(rows[0].title, /INV-A-1808: about 1[12] hours left to submit to LHDN/);
+    assert.ok(rows.every((r) => r.user_id !== ids.staffA), "a pending document goes to the approvers");
+    await runComplianceAlerts(now);
+    assert.equal((await q(`SELECT COUNT(*)::int AS n FROM notifications WHERE type = 'compliance_alert' AND invoice_id = $1`, [id]))[0].n, rows.length, "sent once");
+
+    const dash = (await call("GET", "/invoices/dashboard", tok.adminA)).data;
+    const item = dash.attention.find((a) => a.number === "INV-A-1808");
+    assert.equal(item?.status, "Deadline", JSON.stringify(dash.attention));
+    assert.match(item.reason, /within 72 hours/);
+  });
+});
+
+describe("19. Suggestions from past invoices", () => {
+  it("suggests a past item for a differently worded description, with its usual and last price", async () => {
+    const r = await call("GET", "/suggestions/items?q=office%20cleaning", tok.staffA);
+    assert.equal(r.status, 200);
+    const it0 = r.data.items[0];
+    assert.equal(it0.description, "Monthly office cleaning");
+    assert.equal(it0.usualPrice, 460);
+    assert.equal(it0.lastPrice, 470);
+    assert.equal(it0.preferredPrice, "last");
+    assert.equal(r.data.source, "text", "the ai-service is not running in these tests");
+  });
+
+  it("a word still being typed finds the item it starts", async () => {
+    const r = await call("GET", "/suggestions/items?q=clean", tok.staffA);
+    assert.ok(r.data.items.some((x) => x.description === "Monthly office cleaning"), JSON.stringify(r.data.items.map((x) => x.description)));
+  });
+
+  it("learns that users prefer the usual price for that item", async () => {
+    assert.equal((await call("POST", "/suggestions/feedback", tok.staffA,
+      { kind: "item", key: "Monthly office cleaning", choice: "usual", action: "picked" })).status, 201);
+    const r = await call("GET", "/suggestions/items?q=office%20cleaning", tok.staffA);
+    assert.equal(r.data.items[0].preferredPrice, "usual");
+    assert.equal((await call("POST", "/suggestions/feedback", tok.staffA, { kind: "nope", key: "x", action: "picked" })).status, 400);
+  });
+
+  it("offers the last invoice's payment and delivery details for a client", async () => {
+    await call("POST", "/invoices", tok.staffA, {
+      ...invoiceBody("INV-A-1901", ids.client1),
+      payment: { paymentModeCode: "04", payeeAccountNo: "5123456789", paymentTermType: "net", paymentDays: 45 },
+      shipping: { recipientName: "Customer One Warehouse", addLine1: "Lot 5 Jalan Gudang", city: "Klang", state: "10", postcode: "41000", countryCode: "MYS" },
+    });
+    const r = await call("GET", `/suggestions/clients/${ids.client1}/last?typeCode=01`, tok.staffA);
+    assert.equal(r.status, 200);
+    assert.equal(r.data.invoice.number, "INV-A-1901");
+    assert.deepEqual([r.data.payment.mode, r.data.payment.payeeAccountNo, r.data.payment.termsNote], ["04", "5123456789", "Net 45 days"]);
+    assert.equal(r.data.shipping.addLine1, "Lot 5 Jalan Gudang");
+  });
+
+  it("finds an existing client by TIN, and by a name written differently", async () => {
+    const [client] = await q(`SELECT name, tin FROM clients WHERE id = $1`, [ids.client1]);
+    let r = await call("POST", "/suggestions/client-match", tok.staffA, { tin: client.tin });
+    assert.equal(r.data.matches[0].id, ids.client1);
+    assert.equal(r.data.matches[0].reason, "tin");
+    r = await call("POST", "/suggestions/client-match", tok.staffA, { name: client.name.replace(/Sdn Bhd/i, "BHD.").toUpperCase() });
+    assert.equal(r.data.matches[0]?.id, ids.client1, JSON.stringify(r.data));
+    assert.equal(r.data.matches[0].reason, "name");
+    r = await call("POST", "/suggestions/client-match", tok.staffA, { name: client.name, excludeId: ids.client1 });
+    assert.ok(!r.data.matches.some((m) => m.id === ids.client1), "editing a client does not match itself");
+  });
+
+  it("another company's items and clients are never suggested", async () => {
+    const r = await call("GET", "/suggestions/items?q=office%20cleaning", tok.ownerB);
+    assert.deepEqual(r.data.items, []);
+    assert.equal((await call("GET", `/suggestions/clients/${ids.client1}/last`, tok.ownerB)).data, null);
   });
 });

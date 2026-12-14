@@ -284,7 +284,6 @@ export class InvoiceService {
       defaultPaymentTerms: number;
       autoValidateLhdn: boolean;
       digitalSignature: boolean;
-      consolidatedInvoice: boolean;
     };
   }> {
     return this.http

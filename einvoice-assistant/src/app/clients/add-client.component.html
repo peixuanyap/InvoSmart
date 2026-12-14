@@ -64,7 +64,7 @@
                 ? 'Full Name' : 'Company Name' }}
             <span class="req">*</span>
           </label>
-          <input formControlName="name" type="text"
+          <input formControlName="name" type="text" (blur)="checkDuplicate()"
                  [placeholder]="selectedCat().value === 'general_public'
                    ? 'General Public (leave as is or customise)'
                    : 'Enter full name or company name'"
@@ -76,7 +76,7 @@
         @if (showTIN()) {
           <div class="field-group">
             <label class="field-label">TIN — Tax Identification Number <span class="req">*</span></label>
-            <input formControlName="tin" type="text"
+            <input formControlName="tin" type="text" (blur)="checkDuplicate()"
                    placeholder="e.g. C1234567890 or SG1234567890"
                    class="field-input" [class.field-input-err]="inv('tin')" [class.field-input-ok]="ok('tin')">
             @if (inv('tin')) { <span class="field-hint-err">{{ err('tin') }}</span> }
@@ -109,7 +109,7 @@
             </div>
             <div class="field-group">
               <label class="field-label">ID Number <span class="req">*</span></label>
-              <input formControlName="registrationNo" type="text"
+              <input formControlName="registrationNo" type="text" (blur)="checkDuplicate()"
                      [placeholder]="f('registrationType')?.value === 'BRN' ? 'e.g. 202201034567'
                                   : f('registrationType')?.value === 'NRIC' ? 'e.g. 901231-14-5678'
                                   : f('registrationType')?.value === 'PASSPORT' ? 'e.g. A12345678'
@@ -273,6 +273,18 @@
                     placeholder="Any internal notes about this client…"></textarea>
         </div>
       </div>
+
+      @if (duplicate(); as d) {
+        <div class="dup-box" role="alert">
+          <p class="dup-text">
+            This looks like a client you already have: <strong>{{ d.name }}</strong>&nbsp;<span class="dup-why">({{ d.reason === 'tin' ? 'same TIN' : d.reason === 'brn' ? 'same registration number' : d.score >= 0.99 ? 'same name' : 'similar name, ' + (d.score * 100 | number: '1.0-0') + '% match' }}).</span>
+          </p>
+          <div class="dup-actions">
+            <button type="button" class="dup-btn" (click)="useDuplicate()">{{ embedded ? 'Use ' + d.name : 'Open ' + d.name }}</button>
+            <button type="button" class="dup-link" (click)="dismissDuplicate()">It's a different client</button>
+          </div>
+        </div>
+      }
 
       <!-- ── Action buttons ─────────────────────────────────────── -->
       <div class="action-row">

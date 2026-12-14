@@ -453,6 +453,24 @@ describe("validateInvoiceForSubmission", () => {
       assert.ok(errorFields(validate({ total_payable_amount: 1e21 })).includes("total_payable_amount"));
     });
 
+    it("takes the invoice discount and charge off the lines before comparing", () => {
+      // Lines 3,200, invoice discount 50, charge 20: total excluding tax 3,170.
+      const ok = validate({ allowance_total_amount: 50, charge_total_amount: 20, total_excluding_tax: 3170, total_including_tax: 3410, total_payable_amount: 3410 });
+      assert.ok(!warningFields(ok).includes("total_excluding_tax"));
+      const bad = validate({ allowance_total_amount: 50, total_excluding_tax: 3200 });
+      const w = bad.warnings.find((x) => x.field === "total_excluding_tax");
+      assert.match(w.message, /line totals \(3200\) less the discount \(50\), which come to 3150/);
+    });
+
+    it("a line kept before its own discount counts at its net amount", () => {
+      // Line 1: 2 × 1,500 = 3,000 less a 100 line discount; with line 2 (200), 3,100.
+      const inv = makeInvoice({ total_excluding_tax: 3100, total_including_tax: 3340, total_payable_amount: 3340 });
+      inv.lines[0].allowance_charges = [{ charge_indicator: false, amount: 100 }];
+      const res = validateInvoiceForSubmission(inv);
+      assert.ok(!warningFields(res).includes("lines[0].line_extension_amount"));
+      assert.ok(!warningFields(res).includes("total_excluding_tax"));
+    });
+
     it("warns when totals disagree with the lines (5 sen tolerance)", () => {
       assert.deepEqual(warningFields(validate({ total_excluding_tax: 3200.04, total_including_tax: 3440.04 })), []);
       const res = validate({ total_excluding_tax: 3300, total_tax_amount: 250 });

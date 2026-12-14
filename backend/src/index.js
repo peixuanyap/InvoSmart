@@ -1,3 +1,4 @@
+import suggestionRoutes from './routes/suggestionRoutes.js';
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -54,6 +55,7 @@ app.use('/api/ai', aiRoutes);
 app.use('/api/received-documents', receivedDocumentRoutes);
 app.use('/api/exchange-rates', exchangeRateRoutes);
 app.use('/api/capture', captureRoutes);
+app.use('/api/suggestions', suggestionRoutes);
 
 initDatabase()
   .then(() => runMigrations())

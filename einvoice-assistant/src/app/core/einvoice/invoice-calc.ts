@@ -47,6 +47,22 @@ export interface InvoiceTotals {
 
 export const NO_TAX_TYPES = new Set(['E', '06']);
 
+/** Sales tax is charged at 5% or 10%; service tax at 6% or 8%. */
+export const SALES_TAX_RATES = new Set([5, 10]);
+export const SERVICE_TAX_RATES = new Set([6, 8]);
+
+/**
+ * The rate a line should have after its tax type changes: 0 for exempt and
+ * not applicable, the usual rate (sales 10%, service 8%) when the current
+ * rate does not belong to the new tax, otherwise the rate as it is.
+ */
+export const rateForType = (type: string, rate: number): number => {
+  if (NO_TAX_TYPES.has(type)) return 0;
+  if (type === '01') return SALES_TAX_RATES.has(rate) ? rate : 10;
+  if (type === '02') return SERVICE_TAX_RATES.has(rate) ? rate : 8;
+  return rate;
+};
+
 export const round2 = (n: number) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const num = (v: unknown) => {
   const n = Number(v);
@@ -100,3 +116,10 @@ export function calcInvoice(
   const rounding = opts.rounding ? round2(Math.round(includingTax / 0.05) * 0.05 - includingTax) : 0;
   return { lines, subtotal, tax, excludingTax, includingTax, rounding, payable: round2(includingTax + rounding), problems };
 }
+
+/**
+ * The lines' total before the invoice-level discount and charge (the
+ * "Subtotal" row): total excluding tax + discount - charge.
+ */
+export const linesTotal = (inv: { total_excluding_tax?: any; allowance_total_amount?: any; charge_total_amount?: any }): number =>
+  Math.round(((Number(inv.total_excluding_tax) || 0) + (Number(inv.allowance_total_amount) || 0) - (Number(inv.charge_total_amount) || 0)) * 100) / 100;

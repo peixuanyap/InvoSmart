@@ -6,6 +6,7 @@ import { InvoiceService, InvoiceListItem } from '../../core/services/invoice.ser
 import { approvalResultModal, APPROVING_MODAL } from '../../core/einvoice/approval-result';
 import { ConfirmModalComponent, ModalConfig } from '../../core/components/confirm-modal.component';
 import { TourService } from '../../core/tour/tour.service';
+import { ApprovalDecisionModalComponent } from '../../core/components/approval-decision-modal.component';
 
 /** The four document kinds (self-billed 11–14 are grouped with 01–04). */
 export type DocTypeCode = '01' | '02' | '03' | '04';
@@ -97,7 +98,7 @@ export const toApprovalItem = (inv: InvoiceListItem): ApprovalItem => {
 @Component({
   selector: 'app-pending-approval',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, ConfirmModalComponent],
+  imports: [CommonModule, FormsModule, RouterModule, ConfirmModalComponent, ApprovalDecisionModalComponent],
   templateUrl: './pending-approval.component.html',
   styleUrls: ['./pending-approval.component.css'],
 })
@@ -196,9 +197,11 @@ export class PendingApprovalComponent implements OnInit, OnDestroy {
   /** The checks that failed, when approval was refused. */
   errorIssues = signal<string[]>([]);
 
-  confirm() {
+  /** `reason`: what the approver typed when rejecting. */
+  confirm(reason = '') {
     const modal = this.confirmModal();
     if (!modal) return;
+    if (modal.action === 'reject') this.rejectReason = reason;
     this.processing.set(true);
     const call = modal.action === 'approve'
       ? this.invoiceSvc.approveInvoice(modal.item.id)

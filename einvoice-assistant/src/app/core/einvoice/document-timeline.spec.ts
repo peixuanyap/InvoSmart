@@ -1,4 +1,4 @@
-import { DocumentEvent, documentTimeline } from './document-timeline';
+import { shortLhdnReason, DocumentEvent, documentTimeline } from './document-timeline';
 
 describe('documentTimeline', () => {
   const base = { status: 'validated', created_at: '2026-12-01T01:00:00Z', created_by_name: 'Pei Xuan', updated_at: '2026-12-02T03:00:00Z' };
@@ -41,5 +41,14 @@ describe('documentTimeline', () => {
     const t = documentTimeline({ ...base, status: 'validated', approved_at: '2026-12-01T05:00:00Z', approved_by_name: 'Tan',
       events: [ev(9, 'lhdn_validated', '2026-12-03T01:00:00Z', { actor_id: null, actor_name: null })], updated_at: '2026-12-03T01:00:00Z' });
     expect(t.map((e) => e.title)).toEqual(['Created by Pei Xuan', 'Approved by Tan', 'Validated by LHDN']);
+  });
+
+  it('shortens LHDN\'s rejection message for the Activity list', () => {
+    const raw = 'Rejected by LHDN: Step05-Taxpayer Profile Validator: Step05-Invalid Taxpayer Profile Validator [Error05]; ' +
+      'Step05-Taxpayer Profile Validator: Buyer TIN is invalid. Kindly use the Search TIN function to get the correct TIN ' +
+      'Please refer to https://sdk.myinvois.hasil.gov.my/documentvalidationrules/taxpayer-validator-error/#ERR406 ' +
+      '(document.Invoice.AccountingCustomerParty.Party.PartyIdentification.ID)';
+    expect(shortLhdnReason(raw)).toBe('Buyer TIN is invalid. Kindly use the Search TIN function to get the correct TIN');
+    expect(shortLhdnReason('Wrong client')).toBe('Wrong client');
   });
 });

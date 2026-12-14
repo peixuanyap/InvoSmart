@@ -1116,19 +1116,23 @@ export const validateInvoiceForSubmission = (invoice) => {
         ),
       );
     } else {
-      lineSum += amount;
-      // Cross-check the line total against quantity × price, allowing for
-      // line-level discounts and charges.
+      // Cross-check the line total against quantity × price. InvoSmart keeps
+      // the line amount before the line's own discount or charge (those are
+      // sent beside it), but a total that already has them applied is also
+      // accepted. Either way the line adds its net amount to the sum.
       const acNet = (line.allowance_charges || []).reduce(
         (s, ac) => s + (ac.charge_indicator ? 1 : -1) * Number(ac.amount || 0),
         0,
       );
-      const expected = qty * price + acNet;
-      if (Number.isFinite(expected) && !nearlyEqual(expected, amount, 0.05)) {
+      const gross = qty * price;
+      const isGross = Number.isFinite(gross) && nearlyEqual(gross, amount, 0.05);
+      const isNet = Number.isFinite(gross) && nearlyEqual(gross + acNet, amount, 0.05);
+      lineSum += isGross && !isNet ? amount + acNet : amount;
+      if (Number.isFinite(gross) && !isGross && !isNet) {
         warnings.push(
           warn(
             `lines[${i}].line_extension_amount`,
-            `${at}: total ${money(amount)} does not match quantity × unit price ${money(expected)}`,
+            `${at}: total ${money(amount)} does not match quantity × unit price ${money(gross)}`,
             at,
           ),
         );
@@ -1245,15 +1249,25 @@ export const validateInvoiceForSubmission = (invoice) => {
     }
   }
 
+  // Total excluding tax = the lines, less the invoice discount, plus the
+  // invoice charge.
+  const docDiscount = Number(invoice.allowance_total_amount) || 0;
+  const docCharge = Number(invoice.charge_total_amount) || 0;
+  const expectedExcl = lineSum - docDiscount + docCharge;
   if (
     lines.length &&
     Number.isFinite(totalExcl) &&
-    !nearlyEqual(lineSum, totalExcl, 0.05)
+    !nearlyEqual(expectedExcl, totalExcl, 0.05)
   ) {
+    const adj = [
+      docDiscount ? `less the discount (${money(docDiscount)})` : "",
+      docCharge ? `plus the charge (${money(docCharge)})` : "",
+    ].filter(Boolean).join(" ");
     warnings.push(
       warn(
         "total_excluding_tax",
-        `Total excluding tax (${money(totalExcl)}) does not match the sum of line totals (${money(lineSum)})`,
+        `Total excluding tax (${money(totalExcl)}) does not match the line totals (${money(lineSum)})` +
+          (adj ? ` ${adj}, which come to ${money(expectedExcl)}` : ""),
         "Totals",
       ),
     );

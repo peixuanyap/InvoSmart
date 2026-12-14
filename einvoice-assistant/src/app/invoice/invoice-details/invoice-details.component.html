@@ -21,7 +21,7 @@
 
         @if (!atLhdn()) {
           <button type="button" class="btn" data-tour="check" [disabled]="checking()" (click)="runValidation()">
-            {{ checking() ? 'Checking…' : 'Check LHDN Rules' }}
+            {{ checking() ? 'Checking…' : 'Check invoice' }}
           </button>
         }
 
@@ -59,17 +59,20 @@
         }
 
         @if (canSubmit()) {
-          <button type="button" class="btn btn-primary" data-tour="submit" [disabled]="submitting()" (click)="submit()">
+          <button type="button" class="btn btn-brand" data-tour="submit" [disabled]="submitting()" (click)="submit()">
             {{ submitting() ? 'Submitting…' : 'Submit for Approval' }}
           </button>
         }
 
         @if (canApprove()) {
-          <button type="button" class="btn btn-primary" data-tour="approve"
+          <button type="button" class="btn btn-brand" data-tour="approve"
                   [disabled]="approving() || selfApprovalBlocked()"
                   [title]="selfApprovalBlocked() ? 'Another approver must approve a document you created' : ''"
                   (click)="approve()">
             {{ approving() ? 'Approving…' : 'Approve' }}
+          </button>
+          <button type="button" class="btn btn-danger" data-tour="reject" [disabled]="rejecting()" (click)="reject()">
+            {{ rejecting() ? 'Rejecting…' : 'Reject' }}
           </button>
         }
 
@@ -104,6 +107,8 @@
           }
         </div>
         @if (lhdnReasons().length) {
+          <app-lhdn-help [invoiceId]="inv.id" />
+          <p class="notice-label">LHDN's message</p>
           <ol class="notice-list">
             @for (r of lhdnReasons(); track $index) { <li>{{ r }}</li> }
           </ol>
@@ -125,35 +130,15 @@
     }
 
     @if (showValidation()) {
-      <div class="notice" [class.is-ok]="validation()?.valid && !checking()" [class.is-danger]="errorCount() > 0">
-        <div class="notice-row">
-          <div>
-            @if (checking()) {
-              <strong>Checking LHDN rules…</strong>
-            } @else if (validation()?.valid) {
-              <strong>Ready for MyInvois submission</strong>
-              <p>All required fields pass LHDN validation.</p>
-            } @else {
-              <strong>{{ errorCount() }} issue{{ errorCount() === 1 ? '' : 's' }} found</strong>
-              @if (warningCount()) { <span> · {{ warningCount() }} warning{{ warningCount() === 1 ? '' : 's' }}</span> }
-            }
-          </div>
-          <button type="button" class="icon-btn" (click)="dismissValidation()" aria-label="Dismiss">
-            <span class="material-icons">close</span>
-          </button>
-        </div>
-
-        @if (!checking() && validationGroups().length) {
-          <div class="val-groups">
-            @for (g of validationGroups(); track g.path) {
-              <div class="val-group">
-                <div class="val-path">{{ g.path }}</div>
-                @for (i of g.issues; track i.field + i.message) {
-                  <div class="val-msg" [class.is-warn]="i.severity === 'warning'">{{ i.message }}</div>
-                }
-              </div>
-            }
-          </div>
+      <div class="precheck-wrap">
+        <app-precheck-panel
+          [result]="precheck()" [loading]="checking()" [error]="precheckError()" [editable]="false"
+          (recheck)="runValidation()" />
+        @if (canEdit() && precheck()?.findings?.length) {
+          <p class="precheck-note">
+            Fixes that change the invoice are applied in the editor.
+            <button type="button" class="link-btn" (click)="edit()">Edit invoice</button>
+          </p>
         }
       </div>
     }
@@ -251,6 +236,7 @@
                   <td>
                     @if (line.tax_lines?.[0]; as tax) {
                       {{ tax.tax_type_code | lhdnCode:'taxType' }} {{ tax.tax_percent }}%
+                      @if (tax.tax_exemption_reason) { <div class="item-sub">{{ tax.tax_exemption_reason }}</div> }
                     } @else { — }
                   </td>
                   <td class="num strong">{{ fmtAmt(line.line_extension_amount) }}</td>
@@ -280,7 +266,7 @@
           <div class="totals-col">
             <div class="tot-row">
               <span>Subtotal</span>
-              <span>{{ fmtAmt(inv.total_excluding_tax) }}</span>
+              <span>{{ fmtAmt(linesTotal(inv)) }}</span>
             </div>
             <div class="tot-row">
               <span>Discount</span>
@@ -483,7 +469,7 @@
             @for (e of timeline(); track $index) {
               <div class="tl-item">
                 <span class="tl-dot" [class]="'tl-dot is-' + e.tone"></span>
-                <div>
+                <div class="tl-body">
                   <div class="tl-title">{{ e.title }}</div>
                   @if (e.note) { <div class="tl-note">{{ e.note }}</div> }
                   @if (e.at) { <div class="tl-date">{{ e.at | date:'d MMM y, h:mm a' }}</div> }
@@ -505,3 +491,10 @@
   (confirmed)="onModalConfirm()"
   (dismissed)="onModalDismiss()"
 />
+
+@if (decision(); as action) {
+  <app-approval-decision-modal
+    [action]="action" [docType]="decisionDocType()" [docId]="inv.invoice_number"
+    [clientName]="inv.client_name" [amount]="decisionAmount()" [busy]="approving() || rejecting()"
+    (confirmed)="onDecision($event)" (dismissed)="decision.set(null)" />
+}

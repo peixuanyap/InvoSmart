@@ -638,3 +638,12 @@
 @media (max-width: 540px) {
   .ws-grid-4 { grid-template-columns: 1fr; }
 }
+/* Why the digital signature switch is locked (no usable certificate). */
+.ws-policy-lock {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px;
+  margin-top: 6px; font-size: 0.76rem; color: #92400e;
+}
+.ws-policy-link {
+  padding: 0; border: none; background: none; font: inherit; font-weight: 600;
+  color: var(--brand, #7c3aed); text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
