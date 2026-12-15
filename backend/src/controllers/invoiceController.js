@@ -76,7 +76,7 @@ import {
   describeIssues,
   SELF_APPROVAL_MESSAGE,
 } from "../services/approvalRules.js";
-import { checkAdjustmentAmount, remainingOnOriginal } from "../services/adjustmentRules.js";
+import { checkAdjustmentAmount, remainingOnOriginal, notesOnOriginal } from "../services/adjustmentRules.js";
 
 const handleResponse = (res, statusCode, message, data = null) =>
   res.status(statusCode).json({ statusCode, message, data });
@@ -286,16 +286,62 @@ export const getInvoices = async (req, res, next) => {
   }
 };
 
+// ── GET /api/invoices/:id/attachments/:attId ─────────────────────────────────
+// The file itself. Who may open the document may open its attachments.
+const VIEWABLE = /^(application\/pdf|image\/(png|jpe?g))$/i;
+export const getInvoiceAttachment = async (req, res, next) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT a.file_name, a.mime_type, a.file_data, i.created_by
+         FROM invoice_attachments a
+         JOIN invoices i ON i.id = a.invoice_id
+        WHERE a.id = $1 AND a.invoice_id = $2 AND i.company_id = $3`,
+      [Number(req.params.attId), Number(req.params.id), req.user.company_id],
+    );
+    const att = rows[0];
+    if (!att) return handleResponse(res, 404, "Attachment not found");
+    if (!req.permissions?.can_view_history && att.created_by !== req.user.id) {
+      return handleResponse(res, 403, "You can only open documents you created");
+    }
+    const name = String(att.file_name || "attachment").replace(/["\\\r\n]/g, "_");
+    const mime = att.mime_type || "application/octet-stream";
+    res.setHeader("Content-Type", mime);
+    res.setHeader(
+      "Content-Disposition",
+      `${VIEWABLE.test(mime) ? "inline" : "attachment"}; filename="${name.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+    );
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.send(Buffer.from(att.file_data || "", "base64"));
+  } catch (err) {
+    next(err);
+  }
+};
+
 // ── GET /api/invoices/:id ─────────────────────────────────────────────────────
 export const getInvoiceById = async (req, res, next) => {
   try {
-    const invoice = await getInvoiceByIdService(
+    let invoice = await getInvoiceByIdService(
       parseInt(req.params.id),
       req.user.company_id,
     );
     if (!invoice) return handleResponse(res, 404, "Invoice not found");
     if (!req.permissions?.can_view_history && invoice.created_by !== req.user.id) {
       return handleResponse(res, 403, "You can only open documents you created");
+    }
+    // Still "submitted" here: ask LHDN for its verdict now. The background
+    // sync only follows the last 7 days and pauses while the server sleeps,
+    // so a document could otherwise stay "submitted" long after LHDN decided.
+    if (invoice.status === "submitted" && invoice.lhdn_uuid) {
+      const changed = await Promise.race([
+        getDocumentDetails(invoice.lhdn_uuid).then((d) => applyVerdict(
+          { id: invoice.id, company_id: invoice.company_id, invoice_number: invoice.invoice_number,
+            lhdn_uuid: invoice.lhdn_uuid, consolidation_batch_id: invoice.consolidation_batch_id,
+            created_by: invoice.created_by, type_code: invoice.type_code },
+          d,
+        )),
+        new Promise((resolve) => setTimeout(() => resolve(false), 5000)),   // never hold the page up for long
+      ]).catch(() => false);
+      if (changed) invoice = (await getInvoiceByIdService(invoice.id, req.user.company_id)) || invoice;
     }
     // Its history, for the Activity list on the details page.
     const events = await listEvents(invoice.id, req.user.company_id).catch(() => []);
@@ -315,8 +361,12 @@ export const getInvoiceById = async (req, res, next) => {
     // in the company can; the page says so instead of offering the button.
     const self_approval_blocked = invoice.status === "pending" && invoice.created_by === req.user.id &&
       !(await canSelfApprove(req.user.company_id, req.user.id).catch(() => true));
+    // The credit, debit and refund notes issued against this invoice.
+    const adjustment_notes = !invoice.original_invoice_id && ["01", "11"].includes(invoice.type_code)
+      ? await notesOnOriginal(invoice.id, req.user.company_id).catch(() => null)
+      : null;
     handleResponse(res, 200, "Invoice retrieved", {
-      ...invoice, events, validation_link, adjustable_amount, self_approval_blocked,
+      ...invoice, events, validation_link, adjustable_amount, self_approval_blocked, adjustment_notes,
     });
   } catch (err) {
     next(err);

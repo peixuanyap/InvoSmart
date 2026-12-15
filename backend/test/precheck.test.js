@@ -25,6 +25,15 @@ describe("ruleFindings", () => {
     assert.equal(f.severity, "error");
     assert.equal(f.fix.changes[0].control, "invoiceDate");
   });
+  it("an issue time later than now offers the current date and time", () => {
+    const soon = new Date(Date.now() + 5 * 36e5);
+    const day = new Date(soon.getTime() + 8 * 36e5).toISOString().slice(0, 10);
+    const time = new Date(soon.getTime() + 8 * 36e5).toISOString().slice(11, 19);
+    const f = ruleFindings(makeInvoice({ issue_date: day, issue_time: time })).find((x) => /in the future/.test(x.message));
+    assert.equal(f.severity, "error");
+    assert.equal(f.fix.label, "Use the current date and time");
+    assert.equal(f.fix.changes[0].control, "invoiceDate");
+  });
   it("places each finding in its form section", () => {
     assert.equal(sectionFor("lines[2].quantity"), "items");
     assert.equal(sectionFor("client_postcode"), "billing");
@@ -170,5 +179,16 @@ describe("duplicateFindings with several matches", () => {
     assert.equal(f.length, 1);
     assert.match(f[0].message, /INV-009 \(2026-12-10, draft\) and INV-0010, INV-0011 have the same buyer/);
     assert.equal(f[0].fix.route, "/invoices/9");
+  });
+});
+
+describe("shipping recipient that LHDN will not get", () => {
+  it("says so when there is no TIN or IC, and not when there is", () => {
+    const inv = { type_code: "01", lines: [], shipping: { recipient_name: "John", add_line1: "Bandar Country Home", country_code: "MYS" } };
+    const f = smartRuleFindings(inv).find((x) => x.id === "smart:ship-recipient-unsent");
+    assert.equal(f.severity, "tip");
+    assert.match(f.message, /^John has no TIN or IC number/);
+    inv.shipping.recipient_brn = "040821100604";
+    assert.ok(!smartRuleFindings(inv).some((x) => x.id === "smart:ship-recipient-unsent"));
   });
 });

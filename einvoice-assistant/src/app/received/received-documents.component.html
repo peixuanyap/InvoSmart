@@ -43,7 +43,8 @@
                 <td class="num" data-l="RM">{{ d.total != null ? (d.total | number:'1.2-2') : '—' }}</td>
                 <td data-l="Validated">{{ d.validated_at ? (d.validated_at | date:'d MMM y, h:mm a') : '—' }}</td>
                 <td>
-                  @if (d.reject_requested_at) {
+                  <!-- Cancelled or invalid outranks an earlier rejection request -->
+                  @if (rejectionPending(d)) {
                     <span class="badge badge-rejected">Rejection requested</span>
                     <div class="muted" style="font-size:0.72rem">{{ d.reject_reason }}</div>
                   } @else {

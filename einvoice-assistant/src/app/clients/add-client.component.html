@@ -5,9 +5,11 @@
   @if (embedded) {
     <div class="embed-header">
       <div>
-        <h2 class="embed-title">{{ side === 'supplier' ? 'New supplier' : 'New customer' }}</h2>
+        <h2 class="embed-title">{{ editMode ? 'Edit client' : side === 'supplier' ? 'New supplier' : context === 'clients' ? 'New client' : 'New customer' }}</h2>
         <p class="page-sub">
-          @if (prefill) { Filled in from the receipt. Check each value, then save — it is added to Clients and selected on this invoice. }
+          @if (editMode) { Changes are saved to Clients and used on new documents. }
+          @else if (prefill) { Filled in from the receipt. Check each value, then save — it is added to Clients and selected on this invoice. }
+          @else if (context === 'clients') { Saved to Clients once LHDN confirms its TIN. }
           @else { Saved to Clients and selected on this invoice. }
         </p>
       </div>
@@ -27,7 +29,7 @@
     </div>
   }
 
-  @if (error()) {
+  @if (error() && !embedded) {
     <div class="banner-error">{{ error() }}</div>
   }
 
@@ -65,9 +67,8 @@
             <span class="req">*</span>
           </label>
           <input formControlName="name" type="text" (blur)="checkDuplicate()"
-                 [placeholder]="selectedCat().value === 'general_public'
-                   ? 'General Public (leave as is or customise)'
-                   : 'Enter full name or company name'"
+                 [readonly]="isGeneralPublic()"
+                 [placeholder]="'Enter full name or company name'"
                  class="field-input" [class.field-input-err]="inv('name')" [class.field-input-ok]="ok('name')">
           @if (inv('name')) { <span class="field-hint-err">{{ err('name') }}</span> }
         </div>
@@ -83,10 +84,16 @@
             <span class="field-hint">Format: C (company), SG/OG (individual), D (partnership)</span>
           </div>
         } @else {
-          <div class="info-box info-blue">
-            <span class="material-icons" style="font-size:16px;margin-right:6px">info</span>
-            TIN will be auto-set to <strong>{{ generalTinOf(selectedCat()) }}</strong> for this category as per LHDN guidelines.
+          <div class="field-group">
+            <label class="field-label">TIN</label>
+            <p class="fixed-value">{{ generalTinOf(selectedCat()) }}</p>
+            <span class="field-hint">{{ 'The general TIN LHDN sets for this category; it is filled in for you.' }}</span>
           </div>
+          @if (isGeneralPublic()) {
+            <p class="gp-note">
+              {{ 'LHDN fixes every detail of General Public: the name "General Public", TIN EI00000000010, and "NA" for the ID number, SST, address and contact. Nothing else is needed.' }}
+            </p>
+          }
         }
 
         <!-- Registration type + number -->
@@ -108,7 +115,7 @@
               </span>
             </div>
             <div class="field-group">
-              <label class="field-label">ID Number <span class="req">*</span></label>
+              <label class="field-label">ID Number @if (regRequired()) { <span class="req">*</span> }</label>
               <input formControlName="registrationNo" type="text" (blur)="checkDuplicate()"
                      [placeholder]="f('registrationType')?.value === 'BRN' ? 'e.g. 202201034567'
                                   : f('registrationType')?.value === 'NRIC' ? 'e.g. 901231-14-5678'
@@ -116,11 +123,13 @@
                                   : 'Enter ID number'"
                      class="field-input" [class.field-input-err]="inv('registrationNo')" [class.field-input-ok]="ok('registrationNo')">
               @if (inv('registrationNo')) { <span class="field-hint-err">{{ err('registrationNo') }}</span> }
+              @if (!regRequired()) { <span class="field-hint">{{ 'Optional: leave empty if the business has none ("NA" is sent to LHDN).' }}</span> }
             </div>
           </div>
         }
 
-        <!-- SST + MSIC in a row -->
+        <!-- SST + MSIC in a row (General Public has neither) -->
+        @if (!isGeneralPublic()) {
         <div class="field-row-2">
           <div class="field-group">
             <label class="field-label">SST Registration No.</label>
@@ -180,9 +189,11 @@
             <span class="field-hint">5-digit Malaysian Standard Industrial Classification code</span>
           </div>
         </div>
+        }
       </div>
 
-      <!-- ── 3. Contact Details ─────────────────────────────────── -->
+      <!-- ── 3. Contact Details (not for General Public: LHDN fixes them as NA) ── -->
+      @if (!isGeneralPublic()) {
       <div class="form-card">
         <div class="card-title">Contact Details</div>
         <div class="field-row-2">
@@ -254,17 +265,21 @@
           </div>
         </div>
         <div class="field-group">
-          <label class="field-label">Country</label>
-          <select formControlName="country" class="field-input field-select">
+          <label class="field-label">Country <span class="req">*</span></label>
+          <select formControlName="country" class="field-input field-select"
+                  [class.field-input-err]="inv('country')" [class.field-input-ok]="ok('country')">
             <option value="">Select country</option>
             @for (c of lhdn.countryCodes; track c.Code) {
               <option [value]="c.Code">{{ c.Description }}</option>
             }
           </select>
+          @if (inv('country')) { <span class="field-hint-err">{{ err('country') }}</span> }
         </div>
       </div>
 
       <!-- ── 5. Internal Notes ─────────────────────────────────── -->
+      }
+
       <div class="form-card">
         <div class="card-title">Internal Notes <span class="optional">(optional)</span></div>
         <div class="field-group">
@@ -281,17 +296,19 @@
           </p>
           <div class="dup-actions">
             <button type="button" class="dup-btn" (click)="useDuplicate()">{{ embedded ? 'Use ' + d.name : 'Open ' + d.name }}</button>
-            <button type="button" class="dup-link" (click)="dismissDuplicate()">It's a different client</button>
+            <button type="button" class="dup-btn" (click)="dismissDuplicate()">It's a different client</button>
           </div>
         </div>
       }
 
       <!-- ── Action buttons ─────────────────────────────────────── -->
       <div class="action-row">
+        <!-- Why it was not saved, next to the button (the panel scrolls; the top is out of view) -->
+        @if (error() && embedded) { <p class="action-error" role="alert">{{ error() }}</p> }
         <button type="button" class="btn-cancel" (click)="cancel()">Cancel</button>
         <button type="submit" class="btn-save" [disabled]="loading()">
           @if (loading()) { <span class="btn-spinner"></span> }
-          {{ editMode ? 'Save Changes' : embedded ? (side === 'supplier' ? 'Save supplier' : 'Save customer') : 'Add Client' }}
+          {{ editMode ? 'Save Changes' : side === 'supplier' ? 'Save supplier' : context === 'clients' || !embedded ? 'Save client' : 'Save customer' }}
         </button>
       </div>
 

@@ -71,7 +71,7 @@
                   (click)="approve()">
             {{ approving() ? 'Approving…' : 'Approve' }}
           </button>
-          <button type="button" class="btn btn-danger" data-tour="reject" [disabled]="rejecting()" (click)="reject()">
+          <button type="button" class="btn btn-reject-solid" data-tour="reject" [disabled]="rejecting()" (click)="reject()">
             {{ rejecting() ? 'Rejecting…' : 'Reject' }}
           </button>
         }
@@ -92,13 +92,13 @@
 
     <!-- Rejection / Validation Notices -->
     @if (lhdnReasons().length || rejectedByLhdn()) {
-      <div class="notice is-danger" data-tour="lhdn-reject">
-        <div class="notice-row">
+      <div class="reject-panel" data-tour="lhdn-reject">
+        <div class="reject-head">
           <div>
-            <strong>Rejected by LHDN MyInvois</strong>
-            <p>
+            <p class="reject-title">Rejected by LHDN MyInvois</p>
+            <p class="reject-sub">
               {{ inv.status === 'rejected'
-                ? 'Reopen this invoice to correct the issues below, then re-approve and submit.'
+                ? 'Reopen this invoice to correct it, then re-approve and submit.'
                 : 'Fix the issues below before submitting again.' }}
             </p>
           </div>
@@ -108,12 +108,14 @@
         </div>
         @if (lhdnReasons().length) {
           <app-lhdn-help [invoiceId]="inv.id" />
-          <p class="notice-label">LHDN's message</p>
-          <ol class="notice-list">
-            @for (r of lhdnReasons(); track $index) { <li>{{ r }}</li> }
-          </ol>
+          <details class="reject-tech">
+            <summary>Technical details from LHDN MyInvois ({{ lhdnReasons().length }} {{ lhdnReasons().length === 1 ? 'message' : 'messages' }})</summary>
+            <ol>
+              @for (r of lhdnReasons(); track $index) { <li>{{ r }}</li> }
+            </ol>
+          </details>
         } @else {
-          <p class="notice-sub">{{ inv.rejection_reason || 'No detailed reason provided by LHDN.' }}</p>
+          <p class="reject-text">{{ inv.rejection_reason || 'LHDN gave no detailed reason.' }}</p>
         }
       </div>
     } @else if (inv.rejection_reason) {
@@ -146,6 +148,7 @@
     <!-- Main 2-Column Workspace -->
     <div class="layout">
 
+      <div class="main-col">
       <!-- Left: Unified Invoice Document Sheet -->
       <div class="sheet">
 
@@ -341,19 +344,75 @@
               }
               @for (att of inv.attachments; track att.id) {
                 <div class="extra-row">
-                  <span>{{ att.file_name }}</span>
+                  <button type="button" class="att-open" (click)="openAttachment(inv.id, att)"
+                          [attr.aria-label]="(canView(att.mime_type) ? 'View ' : 'Download ') + att.file_name">
+                    {{ att.file_name }}
+                  </button>
                   <span class="muted">
-                    {{ att.mime_type || 'file' }} ·
-                    {{ att.file_size > 1048576 ? (att.file_size/1048576).toFixed(1)+' MB' :
-                       att.file_size > 1024    ? (att.file_size/1024).toFixed(1)+' KB' :
-                       att.file_size+' B' }}
+                    {{ kindOf(att.mime_type, att.file_name) }}, {{ sizeOf(att.file_size) }}
                   </span>
                 </div>
               }
             </div>
+            @if (attachError()) { <p class="att-error" role="alert">{{ attachError() }}</p> }
           </div>
         }
 
+      </div>
+
+      <!-- Notes issued against this invoice: only validated notes change the balance -->
+      @if (inv.adjustment_notes; as an) {
+        <section class="notes-card" data-tour="notes-issued">
+          <h2 class="notes-title">Notes issued</h2>
+          <div class="table-wrap">
+            <table class="items notes-table">
+              <thead>
+                <tr>
+                  <th>Note no.</th>
+                  <th>Type</th>
+                  <th>Issued</th>
+                  <th>LHDN status</th>
+                  <th class="num">Amount ({{ inv.currency_code }})</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (n of an.notes; track n.id) {
+                  <tr class="note-tr" (click)="openNote(n)">
+                    <td><a class="note-link" [routerLink]="[noteRoute(n), n.id]" (click)="$event.stopPropagation()">{{ n.invoice_number }}</a></td>
+                    <td>{{ noteTypeLabel(n) }}</td>
+                    <td>{{ fmt(n.issue_date) }}</td>
+                    <td><span class="note-st" [ngClass]="noteStatus(n).cls">{{ noteStatus(n).text }}</span></td>
+                    <td class="num"><span [class.note-void]="noteVoid(n)">{{ n.total_payable_amount | number:'1.2-2' }}</span></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          <div class="notes-foot">
+            <div class="notes-explain">
+              <p>Only notes validated by LHDN change the balance.</p>
+              @if (an.pending_credit || an.pending_debit) {
+                <p>
+                  @if (an.pending_credit) { {{ an.pending_credit | number:'1.2-2' }} in credit notes }
+                  @if (an.pending_credit && an.pending_debit) { and }
+                  @if (an.pending_debit) { {{ an.pending_debit | number:'1.2-2' }} in debit notes }
+                  {{ an.pending_credit && an.pending_debit ? 'are' : 'is' }} still awaiting LHDN and not included.
+                </p>
+              }
+              @if (an.refunded) {
+                <p>Refund notes record money paid back to the buyer, so they do not change the balance.</p>
+              }
+            </div>
+            <div class="notes-sum">
+              <div><span>Original invoice</span><span>{{ an.original | number:'1.2-2' }}</span></div>
+              @if (an.credited) { <div><span>Credited</span><span>− {{ an.credited | number:'1.2-2' }}</span></div> }
+              @if (an.debited)  { <div><span>Debited</span><span>+ {{ an.debited | number:'1.2-2' }}</span></div> }
+              <div class="notes-balance"><span>Balance ({{ inv.currency_code }})</span><span>{{ an.balance | number:'1.2-2' }}</span></div>
+            </div>
+          </div>
+        </section>
+      }
       </div>
 
       <!-- Right: Structured Compliance, Payment & Document Details -->
@@ -375,7 +434,7 @@
             </div>
             <div class="kv-row">
               <span class="kv-k">Validated at</span>
-              <span class="kv-v">{{ inv.validation_datetime ? (inv.validation_datetime | date:'d MMM y, h:mm a') : '—' }}</span>
+              <span class="kv-v">{{ inv.validation_datetime && ['validated', 'cancelled'].includes(inv.status) ? (inv.validation_datetime | date:'d MMM y, h:mm a') : '—' }}</span>
             </div>
             @if (inv.original_invoice_id) {
               <div class="kv-stack">
@@ -391,6 +450,9 @@
               <div class="side-alert is-warn">
                 <strong>Buyer requested rejection</strong>
                 <p>{{ w.rejectionRequestedAt | date:'d MMM y, h:mm a' }} — {{ w.rejectionReason || 'No reason given' }}</p>
+                @if (!w.open && inv.status === 'validated') {
+                  <p>It was not cancelled within 72 hours, so it remains valid. Correct it with a credit or debit note if needed.</p>
+                }
               </div>
             }
 
@@ -404,6 +466,10 @@
                     <button type="button" class="btn btn-danger full" (click)="showCancelLhdn.set(true)">
                       Cancel in MyInvois
                     </button>
+                  } @else if (!canApprovePerm()) {
+                    <p class="window-sub">
+                      Only users with the Approve invoices permission can cancel it in MyInvois. Ask one of them, or an admin.
+                    </p>
                   }
 
                   @if (showCancelLhdn()) {
@@ -421,9 +487,9 @@
                   <div class="window-head">72-hour window closed</div>
                   <p class="window-sub">{{ w.reason }}</p>
                   @if (['01', '11'].includes(inv.type_code)) {
-                    <div class="adj-links">
+                    <div class="adj-btns">
                       @for (r of adjustRoutes; track r.path) {
-                        <a [routerLink]="[r.path]" [queryParams]="{ invoiceId: inv.id }">{{ r.label }}</a>
+                        <a class="btn" [routerLink]="[r.path]" [queryParams]="{ invoiceId: inv.id }">{{ r.label }}</a>
                       }
                     </div>
                   }

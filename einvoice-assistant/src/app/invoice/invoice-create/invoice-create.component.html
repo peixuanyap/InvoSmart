@@ -517,12 +517,18 @@
 
     <!-- Rejection reason banner — shown in edit mode when invoice was rejected -->
     @if (editMode() && rejectionReason()) {
-      <div class="rejection-banner">
-        <span class="material-icons">report_problem</span>
-        <div>
-          <strong>This invoice was rejected.</strong> Reason: {{ rejectionReason() }}
-          <br><span style="font-size:0.8rem;opacity:0.85">Please fix the issue and submit again for approval.</span>
-        </div>
+      <div class="reject-panel">
+        <p class="reject-title">{{ rejectedByLhdn() ? 'Rejected by LHDN MyInvois' : 'Rejected by the approver' }}</p>
+        <p class="reject-sub">Correct the invoice below, then submit it for approval again.</p>
+        @if (rejectedByLhdn() && editId()) {
+          <app-lhdn-help [invoiceId]="editId()" />
+          <details class="reject-tech">
+            <summary>Technical details from LHDN MyInvois</summary>
+            <p>{{ rejectionReason() }}</p>
+          </details>
+        } @else {
+          <p class="reject-text">{{ rejectionReason() }}</p>
+        }
       </div>
     }
     <div class="form-page-header">
@@ -636,6 +642,13 @@
                 }
                 <option value="__add__">{{ isSelfBilled() ? '+ Add new supplier' : '+ Add new customer' }}</option>
               </select>
+              @if (unconfirmedClients() > 0) {
+                <span class="field-hint">
+                  Only {{ isSelfBilled() ? 'sellers' : 'clients' }} whose TIN LHDN has confirmed are listed.
+                  {{ unconfirmedClients() }} saved {{ unconfirmedClients() === 1 ? 'one is' : 'ones are' }} not confirmed yet:
+                  <a routerLink="/clients" target="_blank" rel="noopener">check {{ unconfirmedClients() === 1 ? 'it' : 'them' }} on the Clients page</a>.
+                </span>
+              }
             </div>
 
             <!-- The receipt names someone who is not a saved client yet -->
@@ -670,9 +683,7 @@
                 <div class="cp-card-head">
                   <span class="material-icons cp-card-icon">{{ isSelfBilled() ? 'storefront' : 'business' }}</span>
                   <strong class="cp-card-name">{{ selectedClient()?.name }}</strong>
-                  <a class="inline-link cp-card-edit" [routerLink]="['/clients', form.value.clientId, 'edit']" target="_blank" rel="noopener">
-                    Edit client <span class="material-icons" style="font-size:13px;vertical-align:-2px">open_in_new</span>
-                  </a>
+                  <button type="button" class="inline-link cp-card-edit" (click)="openClientEdit()">Edit client</button>
                 </div>
                 <dl class="cp-grid">
                   <div><dt>TIN</dt><dd>{{ form.value.clientTin || '—' }}</dd></div>
@@ -723,9 +734,9 @@
                     <label class="field-label">
                       Recipient TIN <span class="field-opt">(if different from buyer)</span>
                       <span class="hint-tip" tabindex="0" role="note"
-                            aria-label="Optional. Fill in only when the goods go to someone other than the buyer. If you leave it empty, an individual&#39;s IC number below is enough: InvoSmart sends LHDN&#39;s general TIN with it.">
+                            aria-label="Optional. Fill in only when the goods go to someone other than the buyer. If you leave it empty, an individual&#39;s IC number below is enough: InvoSmart sends LHDN&#39;s general TIN with it. With neither, LHDN gets the invoice without the recipient (your PDF still shows them).">
                         <span class="material-icons" aria-hidden="true">info_outline</span>
-                        <span class="hint-tip-text" aria-hidden="true">Optional. Fill in only when the goods go to someone other than the buyer. If you leave it empty, an individual&#39;s IC number below is enough: InvoSmart sends LHDN&#39;s general TIN with it.</span>
+                        <span class="hint-tip-text" aria-hidden="true">Optional. Fill in only when the goods go to someone other than the buyer. If you leave it empty, an individual&#39;s IC number below is enough: InvoSmart sends LHDN&#39;s general TIN with it. With neither, LHDN gets the invoice without the recipient (your PDF still shows them).</span>
                       </span>
                     </label>
                     <input formControlName="recipientTin" type="text" placeholder="e.g. C1234567890" class="field-input">
@@ -1260,11 +1271,14 @@
             <div class="inv-card-title">
               Attachments
             </div>
-            <div class="attach-dropzone" (click)="attInput.click()">
+            <div class="attach-dropzone" [class.is-dragging]="dragging()" (click)="attInput.click()"
+                 (dragover)="$event.preventDefault(); dragging.set(true)" (dragleave)="dragging.set(false)"
+                 (drop)="onDropFiles($event)">
               <span class="material-icons" style="font-size:32px;color:#7c3aed">cloud_upload</span>
               <div class="attach-hint">Click to attach files or drag &amp; drop</div>
-              <div class="attach-hint-sub">PDF, JPG, PNG, XLSX — Max 10 MB each</div>
+              <div class="attach-hint-sub">PDF, JPG, PNG, XLSX. Up to 10 MB each, 20 MB altogether</div>
             </div>
+            @if (attachError()) { <p class="attach-error" role="alert">{{ attachError() }}</p> }
             <input #attInput type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.xlsx"
                    style="display:none" (change)="onAttachment($event)">
             @if (attachments.length > 0) {
@@ -1274,7 +1288,11 @@
                     <div [formGroupName]="i" class="attach-item">
                       <span class="material-icons attach-file-icon">insert_drive_file</span>
                       <div class="attach-info">
-                        <div class="attach-name">{{ att.get('name')?.value }}</div>
+                        @if (att.get('id')?.value && editId()) {
+                          <button type="button" class="attach-name attach-open" (click)="openSavedAttachment(att.value)">{{ att.get('name')?.value }}</button>
+                        } @else {
+                          <div class="attach-name">{{ att.get('name')?.value }}</div>
+                        }
                         <div class="attach-size">{{ formatBytes(att.get('size')?.value) }}</div>
                       </div>
                       <button type="button" class="btn-del-attach" (click)="removeAttachment(i)">
@@ -1332,6 +1350,7 @@
   <aside class="cl-panel" role="dialog" aria-modal="true" [attr.aria-label]="isSelfBilled() ? 'New supplier' : 'New customer'">
     <app-add-client
       [embedded]="true"
+      [editClientId]="clientPanelEditId()"
       [prefill]="clientPrefill()"
       [side]="isSelfBilled() ? 'supplier' : 'buyer'"
       (saved)="onClientSaved($event)"

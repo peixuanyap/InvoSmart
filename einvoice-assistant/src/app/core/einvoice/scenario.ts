@@ -204,3 +204,14 @@ export const isMyKad = (v: string): boolean => {
 /** Review-step fields that describe the seller. */
 export const SUPPLIER_FIELD_KEYS = new Set(['supplier_name', 'tin', 'registration_no', 'sst', 'supplier_phone',
   'supplier_address']);
+
+/** LHDN's general TINs: they need no check against an ID number. */
+const GENERAL_TINS = new Set(['EI00000000010', 'EI00000000020', 'EI00000000030', 'EI00000000040']);
+
+/**
+ * A client LHDN has confirmed (its TIN with its ID number), or one with a
+ * general TIN. Only these are offered on a new document, so every buyer or
+ * seller on it is one LHDN will accept.
+ */
+export const tinConfirmed = (c: { tin?: string | null; tin_validated?: boolean | null }): boolean =>
+  GENERAL_TINS.has(String(c.tin || '').trim().toUpperCase()) || c.tin_validated === true;

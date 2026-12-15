@@ -117,6 +117,10 @@
 }
 .btn-danger:hover:not(:disabled) { background: #fef2f2; }
 
+/* Reject: solid red, so it is not mistaken for Cancel (the outlined red button) */
+.btn-reject-solid { background: #dc2626; border-color: #dc2626; color: #ffffff; }
+.btn-reject-solid:hover:not(:disabled) { background: #b91c1c; border-color: #b91c1c; }
+
 /* Dropdown */
 .dropdown { position: relative; }
 .dropdown-menu {
@@ -597,18 +601,9 @@
 }
 .window-btns { display: flex; justify-content: flex-end; gap: 6px; }
 
-.adj-links {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.adj-links a {
-  font-size: 0.8rem;
-  font-weight: 500;
-  color: var(--brand);
-  text-decoration: none;
-}
-.adj-links a:hover { text-decoration: underline; }
+/* Credit / debit / refund note: three equal buttons in a row, like Cancel. */
+.adj-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+.adj-btns .btn { padding: 0 6px; text-decoration: none; white-space: nowrap; font-size: 0.78rem; }
 
 /* Compact Activity Timeline */
 .timeline {
@@ -685,3 +680,55 @@
 /* Activity text wraps inside the card, even a long reason with no spaces. */
 .tl-body { flex: 1; min-width: 0; }
 .tl-note { overflow-wrap: anywhere; }
+
+/* ── Rejected by LHDN: one plain panel; explanation first, LHDN's raw text folded away ── */
+.reject-panel {
+  background: var(--surface); border: 1px solid #fecaca; border-radius: 8px;
+  padding: 16px 18px; margin-bottom: 18px; font-size: 0.83rem; color: #374151;
+}
+.reject-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.reject-title { margin: 0; font-size: 0.9rem; font-weight: 600; color: #b91c1c; }
+.reject-sub { margin: 3px 0 0; color: #6b7280; }
+.reject-text { margin: 12px 0 0; }
+.reject-tech { margin-top: 14px; padding-top: 12px; border-top: 1px solid #f3f4f6; }
+.reject-tech summary { cursor: pointer; font-size: 0.78rem; color: #6b7280; width: fit-content; }
+.reject-tech summary:hover { color: #111827; }
+.reject-tech summary:focus-visible { outline: 2px solid #7c3aed; outline-offset: 2px; border-radius: 3px; }
+.reject-tech ol { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 0.78rem; color: #4b5563; word-break: break-word; }
+.reject-tech p { margin: 8px 0 0; font-size: 0.78rem; color: #4b5563; word-break: break-word; }
+
+/* ── Notes issued (left column, under the invoice) ── */
+.main-col { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.notes-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 24px 36px 28px; }
+.notes-title { margin: 0 0 4px; font-size: 0.95rem; font-weight: 600; color: var(--text-1); }
+.notes-table td { padding: 12px 10px; }
+.note-link { color: var(--text-1); font-weight: 600; text-decoration: none; }
+.note-link:hover { text-decoration: underline; }
+.note-void { text-decoration: line-through; color: var(--text-3); }
+.note-st.is-ok   { color: #15803d; }
+.note-st.is-bad  { color: #b91c1c; }
+.note-st.is-wait { color: #b45309; }
+.notes-foot { display: flex; justify-content: space-between; align-items: flex-start; gap: 32px; margin-top: 18px; }
+.notes-explain { max-width: 46ch; font-size: 0.78rem; line-height: 1.55; color: var(--text-3); }
+.notes-explain p { margin: 0 0 4px; }
+.notes-sum { width: 280px; flex-shrink: 0; font-size: 0.83rem; }
+.notes-sum > div { display: flex; justify-content: space-between; padding: 5px 0; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.notes-balance { margin-top: 4px; padding-top: 9px !important; border-top: 1px solid var(--border-dark); color: var(--text-1) !important; font-weight: 600; }
+@media (max-width: 720px) {
+  .notes-card { padding: 20px; }
+  .notes-foot { flex-direction: column; gap: 14px; }
+  .notes-sum { width: 100%; }
+}
+.note-tr { cursor: pointer; }
+.note-tr:hover td { background: var(--subtle); }
+.note-tr:hover .note-link { text-decoration: underline; }
+
+/* ── Attached files: the name opens it ── */
+.att-open {
+  padding: 0; border: none; background: none; font: inherit; color: var(--text-1);
+  text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--border-dark);
+  text-underline-offset: 3px; word-break: break-word;
+}
+.att-open:hover { text-decoration-color: currentColor; }
+.att-open:focus-visible { outline: 2px solid #7c3aed; outline-offset: 2px; border-radius: 2px; }
+.att-error { margin: 8px 0 0; font-size: 0.78rem; color: #b91c1c; }

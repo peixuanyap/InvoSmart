@@ -7,6 +7,7 @@ import pool from '../config/db.js';
 import { rejectDocument, getDocument } from '../services/lhdnService.js';
 import { summarizeUblJson, documentFormat, validationLink } from '../services/receivedDocumentView.js';
 import { syncReceivedDocumentsFor, recordBuyerRejection } from '../jobs/lhdnStatusSync.js';
+import { jsonToXml } from '../services/ublBuilder.js';
 import { resolveCredentials, environmentOf } from '../services/lhdnCredentials.js';
 import { LHDN_WINDOW_HOURS } from '../services/invoiceSubmission.js';
 
@@ -90,6 +91,23 @@ const loadWithDocument = async (companyId, uuid) => {
       return upd;
     }
   }
+  // While the supplier can still cancel it (72 hours from validation), ask
+  // LHDN for the current status each time it is opened, so a cancellation
+  // shows at once rather than at the next 10-minute check.
+  const cancellable = doc.status === 'Valid' && doc.validated_at &&
+    Date.now() - new Date(doc.validated_at).getTime() < LHDN_WINDOW_HOURS * 3600e3;
+  if (cancellable) {
+    try {
+      const lhdn = await getDocument(doc.uuid);
+      if (lhdn?.status && lhdn.status !== doc.status) {
+        const { rows: [upd] } = await pool.query(
+          `UPDATE received_documents SET status = $3, synced_at = NOW()
+            WHERE company_id = $1 AND uuid = $2 RETURNING *`,
+          [companyId, doc.uuid, lhdn.status]);
+        return upd;
+      }
+    } catch { /* LHDN unreachable: show what is stored */ }
+  }
   return doc;
 };
 
@@ -113,21 +131,37 @@ export const getReceived = async (req, res, next) => {
   }
 };
 
-// ── GET /api/received-documents/:uuid/download ────────────────────────────────
-// The document exactly as the supplier submitted it (JSON or XML).
+// ── GET /api/received-documents/:uuid/download?format=json|xml ───────────────
+// The document as the supplier submitted it. A JSON document can also be
+// downloaded as XML (same UBL, other syntax). The file name says when the
+// document is no longer valid, so a cancelled copy is not mistaken for one
+// that counts.
+export const statusSuffix = (doc) =>
+  doc.status === 'Cancelled' ? '_CANCELLED'
+    : doc.status === 'Invalid' ? '_INVALID'
+      : doc.reject_requested_at ? '_REJECTION-REQUESTED'
+        : '';
+
 export const downloadReceived = async (req, res, next) => {
   try {
     const doc = await loadWithDocument(req.user.company_id, req.params.uuid);
     if (!doc) return handleResponse(res, 404, 'Document not found');
     if (!doc.raw_document) return handleResponse(res, 404, 'LHDN has not made this document available yet');
-    const format = documentFormat(doc.raw_document);
-    const name = String(doc.internal_id || doc.uuid).replace(/[^\w.-]+/g, '_');
+    const original = documentFormat(doc.raw_document);
+    const asked = String(req.query?.format || '');
+    const wanted = ['json', 'xml'].includes(asked) ? asked : original;
     let body = doc.raw_document;
-    if (format === 'json') {
+    if (wanted === 'json') {
+      if (original === 'xml') return handleResponse(res, 409, 'The supplier sent this document as XML; download it as XML.');
       try { body = JSON.stringify(JSON.parse(body), null, 2); } catch { /* keep as received */ }
+    } else if (original === 'json') {
+      try { body = jsonToXml(JSON.parse(body)); }
+      catch { return handleResponse(res, 422, 'This document could not be turned into XML; download it as JSON.'); }
     }
-    res.setHeader('Content-Type', format === 'xml' ? 'application/xml; charset=utf-8' : 'application/json; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="${name}.${format}"`);
+    const name = String(doc.internal_id || doc.uuid).replace(/[^\w.-]+/g, '_') + statusSuffix(doc);
+    res.setHeader('Content-Type', wanted === 'xml' ? 'application/xml; charset=utf-8' : 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}.${wanted}"`);
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
     res.send(body);
   } catch (err) {
     next(err);

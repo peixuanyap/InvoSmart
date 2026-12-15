@@ -1,6 +1,7 @@
 import { checkCompanyTaxProfile } from './authController.js';
 import pool from '../config/db.js';
 import { resolveSigningCredentials } from '../services/signingCertificates.js';
+import { askLhdnNow, tinRefusal } from '../services/tinCheck.js';
 
 const handleResponse = (res, code, msg, data = null) =>
     res.status(code).json({ statusCode: code, message: msg, data });
@@ -64,6 +65,18 @@ export const updateCompany = async (req, res, next) => {
         );
         const company = companyRes.rows[0];
         if (!company) return handleResponse(res, 404, 'Company not found');
+
+        // A changed TIN or ID number is checked with LHDN first (when this
+        // company is connected to MyInvois); one LHDN cannot find is not saved.
+        const identityChanged =
+            String(tin ?? '').trim().toUpperCase() !== String(company.tin ?? '').trim().toUpperCase() ||
+            String(registrationType ?? '') !== String(company.registration_type ?? '') ||
+            String(registrationNo ?? '').trim() !== String(company.registration_no ?? '').trim();
+        if (identityChanged) {
+            const identity = { tin, registrationType, registrationNo };
+            const verdict = await askLhdnNow(identity);
+            if (verdict && verdict.valid === false) return handleResponse(res, 400, tinRefusal(identity));
+        }
 
         // Update address
         if (company.address_id) {

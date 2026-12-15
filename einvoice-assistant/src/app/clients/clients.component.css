@@ -587,3 +587,13 @@
 .tin-check-btn:hover:not(:disabled) { background: #f3f4f6; }
 .tin-check-btn:disabled { opacity: 0.6; cursor: default; }
 .tin-check-btn .material-icons { font-size: 15px !important; }
+
+/* Add / edit side panel (as on the invoice form) */
+.cl-backdrop { position: fixed; inset: 0; z-index: 1000; background: rgba(17, 24, 39, 0.4); }
+.cl-panel {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 1001;
+  width: min(760px, 100vw); overflow-y: auto;
+  background: #f9fafb; box-shadow: -16px 0 40px rgba(17, 24, 39, 0.18);
+  animation: cl-in 0.18s ease-out;
+}
+@keyframes cl-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }

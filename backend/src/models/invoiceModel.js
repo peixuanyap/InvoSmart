@@ -82,7 +82,7 @@ export const getInvoicesByCompanyService = async (
             i.total_payable_amount,
             i.total_tax_amount, i.is_self_billed, i.is_consolidated,
             i.lhdn_uuid, i.created_at, i.updated_at, i.pending_since, i.approved_at,
-            i.created_by, i.lhdn_rejection_requested_at,
+            i.created_by, i.lhdn_rejection_requested_at, i.validation_datetime,
             c.id AS client_id, c.name AS client_name, c.tin AS client_tin,
             u.name AS created_by_name,
             a.name AS approved_by_name,
@@ -132,6 +132,7 @@ export const getInvoiceByIdService = async (id, companyId) => {
                 -- The original's own number is what BillingReference carries on
                 -- a credit/debit/refund note, not our database id.
                 oi.invoice_number AS original_invoice_number,
+                oi.lhdn_uuid AS original_lhdn_uuid,
                 oi.is_consolidated AS original_is_consolidated
          FROM invoices i
          LEFT JOIN clients c ON c.id = i.client_id
@@ -206,6 +207,10 @@ export const getInvoiceByIdService = async (id, companyId) => {
 
   return {
     ...invoice,
+    // A note refers to its original by the original's UUID as it is now, not
+    // as copied when the note was first saved (empty if the original had none
+    // yet, stale if it was later resubmitted).
+    original_invoice_uuid: invoice.original_lhdn_uuid || invoice.original_invoice_uuid || null,
     lines: lines.rows,
     shipping: shipping.rows[0] ?? null,
     payment: payment.rows[0] ?? null,
@@ -746,7 +751,7 @@ export const updateInvoiceService = async (
       customFormNo,
       customK2FormNo,
       terms = [],
-      attachments = [],
+      attachments,
       saveAsDraft = false,
     } = data;
 
@@ -778,12 +783,16 @@ export const updateInvoiceService = async (
     // Fallback: keep the existing client_id so we never write null.
     let resolvedClientId = clientId || null;
 
-    if (!resolvedClientId && data.originalInvoiceId) {
+    // A note's original invoice can be changed while the note is edited: the
+    // note then points at the newly chosen one (its id and UUID, and its client).
+    let newOriginal = null;
+    if (data.originalInvoiceId) {
       const origRow = await client.query(
-        `SELECT client_id FROM invoices WHERE id = $1`,
-        [data.originalInvoiceId],
+        `SELECT id, client_id, lhdn_uuid FROM invoices WHERE id = $1 AND company_id = $2`,
+        [data.originalInvoiceId, companyId],
       );
-      resolvedClientId = origRow.rows[0]?.client_id ?? null;
+      newOriginal = origRow.rows[0] ?? null;
+      if (!resolvedClientId) resolvedClientId = newOriginal?.client_id ?? null;
     }
 
     if (!resolvedClientId) {
@@ -798,6 +807,15 @@ export const updateInvoiceService = async (
                 invoice_number = $2,
                 reference_no = $3,
                 issue_date = $4,
+                -- Dated today, it is issued now: the current Malaysian time.
+                -- (Keeping the time of the first save could put an evening
+                -- draft moved to today later than now, which LHDN rejects.)
+                -- A past day keeps its time.
+                issue_time = CASE
+                  WHEN $4::date = (NOW() AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+                  THEN (NOW() AT TIME ZONE 'Asia/Kuala_Lumpur')::time
+                  ELSE issue_time
+                END,
                 currency_code = $5,
                 currency_exchange_rate = $6,
                 billing_period_start = $7,
@@ -818,6 +836,8 @@ export const updateInvoiceService = async (
                 approved_by = $22,
                 rejection_reason = NULL,
                 self_billed_reason = COALESCE($25, self_billed_reason),
+                original_invoice_id = COALESCE($26, original_invoice_id),
+                original_invoice_uuid = CASE WHEN $26::int IS NULL THEN original_invoice_uuid ELSE $27 END,
                 updated_at = NOW()
              WHERE id = $23 AND company_id = $24`,
       [
@@ -846,6 +866,8 @@ export const updateInvoiceService = async (
         invoiceId,
         companyId,
         data.selfBilledReason || null,
+        newOriginal?.id ?? null,
+        newOriginal?.lhdn_uuid ?? null,
       ],
     );
 
@@ -1103,14 +1125,20 @@ export const updateInvoiceService = async (
       );
     }
 
-    // ── 10. Replace attachments ──────────────────────────────────────────
-    // Delete existing, re-insert all (base64)
-    await client.query(
-      `DELETE FROM invoice_attachments WHERE invoice_id = $1`,
-      [invoiceId],
-    );
-    for (const att of attachments) {
-      if (!att.data) continue;
+    // ── 10. Attachments ──────────────────────────────────────────────────
+    // The form sends the files it shows: ones already saved by their id
+    // (without their data, which the page never loads), new ones with their
+    // base64 data. Saved files left out were removed by the user. No list
+    // at all leaves the attachments as they are.
+    if (Array.isArray(attachments)) {
+      const keep = attachments.map((a) => Number(a.id)).filter((n) => Number.isInteger(n) && n > 0);
+      await client.query(
+        `DELETE FROM invoice_attachments WHERE invoice_id = $1 AND NOT (id = ANY($2::int[]))`,
+        [invoiceId, keep],
+      );
+    }
+    for (const att of Array.isArray(attachments) ? attachments : []) {
+      if (att.id || !att.data) continue;
       await client.query(
         `INSERT INTO invoice_attachments
                  (invoice_id, file_name, file_size, mime_type, file_data)

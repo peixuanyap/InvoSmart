@@ -152,3 +152,15 @@ describe('isMyKad', () => {
     expect(isMyKad('12345')).toBe(false);
   });
 });
+
+import { tinConfirmed } from './scenario';
+describe('tinConfirmed', () => {
+  it('offers clients LHDN confirmed, and general TINs', () => {
+    expect(tinConfirmed({ tin: 'C1234567890', tin_validated: true })).toBe(true);
+    expect(tinConfirmed({ tin: 'EI00000000010', tin_validated: null })).toBe(true);
+  });
+  it('leaves out clients not checked, or refused', () => {
+    expect(tinConfirmed({ tin: 'C1234567890', tin_validated: null })).toBe(false);
+    expect(tinConfirmed({ tin: 'C1234567890', tin_validated: false })).toBe(false);
+  });
+});

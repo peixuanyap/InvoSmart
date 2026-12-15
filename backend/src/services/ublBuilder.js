@@ -217,8 +217,9 @@ const buildParty = (party, { includeMsic = false } = {}) => ({
  *  - a foreign recipient gets the general TIN EI00000000020;
  *  - a Malaysian one with an IC (12 digits) gets EI00000000010 with that IC
  *    (the only ID LHDN accepts with it outside consolidated e-Invoices);
- *  - otherwise both are left out: the shipping recipient's TIN and ID are
- *    optional, and a general TIN with ID "NA" would be rejected.
+ *  - otherwise nothing is returned, and the recipient is not sent at all
+ *    (the shipping recipient is optional; a general TIN with ID "NA" would
+ *    be rejected, and so would a recipient with no identification).
  */
 export const deliveryIdentification = (ship) => {
   const tin = str(ship.recipient_tin);
@@ -430,15 +431,18 @@ export const buildUblDocument = (invoice) => {
       ],
     });
   }
-  for (const r of docRefs.filter((d) => d.ref_type === 'billing')) {
+  // Stored billing references, except on a note: its original is referenced
+  // above (a note also keeps a copy here, which may be empty or out of date).
+  for (const r of docRefs.filter((d) => d.ref_type === 'billing' && !isAdjustment && str(d.ref_id))) {
     billingRefs.push({
       AdditionalDocumentReference: [{ ID: leaf(str(r.ref_id)) }],
     });
   }
 
   // AdditionalDocumentReference: customs forms, FTA, incoterms, etc.
+  // (Incoterms are added once, from the invoice itself, below.)
   const additionalRefs = docRefs
-    .filter((d) => d.ref_type !== 'billing')
+    .filter((d) => d.ref_type !== 'billing' && d.ref_type !== 'incoterms')
     .map((r) => ({
       ID: leaf(str(r.ref_id)),
       ...(r.document_type ? { DocumentType: leaf(str(r.document_type)) } : {}),
@@ -493,10 +497,14 @@ export const buildUblDocument = (invoice) => {
         ],
         AccountingCustomerParty: [{ Party: [buildParty(customer)] }],
 
-        // Delivery — shipping recipient and/or freight charge.
-        Delivery: ship
+        // Delivery — shipping recipient and/or freight charge. The recipient
+        // goes only with a TIN or an ID: LHDN cannot read a DeliveryParty
+        // without PartyIdentification ("Value cannot be null").
+        Delivery: ship && (deliveryIdentification(ship).PartyIdentification || ship.shipment_id || Number(ship.freight_charge_amount) > 0)
           ? [
               {
+                ...(deliveryIdentification(ship).PartyIdentification
+                  ? {
                 DeliveryParty: [
                   {
                     ...deliveryIdentification(ship),
@@ -516,6 +524,8 @@ export const buildUblDocument = (invoice) => {
                     ],
                   },
                 ],
+                    }
+                  : {}),
                 ...(ship.shipment_id || Number(ship.freight_charge_amount) > 0
                   ? {
                       Shipment: [

@@ -133,7 +133,8 @@ form {
 .code-input {
   height: 56px;
   text-align: center;
-  font-family: 'DM Mono', 'Courier New', monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3em;
   /* remove number input arrows */
   -moz-appearance: textfield;
 }

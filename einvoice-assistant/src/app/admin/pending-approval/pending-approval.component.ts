@@ -218,10 +218,14 @@ export class PendingApprovalComponent implements OnInit, OnDestroy {
         this.processing.set(false);
         this.closeConfirm();
         const issues: string[] = (err.error?.data?.errors ?? []).map((e: any) => e.message);
-        this.errorMsg.set(err.error?.message || `Failed to ${modal.action}.`);
-        this.errorIssues.set(issues);
-        // A short failure clears itself; one that explains what to do stays until dismissed.
-        if (err.status !== 403 && err.status !== 422) setTimeout(() => this.errorMsg.set(''), 4000);
+        // The same dialog as on the document's own page: the reason once, with
+        // the issues listed under it (the dialog drops the repeated summary).
+        this.result.set({
+          icon: 'error_outline', variant: 'danger', acknowledgeOnly: true, confirmLabel: 'OK',
+          title: modal.action === 'approve' ? 'Could not approve' : 'Could not reject',
+          message: err.error?.message || `Failed to ${modal.action}.`,
+          details: issues,
+        });
       },
     });
   }

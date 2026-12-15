@@ -2,7 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { ReceivedDocument, ReceivedDocumentsService } from '../core/services/received-documents.service';
+import { ReceivedDocument, ReceivedDocumentsService, receivedRejectionPending } from '../core/services/received-documents.service';
 import { PermissionsService } from '../core/services/permissions.service';
 import { TourService } from '../core/tour/tour.service';
 
@@ -26,6 +26,8 @@ import { TourService } from '../core/tour/tour.service';
   `],
 })
 export class ReceivedDocumentsComponent implements OnInit {
+  /** "Rejection requested" only within the 72 hours LHDN allows for it. */
+  readonly rejectionPending = receivedRejectionPending;
   private svc = inject(ReceivedDocumentsService);
   readonly perms = inject(PermissionsService);
   private readonly tour = inject(TourService);   // first-visit tips

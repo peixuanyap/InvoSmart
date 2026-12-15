@@ -509,6 +509,17 @@ export const translateLhdnError = (e) => {
   // 422 DuplicateSubmission carries a Retry-After header (seconds).
   const retryAfter = e.response?.headers?.["retry-after"];
 
+  // The same document again within 10 minutes: LHDN ignores the repeat
+  // without checking it. Nothing is wrong with the document.
+  if (status === 422 && /identical to a previous payload/i.test(detail || "")) {
+    const secs = Number(retryAfter) || Number((detail.match(/after\s+(\d+)\s*seconds/i) || [])[1]) || 600;
+    const mins = Math.max(1, Math.ceil(secs / 60));
+    return Object.assign(
+      new Error(`LHDN received this exact document less than 10 minutes ago, so it ignored this repeat. Nothing is wrong with the document itself. Submit it again in about ${mins} minute${mins === 1 ? "" : "s"}, or change it first.`),
+      { statusCode: 429, lhdnError, retryAfter: secs, duplicate: true },
+    );
+  }
+
   return Object.assign(new Error(`${base}: ${detail}`), {
     statusCode: status === 429 || status === 422 ? status : status || 502,
     lhdnError,

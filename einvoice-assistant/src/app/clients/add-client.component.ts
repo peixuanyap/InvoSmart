@@ -40,6 +40,10 @@ export class AddClientComponent implements OnInit {
     @Input() prefill: ClientPrefill | null = null;
     /** 'supplier' for the seller on a self-billed invoice: foreign sellers use EI00000000030, and General Public is not allowed. */
     @Input() side: 'buyer' | 'supplier' = 'buyer';
+    /** Embedded: the client to edit (none = a new one). */
+    @Input() editClientId: number | null = null;
+    /** Where the panel is open: on an invoice (a new client is selected there) or on the Clients page. */
+    @Input() context: 'invoice' | 'clients' = 'invoice';
     @Output() saved = new EventEmitter<{ id: number; name: string }>();
     @Output() cancelled = new EventEmitter<void>();
     /** Embedded in the invoice form: the user chose an existing client instead. */
@@ -66,7 +70,8 @@ export class AddClientComponent implements OnInit {
         if (!d) return;
         this.suggest.feedback('client_match', d.name, 'picked', d.reason);
         if (this.embedded) this.useExisting.emit({ id: d.id, name: d.name });
-        else this.router.navigate(['/clients', d.id, 'edit']);
+        // In a new tab, so what has been typed here is not lost.
+        else window.open(this.router.serializeUrl(this.router.createUrlTree(['/clients', d.id, 'edit'])), '_blank', 'noopener');
     }
 
     dismissDuplicate() {
@@ -144,7 +149,8 @@ export class AddClientComponent implements OnInit {
             desc: 'Non-Malaysian entity. TIN auto-set to EI00000000020 (buyer) '
                 + 'or EI00000000030 when used as a supplier on a self-billed document.',
             idTypes: ['BRN', 'PASSPORT'],
-            tinRequired: false, regRequired: true,
+            // LHDN takes "NA" when a foreign business has no registration number to give.
+            tinRequired: false, regRequired: false, showReg: true,
             generalTin: 'EI00000000020',
             supplierTin: 'EI00000000030',
         },
@@ -189,7 +195,11 @@ export class AddClientComponent implements OnInit {
     }
 
     showTIN = computed(() => this.selectedCat().tinRequired);
-    showRegForm = computed(() => this.selectedCat().regRequired);
+    /** General Public: LHDN fixes the whole party, so only the category is chosen. */
+    isGeneralPublic = computed(() => this.selectedCat().value === 'general_public');
+    /** The ID fields are shown when required, or optional but useful (a foreign company's BRN). */
+    showRegForm = computed(() => this.selectedCat().regRequired || !!(this.selectedCat() as any).showReg);
+    regRequired = computed(() => this.selectedCat().regRequired);
     idTypes = computed(() => this.selectedCat().idTypes);
 
     constructor(
@@ -236,7 +246,9 @@ export class AddClientComponent implements OnInit {
     }
 
     ngOnInit() {
-        this.clientId = !this.embedded && this.route.snapshot.params['id'] ? +this.route.snapshot.params['id'] : null;
+        this.clientId = this.embedded
+            ? this.editClientId
+            : this.route.snapshot.params['id'] ? +this.route.snapshot.params['id'] : null;
         this.editMode = !!this.clientId;
 
         if (this.editMode) {
@@ -304,6 +316,24 @@ export class AddClientComponent implements OnInit {
                     : [registrationValidator(() => this.form?.get('registrationType')?.value)],
             );
             regCtrl?.updateValueAndValidity({ emitEvent: false });
+
+            // General Public: the name is fixed, and contact and address are
+            // not asked for (LHDN fixes them as "NA"). Leaving it restores them.
+            const gp = cat === 'general_public';
+            const nameCtrl = this.form.get('name');
+            if (gp) nameCtrl?.setValue('General Public');
+            else if (nameCtrl?.value === 'General Public') nameCtrl?.setValue('');
+            const req: Record<string, any[]> = {
+                phone: [Validators.required, phoneValidator],
+                addLine1: [Validators.required], city: [Validators.required],
+                state: [Validators.required], country: [Validators.required],
+                postcode: [postcodeForCountry('country')],
+            };
+            for (const [k, v] of Object.entries(req)) {
+                const c = this.form.get(k);
+                c?.setValidators(gp ? [] : v);
+                c?.updateValueAndValidity({ emitEvent: false });
+            }
         });
 
         if (this.prefill) this.applyPrefill(this.prefill);
@@ -330,8 +360,16 @@ export class AddClientComponent implements OnInit {
 
     submit() {
         this.form.markAllAsTouched();
-        if (this.form.invalid) 
+        if (this.form.invalid) {
+            // Say why nothing happened, and bring the first problem into view.
+            this.error.set('Some fields still need filling in or correcting. They are marked in red.');
+            setTimeout(() => {
+                const el = document.querySelector('.field-input-err, .ng-invalid.field-input') as HTMLElement | null;
+                el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el?.focus?.();
+            });
             return;
+        }
 
         this.loading.set(true);
         this.error.set('');

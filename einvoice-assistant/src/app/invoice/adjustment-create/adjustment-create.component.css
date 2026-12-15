@@ -373,108 +373,56 @@
   color: var(--gray-400);
 }
 
-/* ── Original invoice snapshot card ─────────────────────────────── */
+/* ── Original invoice: a plain panel, like the rest of the form ────── */
 .orig-invoice-card {
-  background: var(--purple-light);
-  border: 1.5px solid #c4b5fd;
-  border-radius: 10px;
-  padding: 14px;
+  background: var(--white);
+  border: 1px solid var(--gray-200);
+  border-radius: 8px;
+  padding: 14px 16px;
   margin-bottom: 14px;
 }
-.orig-inv-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-  flex-wrap: wrap;
-  gap: 6px;
+.oc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.oc-main { min-width: 0; }
+.oc-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.oc-number { font-size: 0.95rem; font-weight: 600; color: var(--gray-900); }
+/* Same tag shape as "Mandatory": green when validated, amber otherwise. */
+.oc-status {
+  font-size: 0.65rem; font-weight: 600; padding: 2px 7px; border-radius: 4px;
+  background: #fffbeb; color: #b45309; align-self: center;
 }
-.orig-inv-badge {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: var(--purple);
-  background: var(--white);
-  padding: 3px 10px;
-  border-radius: 20px;
-  border: 1px solid #c4b5fd;
+.oc-status.is-ok { background: #f0fdf4; color: #15803d; }
+.oc-info { display: flex; gap: 8px; align-items: flex-start; }
+.oc-info .material-icons { font-size: 16px; color: var(--gray-400); margin-top: 1px; flex-shrink: 0; }
+.oc-sub { margin-top: 3px; font-size: 0.82rem; color: var(--gray-500); }
+.oc-side { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
+.oc-total { font-size: 1.5rem; line-height: 1.2; font-weight: 600; color: var(--gray-900); font-variant-numeric: tabular-nums; }
+.oc-uuid-row {
+  display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px 16px;
+  margin-top: 12px; font-size: 0.8rem;
 }
-.orig-inv-status {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 0.7rem;
-  font-weight: 600;
+.oc-uuid-wrap { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
+.oc-k { color: var(--gray-500); }
+.oc-uuid { color: var(--gray-800); word-break: break-all; letter-spacing: 0.01em; }
+.oc-uuid-missing { color: #b45309; }
+.oc-view {
+  padding: 0; border: none; background: none; font: inherit; font-size: 0.8rem; font-weight: 600;
+  color: var(--gray-800); cursor: pointer; text-decoration: underline; text-decoration-color: var(--gray-300); text-underline-offset: 3px;
 }
-.orig-status-approved {
-  color: #1d4ed8;
-}
-.orig-status-submitted {
-  color: #6d28d9;
-}
-.orig-status-validated {
-  color: #15803d;
-}
-.orig-inv-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 20px;
-  margin-bottom: 10px;
-}
-.orig-inv-field {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.oif-label {
-  font-size: 0.68rem;
-  color: var(--gray-500);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.oif-value {
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--gray-900);
-}
-.oif-amount {
-  color: var(--purple);
-}
-.orig-inv-uuid {
-  border-top: 1px solid #c4b5fd;
-  padding-top: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.oif-uuid {
-  font-family: 'Courier New', monospace;
-  font-size: 0.7rem;
-  color: var(--gray-700);
-  word-break: break-all;
+.oc-view:hover { text-decoration-color: currentColor; }
+.oc-view:focus-visible { outline: 2px solid #7c3aed; outline-offset: 2px; }
+.oc-notes { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--gray-100); }
+.oc-notes .orig-note:first-child { margin-top: 0; }
+@media (max-width: 640px) {
+  .oc-top { flex-direction: column; }
+  .oc-side { width: 100%; justify-content: space-between; }
 }
 
 /* Empty state placeholder */
-.orig-invoice-placeholder {
-  background: var(--gray-50);
-  border: 1.5px dashed var(--gray-200);
-  border-radius: 10px;
-  padding: 28px 20px;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 14px;
-}
+.orig-invoice-placeholder { margin-bottom: 14px; }
 .orig-invoice-placeholder p {
   font-size: 0.82rem;
   color: var(--gray-400);
   margin: 0;
-  max-width: 320px;
 }
 
 /* ── Section divider ────────────────────────────────────────────── */
@@ -643,12 +591,10 @@
   border-right: none;
 }
 .diff-label {
-  font-size: 0.68rem;
-  font-weight: 600;
-  color: var(--gray-400);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 0.74rem;
+  color: var(--gray-500);
 }
+.diff-note { margin: 8px 0 0; font-size: 0.76rem; line-height: 1.5; color: var(--gray-500); }
 .diff-value {
   font-size: 0.875rem;
   font-weight: 600;
@@ -723,28 +669,8 @@
     font-size: 0.7rem;
     padding: 4px 9px;
   }
-  .orig-inv-grid {
-    grid-template-columns: 1fr;
-  }
 }
 /* ── Rejection banner ── */
-.rejection-banner {
-  display: flex;
-  gap: 12px;
-  background: #fffbeb;
-  border: 1px solid #f59e0b;
-  border-left: 4px solid #f59e0b;
-  color: #92400e;
-  padding: 14px 18px;
-  border-radius: 8px;
-  margin-bottom: 18px;
-  font-size: 0.875rem;
-}
-.rejection-banner .material-icons {
-  font-size: 20px;
-  flex-shrink: 0;
-  margin-top: 1px;
-}
 
 /* ── Number conflict ── */
 .field-conflict {
@@ -760,51 +686,17 @@
 }
 
 /* ── UUID warning (no UUID on selected invoice) ── */
-.uuid-warn {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  border-left: 3px solid #3b82f6;
-  color: #1e40af;
-  padding: 10px 14px;
-  border-radius: 6px;
-  margin-top: 12px;
-  font-size: 0.8rem;
-  line-height: 1.5;
-}
-.uuid-warn .material-icons {
-  font-size: 16px;
-  flex-shrink: 0;
-  margin-top: 1px;
-}
+
+
 
 /* ── UUID missing indicator ── */
-.oif-uuid-missing {
-  font-size: 0.78rem;
-  color: #d97706;
-  font-style: italic;
-  font-family: inherit;
-}
+.orig-note-warn { color: #b45309; }
 
 /* ── Self-billed adjustment notice ────────────────────────────────────────── */
 /* An adjustment inherits the self-billed nature of the document it adjusts, so
    the user is told rather than asked. */
-.selfbilled-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  background: #EEF2FF;
-  border: 1px solid #C7D2FE;
-  border-radius: 8px;
-  color: #3730A3;
-  font-size: 0.78rem;
-  line-height: 1.55;
-}
-.selfbilled-note .material-icons { font-size: 17px; flex-shrink: 0; margin-top: 1px; }
+
+
 
 /* ── Phones: section links scroll sideways; the actions share one width ── */
 @media (max-width: 600px) {
@@ -849,3 +741,88 @@
 .exempt-label { flex: none; font-size: 0.76rem; font-weight: 600; color: var(--gray-700, #374151); }
 .exempt-field .tbl-input { flex: 1; min-width: 0; }
 .field-invalid { border-color: #dc2626 !important; }
+
+/* A plain note under the original invoice (e.g. still inside LHDN's 72 hours). */
+.orig-note { margin: 12px 0 0; font-size: 0.82rem; line-height: 1.5; color: #4b5563; }
+.orig-note a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Item suggestions under the description */
+.isg {
+  position: fixed; z-index: 60; max-width: calc(100vw - 16px);
+  background: #ffffff; border: 1px solid #d1d5db; border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12); padding: 4px 0; font-size: 0.8rem;
+}
+.isg-head { margin: 4px 12px 4px; font-size: 0.72rem; color: #9ca3af; }
+.isg-row { display: flex; align-items: center; gap: 12px; padding: 7px 12px; cursor: pointer; }
+.isg-row.is-active { background: #f3f4f6; }
+.isg-main { flex: 1; min-width: 0; }
+.isg-name { display: block; color: #111827; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.isg-meta { display: block; color: #6b7280; font-size: 0.72rem; }
+.isg-prices { display: flex; gap: 14px; flex-shrink: 0; margin-left: auto; }
+.isg-price {
+  padding: 2px 0; border: none; background: none;
+  font: inherit; font-size: 0.76rem; color: #374151; cursor: pointer; white-space: nowrap;
+}
+.isg-price small { color: #6b7280; font-size: 0.68rem; font-weight: 400; margin-right: 2px; }
+.isg-price.is-pref { color: #111827; font-weight: 600; }
+.isg-price:hover { text-decoration: underline; }
+.isg-price:focus-visible { outline: 2px solid #7c3aed; outline-offset: 2px; border-radius: 3px; }
+
+/* AI classification button beside the code, as on the invoice form */
+.classif-cell { display: flex; align-items: center; gap: 4px; }
+.btn-suggest {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; flex: none; border-radius: 6px; cursor: pointer;
+  border: 1px solid #ddd6fe; background: #f5f3ff; color: #7c3aed;
+}
+.btn-suggest:disabled { opacity: 0.6; cursor: default; }
+.suggest-hint { font-size: 11px; color: #6b7280; margin-top: 2px; max-width: 220px; white-space: normal; }
+.spin { animation: adj-spin 1s linear infinite; display: inline-block; }
+@keyframes adj-spin { to { transform: rotate(360deg); } }
+
+.precheck-wrap { width: 100%; margin-bottom: 16px; scroll-margin-top: 80px; }
+
+/* Attachments (as on the invoice form) */
+.attach-dropzone {
+  border: 2px dashed var(--gray-200); border-radius: 10px; padding: 24px 20px; text-align: center;
+  cursor: pointer; transition: border-color 0.2s, background 0.2s;
+}
+.attach-dropzone:hover, .attach-dropzone.is-dragging { border-color: #7c3aed; background: #faf7ff; }
+.attach-hint     { font-size: 0.82rem; font-weight: 600; color: var(--gray-700); margin-top: 7px; }
+.attach-hint-sub { font-size: 0.72rem; color: var(--gray-400); margin-top: 2px; }
+.attach-error    { margin: 8px 0 0; font-size: 0.8rem; color: #b91c1c; }
+.attach-list     { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.attach-item {
+  display: flex; align-items: center; gap: 9px; padding: 9px 12px;
+  background: var(--gray-50); border: 1px solid var(--gray-200); border-radius: 8px;
+}
+.attach-file-icon { color: #7c3aed; font-size: 18px !important; flex-shrink: 0; }
+.attach-info      { flex: 1; min-width: 0; }
+.attach-name      { font-size: 0.78rem; font-weight: 600; color: var(--gray-900); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.attach-size      { font-size: 0.68rem; color: var(--gray-400); }
+.btn-del-attach {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+  border: none; background: none; color: var(--gray-400); cursor: pointer; border-radius: 6px;
+}
+.btn-del-attach:hover { color: #b91c1c; }
+.attach-open {
+  display: block; max-width: 100%; padding: 0 0 3px; border: none; background: none; font-family: inherit;
+  text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: #9ca3af; text-underline-offset: 3px;
+}
+.attach-open:hover { text-decoration-color: currentColor; }
+.attach-open:focus-visible { outline: 2px solid #7c3aed; outline-offset: 2px; border-radius: 2px; }
+
+/* ── Rejected: one plain panel; LHDN's own text folded away (as on the details page) ── */
+.reject-panel {
+  background: #ffffff; border: 1px solid #fecaca; border-radius: 8px;
+  padding: 16px 18px; margin-bottom: 18px; font-size: 0.83rem; color: #374151;
+}
+.reject-title { margin: 0; font-size: 0.9rem; font-weight: 600; color: #b91c1c; }
+.reject-sub { margin: 3px 0 0; color: #6b7280; }
+.reject-text { margin: 12px 0 0; }
+.reject-tech { margin-top: 14px; padding-top: 12px; border-top: 1px solid #f3f4f6; }
+.reject-tech summary { cursor: pointer; font-size: 0.78rem; color: #6b7280; width: fit-content; }
+.reject-tech summary:hover { color: #111827; }
+.reject-tech p { margin: 8px 0 0; font-size: 0.78rem; color: #4b5563; word-break: break-word; }
+/* An item cell left empty or wrong after Create is pressed */
+.items-table .tbl-input.ng-invalid.ng-touched { border-color: #dc2626; }

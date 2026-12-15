@@ -54,7 +54,12 @@ export const recordEvent = async ({ invoiceId, companyId, event, actor = null, n
   }
 };
 
-/** A document's events, oldest first. */
+/**
+ * A document's events in the order they were recorded, which is the order
+ * they happened. Not by time: "Validated by LHDN" carries LHDN's own clock,
+ * which can read a second or two earlier than the approval and submission
+ * recorded just before it.
+ */
 export const listEvents = async (invoiceId, companyId) => {
   const { rows } = await pool.query(
     `SELECT e.id, e.event, e.actor_id, COALESCE(u.name, e.actor_name) AS actor_name,
@@ -62,7 +67,7 @@ export const listEvents = async (invoiceId, companyId) => {
        FROM document_events e
        LEFT JOIN users u ON u.id = e.actor_id
       WHERE e.invoice_id = $1 AND e.company_id = $2
-      ORDER BY e.at, e.id`,
+      ORDER BY e.id`,
     [invoiceId, companyId],
   );
   return rows;

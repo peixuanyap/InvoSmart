@@ -1,8 +1,9 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { ReceivedDocumentFull, ReceivedDocumentsService } from '../core/services/received-documents.service';
+import { ReceivedDocumentFull, ReceivedDocumentsService, receivedAsInvoice, receivedRejectionPending, receivedStatusSuffix } from '../core/services/received-documents.service';
+import { InvoicePdfService } from '../core/services/invoice-pdf.service';
 import { PermissionsService } from '../core/services/permissions.service';
 import { LhdnCodePipe } from '../core/services/lhdn-code.pipe';
 import { saveBlob } from '../core/services/invoice.service';
@@ -22,10 +23,31 @@ import { formatQuantity, unitSuffix } from '../core/einvoice/quantity';
   styleUrls: ['../invoice/invoice-details/invoice-details.component.css', './received-document-details.component.css'],
 })
 export class ReceivedDocumentDetailsComponent implements OnInit {
+  /** "Rejection requested" only within the 72 hours LHDN allows for it. */
+  readonly rejectionPending = receivedRejectionPending;
   private readonly route = inject(ActivatedRoute);
   private readonly svc = inject(ReceivedDocumentsService);
   readonly perms = inject(PermissionsService);
   private readonly lhdn = inject(LhdnLookupService);
+  private readonly pdf = inject(InvoicePdfService);
+  readonly menuOpen = signal(false);
+
+  @HostListener('document:click', ['$event'])
+  onDocClick(e: MouseEvent) {
+    if (!(e.target as HTMLElement).closest('.dl-wrap')) this.menuOpen.set(false);
+  }
+
+  /** The PDF is drawn from the supplier's document, stamped if it no longer counts. */
+  viewPdf() {
+    const inv = this.doc() && receivedAsInvoice(this.doc()!);
+    if (inv) this.pdf.generateAndOpen(inv);
+  }
+
+  downloadPdf() {
+    this.menuOpen.set(false);
+    const inv = this.doc() && receivedAsInvoice(this.doc()!);
+    if (inv) this.pdf.downloadPdf(inv);
+  }
 
   doc = signal<ReceivedDocumentFull | null>(null);
   loading = signal(true);
@@ -83,18 +105,19 @@ export class ReceivedDocumentDetailsComponent implements OnInit {
   }
 
   statusClass(s: string | undefined): string {
-    if (this.doc()?.reject_requested_at) return 'st-pending';
+    if (this.doc() && receivedRejectionPending(this.doc()!) && s === 'Valid') return 'st-pending';
     return s === 'Valid' ? 'st-validated' : s === 'Cancelled' ? 'st-cancelled' : 'st-draft';
   }
 
-  download() {
+  download(format: 'json' | 'xml') {
     const doc = this.doc();
     if (!doc) return;
+    this.menuOpen.set(false);
     this.downloading.set(true);
-    this.svc.download(doc.uuid).subscribe({
+    this.svc.download(doc.uuid, format).subscribe({
       next: (blob) => {
         this.downloading.set(false);
-        saveBlob(blob, `${(doc.internal_id || doc.uuid).replace(/[^\w.-]+/g, '_')}.${doc.format || 'json'}`);
+        saveBlob(blob, `${(doc.internal_id || doc.uuid).replace(/[^\w.-]+/g, '_')}${receivedStatusSuffix(doc)}.${format}`);
       },
       error: () => { this.downloading.set(false); this.notice.set({ tone: 'error', text: 'Could not download the document.' }); },
     });

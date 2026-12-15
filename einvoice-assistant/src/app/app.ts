@@ -1,5 +1,5 @@
 // frontend/src/app/app.component.ts
-import { Component, computed, inject, OnInit, OnDestroy, signal, HostListener } from '@angular/core';
+import { Component, computed, inject, OnInit, OnDestroy, signal, HostListener, effect, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule, NavigationEnd, NavigationStart } from '@angular/router';
@@ -11,6 +11,8 @@ import { InvoiceService, SearchResult } from './core/services/invoice.service';
 import { NotificationService, AppNotification } from './core/services/notification.service';
 import { documentRoute, typeLabel as docTypeLabel } from './core/services/document-route';
 import { TourService } from './core/tour/tour.service';
+import { DocumentChanges } from './core/interceptors/document-changes.interceptor';
+import { ConsolidationService } from './core/services/consolidation.service';
 import { TourComponent } from './core/tour/tour.component';
 
 /** One link in the sidebar. `show` hides it from users without the permission. */
@@ -87,6 +89,9 @@ export class App implements OnInit, OnDestroy {
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
   private readonly invoiceSvc = inject(InvoiceService);
+  private readonly consolidationSvc = inject(ConsolidationService);
+  private readonly docChanges = inject(DocumentChanges);
+  private badgeTimer: ReturnType<typeof setTimeout> | null = null;
 
   // ── Sidebar badge counts (real data) ─────────────────────────
   invoiceCount = signal(0);
@@ -95,6 +100,7 @@ export class App implements OnInit, OnDestroy {
   refundCount = signal(0);
   pendingCount = signal(0);
   myInvoiceCount = signal(0); // For "My Invoices" badge
+  consolidatedCount = signal(0);
 
   ngOnInit() {
     // Fetch stats when user is logged in
@@ -212,6 +218,10 @@ export class App implements OnInit, OnDestroy {
       fetch({ typeCode: '03', includeSelfBilled: true }, this.debitNoteCount);
       fetch({ typeCode: '04', includeSelfBilled: true }, this.refundCount);
       fetch({ status: 'pending' }, this.pendingCount);
+      this.consolidationSvc.list().subscribe({
+        next: (batches) => this.consolidatedCount.set(batches.length),
+        error: () => {},
+      });
     }
     fetch({ createdByMe: true }, this.myInvoiceCount);
   }
@@ -254,7 +264,7 @@ export class App implements OnInit, OnDestroy {
           link('/credit-notes', 'Credit Notes', 'note_alt', { badge: this.creditNoteCount }),
           link('/debit-notes', 'Debit Notes', 'request_quote', { badge: this.debitNoteCount }),
           link('/refunds', 'Refunds', 'currency_exchange', { badge: this.refundCount }),
-          link('/consolidated', 'Consolidated', 'point_of_sale'),
+          link('/consolidated', 'Consolidated', 'point_of_sale', { badge: this.consolidatedCount }),
           link('/received', 'Received', 'move_to_inbox'),
         ],
       },
@@ -348,6 +358,15 @@ export class App implements OnInit, OnDestroy {
   }
 
   constructor(private router: Router) {
+    // A document was created, changed, sent, approved or rejected: update the
+    // counts now (several changes in a row are counted once).
+    effect(() => {
+      if (!this.docChanges.version()) return;
+      untracked(() => {
+        if (this.badgeTimer) clearTimeout(this.badgeTimer);
+        this.badgeTimer = setTimeout(() => { if (this.currentUser()) this.refreshBadges(); }, 300);
+      });
+    });
     this.currentRoute.set(this.router.url);
 
     // Sidebar steps of the tour: open the drawer (phones) or widen the bar,

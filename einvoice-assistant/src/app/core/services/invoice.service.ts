@@ -29,6 +29,7 @@ export interface InvoiceListItem {
   lhdn_uuid: string | null;
   /** Set when the buyer asked MyInvois to reject it (the document stays valid until cancelled). */
   lhdn_rejection_requested_at?: string | null;
+  validation_datetime?: string | null;
   created_at: string;
   updated_at: string;
   /** When it was last sent for approval (Pending Approvals' "waiting since"). */
@@ -140,6 +141,8 @@ export interface InvoiceDetail {
   original_invoice_number?: string | null;
   original_invoice_id: number | null;
   original_invoice_uuid: string | null;
+  /** Credit, debit and refund notes raised against this invoice (originals only). */
+  adjustment_notes?: AdjustmentNotes | null;
 
   // Joined client fields
   client_name: string;
@@ -393,6 +396,11 @@ export class InvoiceService {
    * Returns the blob plus the filename the server chose, so the caller doesn't
    * have to reconstruct it from the invoice number.
    */
+  /** One attached file of a document (GET /api/invoices/:id/attachments/:attId). */
+  attachment(id: number, attId: number): Observable<Blob> {
+    return this.http.get(`${this.api}/${id}/attachments/${attId}`, { responseType: 'blob' });
+  }
+
   downloadUbl(id: number, format: UblFormat): Observable<{ blob: Blob; fileName: string }> {
     return this.http
       .get(`${this.api}/${id}/download/${format}`, {
@@ -797,4 +805,31 @@ export function saveBlob(blob: Blob, fileName: string): void {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+/** A note raised against an original invoice, as its details page lists it. */
+export interface AdjustmentNote {
+  id: number;
+  invoice_number: string;
+  type_code: string;
+  kind: 'credit' | 'debit' | 'refund';
+  status: string;
+  lhdn_status: string | null;
+  total_payable_amount: number;
+  issue_date: string;
+  validation_datetime: string | null;
+  lhdn_cancelled_at: string | null;
+}
+
+/** The notes on an original and what they add up to. Only validated notes count. */
+export interface AdjustmentNotes {
+  notes: AdjustmentNote[];
+  original: number;
+  credited: number;
+  debited: number;
+  refunded: number;
+  pending_credit: number;
+  pending_debit: number;
+  pending_refund: number;
+  balance: number;
 }

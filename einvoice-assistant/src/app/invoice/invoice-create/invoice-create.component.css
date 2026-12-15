@@ -555,14 +555,6 @@ select option[value="__add__"] {
 .field-conflict { border-color: #dc2626 !important; background: #fef2f2 !important; }
 .field-error { color: #dc2626; margin-top: 2px; }
 /* ── Rejection banner ── */
-.rejection-banner {
-  display: flex; gap: 12px;
-  background: #fef3c7; border: 1px solid #f59e0b; color: #92400e;
-  border-left: 4px solid #f59e0b;
-  padding: 14px 18px; border-radius: 8px;
-  margin-bottom: 18px; font-size: 0.875rem;
-}
-.rejection-banner .material-icons { font-size: 20px; flex-shrink: 0; margin-top: 1px; }
 /* ── Document scenario selector ───────────────────────────────────────────── */
 /* Self-billed and consolidated are independent axes, so they sit together in
    one box at the top of the form rather than being buried in settings. */
@@ -811,7 +803,8 @@ select option[value="__add__"] {
 .cp-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .cp-card-icon { font-size: 1.1rem; color: #7c3aed; }
 .cp-card-name { flex: 1; font-size: 0.9rem; color: #111827; }
-.cp-card-edit { font-size: 0.78rem; white-space: nowrap; }
+.cp-card-edit { font-size: 0.78rem; white-space: nowrap; border: none; background: none; padding: 0; cursor: pointer; font-family: inherit; }
+.cp-card-edit:hover { text-decoration: underline; }
 .cp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 16px; margin: 0; }
 .cp-grid dt { font-size: 0.72rem; color: #6b7280; margin-bottom: 2px; }
 .cp-grid dd { margin: 0; font-size: 0.83rem; color: #111827; overflow-wrap: anywhere; }
@@ -1101,14 +1094,15 @@ select option[value="__add__"] {
 .isg-main { flex: 1; min-width: 0; }
 .isg-name { display: block; color: #111827; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .isg-meta { display: block; color: #6b7280; font-size: 0.72rem; }
-.isg-prices { display: flex; gap: 6px; flex-shrink: 0; }
+.isg-prices { display: flex; gap: 14px; flex-shrink: 0; margin-left: auto; }
 .isg-price {
-  padding: 3px 8px; border: 1px solid #e5e7eb; border-radius: 6px; background: #ffffff;
+  padding: 2px 0; border: none; background: none;
   font: inherit; font-size: 0.76rem; color: #374151; cursor: pointer; white-space: nowrap;
 }
 .isg-price small { color: #6b7280; font-size: 0.68rem; font-weight: 400; margin-right: 2px; }
-.isg-price.is-pref { border-color: #9ca3af; color: #111827; font-weight: 600; }
-.isg-price:hover { border-color: #6b7280; }
+.isg-price.is-pref { color: #111827; font-weight: 600; }
+.isg-price:hover { text-decoration: underline; }
+.isg-price:focus-visible { outline: 2px solid #7c3aed; outline-offset: 2px; border-radius: 3px; }
 
 /* An info icon beside a tick box (e.g. "Specify billing period"). Its tip
    opens to the right, since the box sits at the left edge of the card. */
@@ -1121,3 +1115,32 @@ select option[value="__add__"] {
 .exempt-field { display: flex; align-items: center; gap: 10px; max-width: 760px; }
 .exempt-label { flex: none; font-size: 0.76rem; font-weight: 600; color: var(--gray-700, #374151); }
 .exempt-field .tbl-input { flex: 1; min-width: 0; }
+
+/* Attachments: a file being dragged over the box, and files refused. */
+.attach-dropzone.is-dragging { border-color: #7c3aed; background: #faf7ff; }
+.attach-error { margin: 8px 0 0; font-size: 0.8rem; color: #b91c1c; }
+
+/* The files sit in an inner form-array box: space them there. */
+.attach-list > div { display: flex; flex-direction: column; gap: 8px; }
+.attach-list { margin-top: 12px; }
+.attach-open {
+  display: block; max-width: 100%; padding: 0 0 3px; border: none; background: none; font-family: inherit;
+  text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: #9ca3af; text-underline-offset: 3px;
+}
+.attach-open:hover { text-decoration-color: currentColor; }
+.attach-open:focus-visible { outline: 2px solid #7c3aed; outline-offset: 2px; border-radius: 2px; }
+
+/* ── Rejected: one plain panel; LHDN's own text folded away (as on the details page) ── */
+.reject-panel {
+  background: #ffffff; border: 1px solid #fecaca; border-radius: 8px;
+  padding: 16px 18px; margin-bottom: 18px; font-size: 0.83rem; color: #374151;
+}
+.reject-title { margin: 0; font-size: 0.9rem; font-weight: 600; color: #b91c1c; }
+.reject-sub { margin: 3px 0 0; color: #6b7280; }
+.reject-text { margin: 12px 0 0; }
+.reject-tech { margin-top: 14px; padding-top: 12px; border-top: 1px solid #f3f4f6; }
+.reject-tech summary { cursor: pointer; font-size: 0.78rem; color: #6b7280; width: fit-content; }
+.reject-tech summary:hover { color: #111827; }
+.reject-tech p { margin: 8px 0 0; font-size: 0.78rem; color: #4b5563; word-break: break-word; }
+/* An item cell left empty or wrong after Create is pressed */
+.items-table .tbl-input.ng-invalid.ng-touched { border-color: #dc2626; }

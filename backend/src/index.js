@@ -40,6 +40,11 @@ app.use((req, res, next) => {
 // Has its own larger JSON limit, so it is mounted before the global parser.
 app.use('/api/consolidations', consolidationRoutes);
 
+// Documents carry their attachments as base64 inside the JSON (up to 10 MB a
+// file, 20 MB altogether), which is about a third larger once encoded. The
+// global parser's 100 KB default refused even a small PDF.
+app.use('/api/invoices', express.json({ limit: '30mb' }));
+
 // Middlewares
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -205,7 +210,7 @@ if (mountFrontend(app)) {
 // Handle body too large (e.g. base64 attachments exceeding limit)
 app.use((err, req, res, next) => {
   if (err.type === 'entity.too.large') {
-    return res.status(413).json({ statusCode: 413, message: 'Request too large. Maximum payload size is 50 MB.' });
+    return res.status(413).json({ statusCode: 413, message: 'The attachments are too large. Each file can be up to 10 MB, and 20 MB altogether.' });
   }
   next(err);
 });

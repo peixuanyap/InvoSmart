@@ -30,6 +30,8 @@ export class PrecheckPanelComponent {
 
   /** When set, nothing here blocks sending: a button to go ahead anyway. */
   readonly proceedLabel = input<string | null>(null);
+  /** The page's own names for its sections (a note's form has different ones). */
+  readonly sectionNames = input<Partial<Record<string, string>> | null>(null);
 
   readonly applyFix = output<PrecheckFinding>();
   readonly proceed = output<void>();
@@ -95,6 +97,8 @@ export class PrecheckPanelComponent {
   }
 
   sectionLabel(f: PrecheckFinding) {
+    const own = this.sectionNames()?.[f.section];
+    if (own) return own;
     return { billing: 'Billing & Shipping', general: 'General Info', items: 'Items', payment: 'Payment', company: 'Company profile' }[f.section];
   }
 

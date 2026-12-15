@@ -12,6 +12,10 @@ import pool from '../config/db.js';
 import { generalTinFor, RESERVED_TINS } from '../services/lhdnValidation.js';
 import { checkPostcode, POSTCODE_REQUIRED } from '../services/postcodes.js';
 import { validateTaxpayer } from '../services/lhdnService.js';
+import { askLhdnNow, tinRefusal, tinQuestion } from '../services/tinCheck.js';
+
+const LHDN_UNREACHABLE = 'LHDN could not be reached to check this TIN with the ID number, so the client was not saved. ' +
+    'Check that MyInvois is connected under Profile, then try again in a moment.';
 
 const handleResponse = (res, statusCode, message, data = null) => {
   res.status(statusCode).json({
@@ -46,17 +50,6 @@ const storeTinVerdict = (clientId, valid, message) =>
       WHERE id = $3`,
     [valid, message, clientId],
   );
-
-/** What LHDN is asked about a client: null when there is nothing to ask. */
-const tinQuestion = ({ tin, registrationType, registrationNo }) => {
-  const value = String(tin || "").trim().toUpperCase();
-  if (!value || RESERVED_TINS.has(value) || !registrationNo) return null;
-  return {
-    tin: value,
-    idType: String(registrationType || "BRN").toUpperCase(),
-    idValue: String(registrationNo).trim(),
-  };
-};
 
 const cacheTinVerdict = async (clientId, identity) => {
   const q = tinQuestion(identity);
@@ -107,25 +100,41 @@ export const getClientById = async (req, res, next) => {
     } catch (error) { next(error); }
 };
 
+// A client is saved only after LHDN confirms its TIN (see createClient).
 export const createClient = async (req, res, next) => {
     try {
         const companyId = req.user.company_id;
         if (!companyId) 
             return handleResponse(res, 400, 'Your account is not linked to a company');
  
-        const {
+        let {
             category, name, tin, registrationType, registrationNo,
             sst, msicCode, phone, email, notes,
             addLine1, addLine2, addLine3, city, state, postcode, country,
         } = req.body;
- 
+
+        // General Public is the buyer of a sale where nobody asked for their
+        // own e-Invoice. LHDN fixes every field of that party: the name
+        // "General Public", TIN EI00000000010 and "NA" for the rest (the
+        // builder sends exactly those), so nothing else is asked for.
+        if (category === 'general_public') {
+            name = 'General Public';
+            phone = phone || 'NA';
+            addLine1 = addLine1 || 'NA';
+            city = city || 'NA';
+            state = state || '17';
+            country = country || 'MYS';
+        }
+
         // Validation
         const countryCode = String(country || 'MYS').trim().toUpperCase();
         // A foreign address may have no postcode (e.g. Hong Kong); a Malaysian one always does.
-        if (!category || !name || !phone || !addLine1 || !city || !state || (!postcode && POSTCODE_REQUIRED.has(countryCode))) {
+        const isGeneralPublic = category === 'general_public';
+        if (!category || !name || !phone || !addLine1 || !city || !state ||
+            (!isGeneralPublic && !postcode && POSTCODE_REQUIRED.has(countryCode))) {
             return handleResponse(res, 400, 'Fields are required');
         }
-        const pc = checkPostcode(postcode, countryCode);
+        const pc = isGeneralPublic && !postcode ? { valid: true } : checkPostcode(postcode, countryCode);
         if (!pc.valid) return handleResponse(res, 400, pc.message);
  
         // For non-general-public / non-exempted: require TIN
@@ -133,7 +142,13 @@ export const createClient = async (req, res, next) => {
             return handleResponse(res, 400, 'TIN is required for this client category');
         }
  
-        // For company / individual: require registration
+        // A foreign business with no registration number to give: LHDN takes "NA".
+        if (category === 'foreign_company' && !String(registrationNo || '').trim()) {
+            registrationType = registrationType || 'BRN';
+            registrationNo = 'NA';
+        }
+
+        // Company / individual: their own; a foreign individual: passport (or MyPR / MyKAS)
         if (['company', 'individual', 'foreign_company', 'foreign_individual'].includes(category)) {
             if (!registrationType || !registrationNo) {
                 return handleResponse(res, 400, 'Registration type and number are required');
@@ -146,6 +161,16 @@ export const createClient = async (req, res, next) => {
         // wrong one as misstating the transaction. This mirrors the frontend
         // rule, because a direct API call bypasses the form entirely.
         const resolvedTIN = generalTinFor(category) || tin;
+
+        // With a MyInvois connection, LHDN is asked first: a TIN it cannot
+        // find with this ID number is not saved.
+        const identity = { tin: resolvedTIN, registrationType, registrationNo };
+        const verdict = await askLhdnNow(identity);
+        if (verdict && verdict.valid === false) return handleResponse(res, 400, tinRefusal(identity));
+        // A client is saved only once LHDN has confirmed its TIN with its ID
+        // number (general TINs aside), so every client on an invoice is one
+        // LHDN will accept.
+        if (tinQuestion(identity) && !verdict) return handleResponse(res, 503, LHDN_UNREACHABLE);
  
         const newClient = await createClientService({
             companyId, category, name,
@@ -159,10 +184,10 @@ export const createClient = async (req, res, next) => {
  
         console.log(`✓ Client created: ${name} (${category}) by user ${req.user.id}`);
 
-        // Fire-and-forget: the response does not wait on LHDN.
-        cacheTinVerdict(newClient.id, {
-            tin: resolvedTIN, registrationType, registrationNo,
-        });
+        // LHDN's answer is kept on the record; without one, ask again in the
+        // background so the result shows a moment later.
+        if (verdict) await storeTinVerdict(newClient.id, verdict.valid, verdict.message || null);
+        else cacheTinVerdict(newClient.id, identity);
 
         handleResponse(res, 201, 'Client created successfully', newClient);
     } catch (error) { next(error); }
@@ -177,12 +202,7 @@ export const updateClient = async (req, res, next) => {
             if (!pc.valid) return handleResponse(res, 400, pc.message);
         }
 
-        const updated = await updateClientService(
-            id, req.user.company_id, req.body
-        );
-
-        if (!updated)
-            return handleResponse(res, 404, 'Client not found');
+        if (!before) return handleResponse(res, 404, 'Client not found');
 
         // Re-validate only when an identity field actually changed, so editing
         // a phone number does not spend an LHDN call.
@@ -191,13 +211,25 @@ export const updateClient = async (req, res, next) => {
             (tin !== undefined && String(tin ?? '').trim().toUpperCase() !== String(before?.tin ?? '').trim().toUpperCase()) ||
             (registrationType !== undefined && String(registrationType ?? '') !== String(before?.registration_type ?? '')) ||
             (registrationNo !== undefined && String(registrationNo ?? '').trim() !== String(before?.registration_no ?? '').trim());
-        if (identityChanged || before?.tin_validated == null) {
-            cacheTinVerdict(id, {
-                tin: tin ?? updated.tin,
-                registrationType: registrationType ?? updated.registration_type,
-                registrationNo: registrationNo ?? updated.registration_no,
-            });
-        }
+        const identity = {
+            tin: tin ?? before.tin,
+            registrationType: registrationType ?? before.registration_type,
+            registrationNo: registrationNo ?? before.registration_no,
+        };
+        // A changed TIN or ID number is checked with LHDN before it is saved.
+        const verdict = identityChanged ? await askLhdnNow(identity) : null;
+        if (verdict && verdict.valid === false) return handleResponse(res, 400, tinRefusal(identity));
+        if (identityChanged && tinQuestion(identity) && !verdict) return handleResponse(res, 503, LHDN_UNREACHABLE);
+
+        const updated = await updateClientService(
+            id, req.user.company_id, req.body
+        );
+
+        if (!updated)
+            return handleResponse(res, 404, 'Client not found');
+
+        if (verdict) await storeTinVerdict(id, verdict.valid, verdict.message || null);
+        else if (identityChanged || before?.tin_validated == null) cacheTinVerdict(id, identity);
 
         handleResponse(res, 200, 'Client updated', updated);
     } catch (error) { next(error); }

@@ -72,7 +72,7 @@
                   (click)="approve()">
             {{ approving() ? 'Approving…' : 'Approve' }}
           </button>
-          <button type="button" class="btn btn-danger" data-tour="reject" [disabled]="rejecting()" (click)="reject()">
+          <button type="button" class="btn btn-reject-solid" data-tour="reject" [disabled]="rejecting()" (click)="reject()">
             {{ rejecting() ? 'Rejecting…' : 'Reject' }}
           </button>
         }
@@ -93,12 +93,25 @@
 
     <!-- Rejection / Validation Notices -->
     @if (d.rejection_reason) {
-      <div class="notice" [class.is-danger]="d.lhdn_status === 'Invalid'" [class.is-warn]="d.lhdn_status !== 'Invalid'" data-tour="lhdn-reject">
-        <strong>{{ d.lhdn_status === 'Invalid' ? 'Rejected by LHDN MyInvois' : 'Rejected' }}:</strong> {{ d.rejection_reason }}
-        @if (d.lhdn_status === 'Invalid') {
+      @if (d.lhdn_status === 'Invalid') {
+        <div class="reject-panel" data-tour="lhdn-reject">
+          <div class="reject-head">
+            <div>
+              <p class="reject-title">Rejected by LHDN MyInvois</p>
+              <p class="reject-sub">Correct the note, then re-approve and submit it again.</p>
+            </div>
+          </div>
           <app-lhdn-help [invoiceId]="d.id" />
-        }
-      </div>
+          <details class="reject-tech">
+            <summary>Technical details from LHDN MyInvois</summary>
+            <p>{{ d.rejection_reason }}</p>
+          </details>
+        </div>
+      } @else {
+        <div class="notice is-warn" data-tour="lhdn-reject">
+          <strong>Rejected:</strong> {{ d.rejection_reason }}
+        </div>
+      }
     }
 
     @if (selfApprovalBlocked()) {
@@ -145,7 +158,7 @@
             <div class="party-line">Loading original invoice…</div>
           } @else if (origInvoice()) {
             <div class="orig-grid">
-              <div><span>Invoice no.</span>{{ origInvoice()?.invoice_number || '—' }}</div>
+              <div><span>Invoice no.</span>@if (d.original_invoice_id) {<a class="orig-link" [routerLink]="['/invoices', d.original_invoice_id]">{{ origInvoice()?.invoice_number || d.original_invoice_id }}</a>} @else {—}</div>
               <div><span>Issued</span>{{ fmt(origInvoice()?.issue_date) }}</div>
               <div><span>Total</span>{{ fmtAmt(origInvoice()?.total_payable_amount) }}</div>
               <div><span>Status</span><span class="badge" [class]="statusClass(origInvoice()?.status || '')">{{ statusLabel(origInvoice()?.status || '') }}</span></div>
@@ -291,16 +304,17 @@
             <div class="extra-list">
               @for (att of d.attachments; track att.id) {
                 <div class="extra-row">
-                  <span>{{ att.file_name }}</span>
+                  <button type="button" class="att-open" (click)="openAttachment(d.id, att)"
+                          [attr.aria-label]="(canView(att.mime_type) ? 'View ' : 'Download ') + att.file_name">
+                    {{ att.file_name }}
+                  </button>
                   <span class="muted">
-                    {{ att.mime_type || 'file' }} ·
-                    {{ att.file_size > 1048576 ? (att.file_size/1048576).toFixed(1)+' MB' :
-                       att.file_size > 1024    ? (att.file_size/1024).toFixed(1)+' KB' :
-                       att.file_size+' B' }}
+                    {{ kindOf(att.mime_type, att.file_name) }}, {{ sizeOf(att.file_size) }}
                   </span>
                 </div>
               }
             </div>
+            @if (attachError()) { <p class="att-error" role="alert">{{ attachError() }}</p> }
           </div>
         }
       </div>
@@ -323,7 +337,7 @@
             </div>
             <div class="kv-row">
               <span class="kv-k">Validated at</span>
-              <span class="kv-v">{{ d.validation_datetime ? (d.validation_datetime | date:'d MMM y, h:mm a') : '—' }}</span>
+              <span class="kv-v">{{ d.validation_datetime && ['validated', 'cancelled'].includes(d.status) ? (d.validation_datetime | date:'d MMM y, h:mm a') : '—' }}</span>
             </div>
           </div>
 
@@ -333,6 +347,9 @@
               <div class="side-alert is-warn">
                 <strong>Buyer requested rejection</strong>
                 <p>{{ w.rejectionRequestedAt | date:'d MMM y, h:mm a' }} — {{ w.rejectionReason || 'No reason given' }}</p>
+                @if (!w.open && d.status === 'validated') {
+                  <p>It was not cancelled within 72 hours, so it remains valid. Correct it with a credit or debit note if needed.</p>
+                }
               </div>
             }
 
@@ -346,6 +363,10 @@
                     <button type="button" class="btn btn-danger full" (click)="showCancelLhdn.set(true)">
                       Cancel in MyInvois
                     </button>
+                  } @else if (!canApprovePerm()) {
+                    <p class="window-sub">
+                      Only users with the Approve invoices permission can cancel it in MyInvois. Ask one of them, or an admin.
+                    </p>
                   }
 
                   @if (showCancelLhdn()) {

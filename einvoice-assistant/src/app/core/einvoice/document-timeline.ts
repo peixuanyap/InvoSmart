@@ -141,8 +141,9 @@ export const documentTimeline = (d: TimelineSource | null | undefined): Timeline
   if (!d) return [];
   const events = (d.events || []).map(fromEvent);
 
-  // Full history: the events say everything.
-  if (events.some((e) => e.kind === 'created')) return ordered(events);
+  // Full history: the events say everything, already in the order they
+  // happened (LHDN's validation time can read earlier than our own clock).
+  if (events.some((e) => e.kind === 'created')) return events;
 
   // Older document: what the row says, except the steps the events now record more precisely.
   const recorded = new Set(events.map((e) => e.kind));

@@ -1,3 +1,5 @@
+import { RejectionSource, shownStatus as shownStatusOf } from '../../core/einvoice/rejection-request';
+import { canViewInBrowser, fileKind, fileSize, showFile } from '../../core/services/attachment-view';
 import { PrecheckPanelComponent } from '../../core/precheck/precheck-panel.component';
 import { LhdnHelpComponent } from '../../core/precheck/lhdn-help.component';
 import { PrecheckResult, PrecheckService } from '../../core/precheck/precheck.service';
@@ -66,6 +68,20 @@ export class AdjustmentDetailsComponent implements OnInit {
   timeline = computed(() => documentTimeline(this.doc()));
   loading = signal(true);
   error = signal('');
+  // ── Attached files: PDFs and images open in a new tab, others download ──
+  attachError = signal('');
+  canView = canViewInBrowser;
+  kindOf = fileKind;
+  sizeOf = fileSize;
+  openAttachment(docId: number, att: { id: number; file_name: string; mime_type: string | null }) {
+    this.attachError.set('');
+    const tab = this.canView(att.mime_type) ? window.open('', '_blank') : null;
+    this.invoiceSvc.attachment(docId, att.id).subscribe({
+      next: (blob) => showFile(blob, att.file_name, tab),
+      error: () => { tab?.close(); this.attachError.set(`Could not open ${att.file_name}. Try again.`); },
+    });
+  }
+
   cancelling = signal(false);
   submitting = signal(false);
   approving = signal(false);
@@ -122,7 +138,24 @@ export class AdjustmentDetailsComponent implements OnInit {
   edit() {
     const doc = this.doc();
     if (!doc) return;
-    this.router.navigate([this.meta().editBase, doc.id, 'edit']);
+    const go = () => this.router.navigate([this.meta().editBase, doc.id, 'edit']);
+    // Editing a note that was sent for approval, or approved, undoes that:
+    // said before, not after.
+    if (['pending', 'approved'].includes(doc.status)) {
+      const verb = doc.status === 'approved' ? 'approved' : 'submitted for approval';
+      this.askConfirm(
+        {
+          icon: 'edit_note',
+          variant: 'warning',
+          title: 'Editing cancels the approval',
+          message: `This note has already been ${verb}.\n\nEditing it will cancel that approval and send it back for approval again.`,
+          confirmLabel: 'Edit anyway',
+        },
+        go,
+      );
+      return;
+    }
+    go();
   }
 
   submit() {
@@ -315,8 +348,9 @@ export class AdjustmentDetailsComponent implements OnInit {
   private isAuthor(): boolean {
     return this.doc()?.created_by === this.currentUserId() || this.isAdmin();
   }
+  /** As for invoices: editable until it is sent to LHDN (an approval is then undone). */
   canEdit(): boolean {
-    return this.isAuthor() && ['draft', 'rejected'].includes(this.doc()?.status || '');
+    return this.isAuthor() && ['draft', 'rejected', 'pending', 'approved'].includes(this.doc()?.status || '');
   }
   canSubmit(): boolean {
     return this.isAuthor() && this.doc()?.status === 'draft';
@@ -338,10 +372,8 @@ export class AdjustmentDetailsComponent implements OnInit {
 
   // ── Formatters ─────────────────────────────────────────────────
   /** The status to show: a validated document the buyer asked to reject says so. */
-  shownStatus(d: { status: string; lhdn_rejection_requested_at?: string | null } | null | undefined): string {
-    if (!d) return '';
-    return d.status === 'validated' && d.lhdn_rejection_requested_at ? 'rejection_requested' : d.status;
-  }
+  /** "Rejection requested" only while the buyer's request can still be acted on (72 hours). */
+  shownStatus(d: RejectionSource | null | undefined): string { return shownStatusOf(d); }
 
   statusLabel(s: string): string {
     const m: Record<string, string> = {

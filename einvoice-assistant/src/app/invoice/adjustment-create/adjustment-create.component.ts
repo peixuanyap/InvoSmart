@@ -1,5 +1,6 @@
+import { LhdnHelpComponent } from '../../core/precheck/lhdn-help.component';
 // src/app/invoices/adjustment-create/adjustment-create.component.ts
-import { Component, OnInit, signal, computed, inject, ElementRef, DestroyRef, afterNextRender } from '@angular/core';
+import { Component, OnInit, signal, computed, inject, ElementRef, DestroyRef, afterNextRender, HostListener } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import {
   ReactiveFormsModule,
@@ -11,9 +12,15 @@ import {
 } from '@angular/forms';
 import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { canViewInBrowser, fileSize, showFile, uniqueFileName } from '../../core/services/attachment-view';
 import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
 import { TourService } from '../../core/tour/tour.service';
 import { InvoiceService, LhdnWindow } from '../../core/services/invoice.service';
+import { ItemSuggestion, SuggestionsService } from '../../core/services/suggestions.service';
+import { AiService, ClassificationSuggestion } from '../../core/services/ai.service';
+import { PrecheckPanelComponent } from '../../core/precheck/precheck-panel.component';
+import { PrecheckFinding, PrecheckResult, PrecheckService } from '../../core/precheck/precheck.service';
 import { AuthService } from '../../core/services/auth.service';
 import { calcInvoice, calcLine, rateForType } from '../../core/einvoice/invoice-calc';
 
@@ -147,7 +154,7 @@ interface InvoiceSearchResult {
 @Component({
   selector: 'app-adjustment-create',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterModule],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterModule, PrecheckPanelComponent, LhdnHelpComponent],
   templateUrl: './adjustment-create.component.html',
   styleUrls: ['./adjustment-create.component.css'],
 })
@@ -172,6 +179,8 @@ export class AdjustmentCreateComponent implements OnInit {
   editId = signal<number | null>(null);
   loadingInvoice = signal(false);
   rejectionReason = signal<string | null>(null);
+  /** Rejected by LHDN (explained by the help panel), not by an approver. */
+  rejectedByLhdn = signal(false);
 
   // ── Document number state ─────────────────────────────────────────
   numberLoading = signal(false);
@@ -248,6 +257,10 @@ export class AdjustmentCreateComponent implements OnInit {
     additionalInfo: [''],
     customFormNo: [''],
     customK2FormNo: [''],
+    incoterms: [''],
+
+    // Sec 6 — attachments: saved ones by id (no data), new ones with base64 data
+    attachments: this.fb.array([]),
   });
 
   // ── Signal bridge — makes computed() reactive to form changes ─────
@@ -275,25 +288,50 @@ export class AdjustmentCreateComponent implements OnInit {
   grandTotal = computed(() => this.calc().payable);
   amountProblems = computed(() => this.calc().problems);
 
-  origTotalNum = computed(() => +(this.f('origTotal')?.value || 0));
-  /**
-   * What a credit or refund note can take back: the original's total, less
-   * the notes already issued against it (plus any debit notes).
-   */
-  adjustable = computed(() => {
-    const left = this.originalInvoice()?.adjustable_amount;
-    return left != null ? +left : this.origTotalNum();
+  /** The original's total, from the original itself (not a copy kept on the form). */
+  origTotalNum = computed(() => {
+    const o = this.originalInvoice();
+    return o ? +o.total_payable_amount || 0 : +(this.f('origTotal')?.value || 0);
   });
-  /** Credited or refunded already by earlier notes, net of debit notes. */
-  alreadyAdjusted = computed(() => Math.round((this.origTotalNum() - this.adjustable()) * 100) / 100);
+  /** Other notes on the same original (this one left out when editing it). */
+  private otherNotes = computed(() => {
+    const list: { id: number; kind: string; status: string; total_payable_amount: number }[] =
+      (this.originalInvoice() as any)?.adjustment_notes?.notes ?? [];
+    return list.filter((n) => n.id !== this.editId());
+  });
+  /**
+   * Credit notes and refund notes are limited apart: goods returned are often
+   * a credit note AND a refund note for the same money. A refund note counts
+   * earlier refunds; a credit (or debit) note counts earlier credits. Debit
+   * notes add to both.
+   */
+  readonly limitKind = computed<'credit' | 'refund'>(() => (this.adjType() === 'refund' ? 'refund' : 'credit'));
+  private netOf(statuses: string[]) {
+    const kind = this.limitKind();
+    const sum = this.otherNotes()
+      .filter((n) => statuses.includes(n.status) && (n.kind === kind || n.kind === 'debit'))
+      .reduce((s, n) => s + (n.kind === 'debit' ? -1 : 1) * Number(n.total_payable_amount || 0), 0);
+    return Math.round(sum * 100) / 100;
+  }
+  /** Credited (or, for a refund note, refunded) by earlier validated notes, net of validated debit notes. */
+  alreadyAdjusted = computed(() => this.netOf(['validated']));
+  /** Earlier notes not validated yet (awaiting approval or LHDN): not in the balance, but held back from the limit. */
+  inProgress = computed(() => this.netOf(['pending', 'approved', 'submitted']));
+  /** What a credit or refund note can still take back. */
+  adjustable = computed(() => Math.round((this.origTotalNum() - this.alreadyAdjusted() - this.inProgress()) * 100) / 100);
   overLimit = computed(() => this.cfg().diffSign === '-' && !!this.originalInvoice() && this.grandTotal() > this.adjustable() + 0.005);
   diffAmount = computed(() => this.grandTotal());
+  /** The original's balance once this note is validated (other notes still in progress not counted). */
   remaining = computed(() => {
+    const base = this.origTotalNum() - this.alreadyAdjusted();
     const diff = this.diffAmount();
-    return this.cfg().diffSign === '-' ? this.adjustable() - diff : this.adjustable() + diff;
+    return Math.round((this.cfg().diffSign === '-' ? base - diff : base + diff) * 100) / 100;
   });
 
   // ── FormArray accessor ────────────────────────────────────────────
+  get attachments(): FormArray {
+    return this.form.get('attachments') as FormArray;
+  }
   get items(): FormArray {
     return this.form.get('items') as FormArray;
   }
@@ -341,9 +379,18 @@ export class AdjustmentCreateComponent implements OnInit {
             reason: inv.description || '',
             taxOption: inv.tax_option,
             additionalInfo: inv.additional_info || '',
+            incoterms: inv.incoterms || '',
           });
+          // Files already attached, kept (or removed) when the note is saved.
+          while (this.attachments.length) this.attachments.removeAt(0);
+          for (const a of inv.attachments ?? []) {
+            this.attachments.push(this.fb.group({
+              id: [a.id], name: [a.file_name], size: [a.file_size], mimeType: [a.mime_type], data: [null],
+            }));
+          }
 
           if (inv.rejection_reason) this.rejectionReason.set(inv.rejection_reason);
+          this.rejectedByLhdn.set(inv.lhdn_status === 'Invalid');
 
           // ── Restore originalInvoice signal so the snapshot card renders ──
           // Fetch the full original invoice to repopulate the card.
@@ -462,24 +509,28 @@ export class AdjustmentCreateComponent implements OnInit {
     }
     this.invSearchLoading.set(true);
     this.showSearchDropdown.set(true);
-    // GET /api/invoices?search=q&status=validated&limit=8
+    // Only invoices LHDN has validated can be adjusted: a note must quote
+    // the original's UUID, and LHDN rejects one whose original it has not
+    // validated. Submitted (still being checked), approved or rejected
+    // invoices are left out.
     this.http
       .get<any>(`${this.api}/invoices`, {
         // No typeCode filter: an adjustment can be raised against a standard
         // invoice (01) OR a self-billed one (11). Filtering to '01' made
         // self-billed invoices unfindable, so they could never be adjusted.
-        params: { search: q, limit: '10' },
+        params: { search: q, status: 'validated', limit: '20' },
       })
       .subscribe({
         next: (res) => {
-          const allowed = ['approved', 'submitted', 'validated'];
           const all: InvoiceSearchResult[] = res.data?.invoices ?? [];
           // Only invoices can be adjusted — not other credit/debit/refund notes.
           this.invSearchResults.set(
-            all.filter(
-              (i: any) =>
-                allowed.includes(i.status) && ['01', '11'].includes(i.type_code),
-            ),
+            all
+              .filter(
+                (i: any) =>
+                  i.status === 'validated' && !!i.lhdn_uuid && ['01', '11'].includes(i.type_code),
+              )
+              .slice(0, 10),
           );
           this.invSearchLoading.set(false);
         },
@@ -536,6 +587,14 @@ export class AdjustmentCreateComponent implements OnInit {
         this.error.set('Failed to load invoice details');
       },
     });
+  }
+
+  /** Time left in the 72-hour window, "71h 54m". */
+  windowLeft(): string {
+    const w = this.origWindow();
+    const ms = w?.closesAt ? new Date(w.closesAt).getTime() - Date.now() : (w?.hoursLeft ?? 0) * 3600e3;
+    const mins = Math.max(0, Math.floor(ms / 60000));
+    return `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m`;
   }
 
   clearOriginalInvoice() {
@@ -596,6 +655,184 @@ export class AdjustmentCreateComponent implements OnInit {
     return ['12', '13', '14'].includes(this.effectiveTypeCode());
   }
 
+  // ── Item suggestions: past items, as on the invoice form ─────────
+  private readonly suggest = inject(SuggestionsService);
+  itemSug = signal<{ row: number; items: ItemSuggestion[]; top: number; left: number; width: number } | null>(null);
+  itemSugActive = signal(0);
+  private itemSugTimer: ReturnType<typeof setTimeout> | null = null;
+  private itemSugRun = 0;
+
+  onItemNameInput(i: number, ev: Event) {
+    const input = ev.target as HTMLInputElement;
+    const q = input.value.trim();
+    if (this.itemSugTimer) clearTimeout(this.itemSugTimer);
+    if (q.length < 2) { this.itemSug.set(null); return; }
+    this.itemSugTimer = setTimeout(() => {
+      const run = ++this.itemSugRun;
+      this.suggest.items(q, this.f('origCurrency')?.value || 'MYR').subscribe({
+        next: (r) => {
+          if (run !== this.itemSugRun || document.activeElement !== input) return;
+          const items = r.items.filter((s) => s.description.trim().toLowerCase() !== q.toLowerCase() || s.uses > 0);
+          if (!items.length) { this.itemSug.set(null); return; }
+          const box = input.getBoundingClientRect();
+          this.itemSug.set({ row: i, items, top: box.bottom + 4, left: box.left, width: Math.max(box.width, 380) });
+          this.itemSugActive.set(0);
+        },
+        error: () => this.itemSug.set(null),
+      });
+    }, 300);
+  }
+
+  onItemNameKeydown(ev: KeyboardEvent) {
+    const s = this.itemSug();
+    if (!s) return;
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); this.itemSugActive.set((this.itemSugActive() + 1) % s.items.length); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); this.itemSugActive.set((this.itemSugActive() - 1 + s.items.length) % s.items.length); }
+    else if (ev.key === 'Enter') { ev.preventDefault(); this.pickItem(s.items[this.itemSugActive()]); }
+    else if (ev.key === 'Escape') { this.itemSug.set(null); }
+  }
+
+  closeItemSug() { setTimeout(() => this.itemSug.set(null), 150); }
+
+  /** The list sits under the box it belongs to: scrolling the page closes it. */
+  @HostListener('window:scroll')
+  onScrollCloseSug() { if (this.itemSug()) this.itemSug.set(null); }
+
+  /** "Others · Piece · Sales Tax 6%" */
+  itemSugMeta(it: ItemSuggestion): string {
+    const parts: string[] = [];
+    if (it.classifCode) parts.push(this.lhdn.getClassification(it.classifCode));
+    if (it.uom) {
+      const u = this.lhdn.getUom(it.uom);
+      parts.push(u === 'one' ? 'unit' : u);
+    }
+    if (it.taxType) {
+      const t = this.lhdn.getTaxType(it.taxType);
+      parts.push(it.taxPercent ? `${t} ${it.taxPercent}%` : t);
+    }
+    return parts.join(' · ');
+  }
+
+  /** Fills the line from a past item, with the price this company prefers for it (or the one clicked). */
+  pickItem(s: ItemSuggestion, price: 'last' | 'usual' = s.preferredPrice) {
+    const open = this.itemSug();
+    const row = open && this.items.at(open.row);
+    if (!row) return;
+    row.patchValue({
+      itemName: s.description,
+      ...(s.uom ? { uom: s.uom } : {}),
+      ...(s.classifCode ? { classifCode: s.classifCode } : {}),
+      ...(s.taxType ? { taxType: s.taxType } : {}),
+      ...(s.taxPercent !== null ? { taxPercent: s.taxPercent } : {}),
+      unitPrice: price === 'usual' ? s.usualPrice : s.lastPrice,
+    });
+    this.suggest.feedback('item', s.key, 'picked', price);
+    this.itemSug.set(null);
+  }
+
+  // ── Classification code from the item name (AI), as on the invoice form ──
+  private readonly ai = inject(AiService);
+  suggesting = signal<number | null>(null);
+  codeHints = signal<Record<number, string>>({});
+
+  suggestCode(i: number) {
+    const item = this.items.at(i);
+    const description = (item.get('itemName')?.value || '').trim();
+    if (!description) { this.codeHints.update((s) => ({ ...s, [i]: 'Enter an item name first.' })); return; }
+    this.suggesting.set(i);
+    this.ai.classifyBatch([{ description }], null).subscribe({
+      next: (out) => {
+        this.suggesting.set(null);
+        const res = out.items[0];
+        if (!res) return;
+        if (res.code) item.patchValue({ classifCode: res.code });
+        this.codeHints.update((s) => ({ ...s, [i]: this.codeHint(res) }));
+      },
+      error: (e: any) => {
+        this.suggesting.set(null);
+        this.codeHints.update((s) => ({ ...s, [i]: e.error?.message || 'Could not get a suggestion.' }));
+      },
+    });
+  }
+
+  private codeHint(res: ClassificationSuggestion): string {
+    if (res.source === 'llm') {
+      const was = res.classifier && res.classifier.code !== res.code ? ` The classifier said ${res.classifier.code}.` : '';
+      return `AI (LLM) chose ${res.code}: ${res.reason.replace(/^LLM:\s*/, '')}.${was}`;
+    }
+    const why = res.reason ? ` (${res.reason})` : '';
+    return `Suggested ${res.code}, ${Math.round(res.confidence)}% confident${why}`;
+  }
+
+  // ── Attachments (as on the invoice form) ──────────────────────────
+  static readonly MAX_FILE = 10 * 1024 * 1024;
+  static readonly MAX_TOTAL = 20 * 1024 * 1024;
+  readonly attachError = signal('');
+  readonly dragging = signal(false);
+
+  onAttachment(event: Event) {
+    const input = event.target as HTMLInputElement;
+    this.addFiles(input.files);
+    input.value = '';
+  }
+
+  onDropFiles(ev: DragEvent) {
+    ev.preventDefault();
+    this.dragging.set(false);
+    this.addFiles(ev.dataTransfer?.files ?? null);
+  }
+
+  private addFiles(files: FileList | null) {
+    if (!files?.length) return;
+    const allowed = /\.(pdf|jpe?g|png|xlsx)$/i;
+    let total = (this.attachments.value as any[]).reduce((s, a) => s + (a.size || 0), 0);
+    const refused: string[] = [];
+    const ok: File[] = [];
+    for (const file of Array.from(files)) {
+      if (!allowed.test(file.name)) { refused.push(`${file.name} is not a PDF, JPG, PNG or XLSX file`); continue; }
+      if (file.size > AdjustmentCreateComponent.MAX_FILE) { refused.push(`${file.name} is over 10 MB`); continue; }
+      if (total + file.size > AdjustmentCreateComponent.MAX_TOTAL) { refused.push(`${file.name} would take the attachments over 20 MB altogether`); continue; }
+      total += file.size;
+      ok.push(file);
+    }
+    this.attachError.set(refused.length ? `Not attached: ${refused.join('; ')}.` : '');
+    ok.forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const base64 = (e.target?.result as string).split(',')[1];
+        const existing = this.attachments.value as { name: string; size: number; data: string | null }[];
+        const same = existing.find((a) => a.data ? a.data === base64 : a.name === file.name && a.size === file.size);
+        if (same) {
+          const note = `${file.name} is already attached${same.name !== file.name ? ` as ${same.name}` : ''}.`;
+          this.attachError.set(this.attachError() ? `${this.attachError()} ${note}` : note);
+          return;
+        }
+        this.attachments.push(this.fb.group({
+          name: [uniqueFileName(file.name, existing.map((a) => a.name))],
+          size: [file.size],
+          mimeType: [file.type],
+          data: [base64],
+        }));
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  removeAttachment(i: number) { this.attachments.removeAt(i); }
+
+  /** A file saved with the note earlier: opened (PDF, image) or downloaded. */
+  openSavedAttachment(a: { id: number; name: string; mimeType: string | null }) {
+    const id = this.editId();
+    if (!id) return;
+    const tab = canViewInBrowser(a.mimeType) ? window.open('', '_blank') : null;
+    this.invoiceSvc.attachment(id, a.id).subscribe({
+      next: (blob) => showFile(blob, a.name, tab),
+      error: () => { tab?.close(); this.attachError.set(`Could not open ${a.name}. Try again.`); },
+    });
+  }
+
+  sizeOf = fileSize;
+
   // ── Items ─────────────────────────────────────────────────────────
   addItem() {
     this.items.push(
@@ -646,6 +883,7 @@ export class AdjustmentCreateComponent implements OnInit {
   removeItem(i: number) {
     if (this.items.length > 1) {
       this.items.removeAt(i);
+      this.codeHints.set({});
       this.syncFv();
     }
   }
@@ -659,7 +897,7 @@ export class AdjustmentCreateComponent implements OnInit {
   private scroller: HTMLElement | null = null;
   private navScrolling = false;
   private navTimer: ReturnType<typeof setTimeout> | undefined;
-  private static readonly SECTIONS = ['reference', 'docinfo', 'items', 'refundpay', 'additional'];
+  private static readonly SECTIONS = ['reference', 'docinfo', 'items', 'refundpay', 'additional', 'attachments'];
 
   constructor() {
     afterNextRender(() => {
@@ -743,6 +981,11 @@ export class AdjustmentCreateComponent implements OnInit {
         this.scrollTo('items');
         return;
       }
+      if (this.f('origInvoiceId')?.value && this.items.invalid) {
+        this.error.set('Fill in every item line: an item name and a quantity above zero. The missing ones are marked in red.');
+        this.scrollTo('items');
+        return;
+      }
       this.error.set(!this.f('origInvoiceId')?.value && !this.editMode()
         ? 'Choose the invoice this document adjusts, under Original invoice.'
         : 'Some required fields are missing. They are marked in red.');
@@ -762,18 +1005,131 @@ export class AdjustmentCreateComponent implements OnInit {
     if (this.overLimit()) {
       this.error.set(
         `This note is RM ${this.grandTotal().toFixed(2)}, but only ${this.formatAmount(this.adjustable())} of invoice ` +
-        `${this.fv('origInvoiceNumber')} is left to credit or refund.`,
+        `${this.fv('origInvoiceNumber')} is left to ${this.limitKind()}.`,
       );
       this.scrollTo('items');
       return;
     }
     this.error.set('');
+    // Saved as a draft and checked first, as on the invoice form; sent for
+    // approval at once when nothing is found.
+    this.checkNote(true);
+  }
+
+  // ── Pre-submission check (the same one as for invoices) ───────────
+  private readonly precheckSvc = inject(PrecheckService);
+  precheck = signal<PrecheckResult | null>(null);
+  checking = signal(false);
+  precheckError = signal('');
+  /** Checked with only warnings or suggestions left: waiting for "Submit anyway". */
+  awaitingConfirm = signal(false);
+  /** The check's sections, as this form names them. */
+  readonly precheckSections = { billing: 'Original invoice', general: 'Document info', items: 'Items', payment: 'Refund payment' };
+
+  /** Saves the note as a draft, then runs the check on it (and sends it when clean, if asked). */
+  checkNote(andSend = false) {
+    if (!this.form.get('origInvoiceId')?.value && !this.editMode()) {
+      this.error.set('Choose the invoice this document adjusts, under Original invoice, then check again.');
+      this.scrollTo('reference');
+      return;
+    }
+    this.error.set('');
+    this.checking.set(true);
+    this.awaitingConfirm.set(false);
+    this.precheckError.set('');
+    const payload = this.buildPayload(true);
+    const req$ = this.editMode()
+      ? this.invoiceSvc.updateInvoice(this.editId()!, payload)
+      : this.invoiceSvc.createInvoice(payload);
+    req$.subscribe({
+      next: (saved: any) => {
+        const id = saved?.id ?? this.editId();
+        if (id && !this.editMode()) {
+          this.editMode.set(true);
+          this.editId.set(id);
+          this.location.replaceState(`${this.cfg().backRoute}/${id}/edit`);   // saved as a draft; keep editing it
+        }
+        this.form.markAsPristine();
+        this.runPrecheck(id, andSend);
+      },
+      error: (e: any) => {
+        this.checking.set(false);
+        if (e.status === 409) {
+          this.numberConflict.set(true);
+          this.error.set('Document number already exists. Click refresh to get a new one.');
+        } else {
+          this.error.set(e.error?.message || 'Could not save the draft to check it. Try again.');
+        }
+      },
+    });
+  }
+
+  private runPrecheck(id: number | null | undefined, andSend: boolean) {
+    if (!id) { this.checking.set(false); return; }
+    this.precheckSvc.check(id).subscribe({
+      next: (r) => {
+        this.precheck.set(r);
+        this.checking.set(false);
+        const { errors, warnings, tips } = r.summary;
+        if (andSend && !errors && !warnings && !tips) { this.precheck.set(null); this.postAdjustment(false); return; }
+        if (andSend && errors) {
+          this.error.set(`Saved as a draft. ${errors === 1 ? 'One problem needs' : `${errors} problems need`} fixing before it can be sent for approval; see the pre-submission check below.`);
+        }
+        this.awaitingConfirm.set(andSend && !errors);
+        setTimeout(() => document.getElementById('sec-precheck')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      },
+      error: (e) => {
+        this.checking.set(false);
+        if (andSend) { this.postAdjustment(false); return; }   // the check is a help, not a gate
+        this.precheckError.set(e?.error?.message || 'The check could not run. Try again.');
+      },
+    });
+  }
+
+  /** Warnings only, and the user wants it sent as it is. */
+  proceedAnyway() {
+    this.awaitingConfirm.set(false);
     this.postAdjustment(false);
+  }
+
+  /** Puts a finding's suggested values into the form (the invoice form's names mapped to this one's). */
+  applyFinding(f: PrecheckFinding) {
+    if (f.fix?.type !== 'form') return;
+    for (const c of f.fix.changes) {
+      const name = c.control === 'invoiceDate' ? 'issueDate' : c.control;
+      const ctl = this.form.get(name);
+      if (!ctl) continue;
+      ctl.setValue(c.value);
+      ctl.markAsDirty();
+    }
+  }
+
+  /** Scrolls to where a finding is. */
+  showFinding(f: PrecheckFinding) {
+    const map: Record<string, string> = { billing: 'reference', general: 'docinfo', items: 'items', payment: 'refundpay' };
+    const target = map[f.section];
+    if (!target || !document.getElementById(`sec-${target}`)) return;
+    this.scrollTo(target);
+    if (f.line === undefined) return;
+    setTimeout(() => {
+      const row = document.querySelectorAll('#sec-items tbody tr:not(.exempt-row)')[f.line!] as HTMLElement | undefined;
+      row?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 450);
   }
 
   private postAdjustment(saveAsDraft: boolean) {
     this.saving.set(true);
     this.error.set('');
+    const payload = this.buildPayload(saveAsDraft);
+    const cfg = this.cfg();
+    const req$ = this.editMode()
+      ? this.invoiceSvc.updateInvoice(this.editId()!, payload)
+      : this.invoiceSvc.createInvoice(payload);
+    this.sendSave(req$, cfg);
+  }
+
+  /** The request body for create and update, from the form. */
+  private buildPayload(saveAsDraft: boolean): any {
     const f = this.form.getRawValue();
     const cfg = this.cfg();
 
@@ -800,6 +1156,11 @@ export class AdjustmentCreateComponent implements OnInit {
       totalPayableAmount: this.grandTotal(),
       additionalInfo: f.additionalInfo || undefined,
       customFormNo: f.customFormNo || undefined,
+      incoterms: f.incoterms || undefined,
+      // Saved files by id, new ones with their data; always sent, so a removed file goes.
+      attachments: (f.attachments as any[]).map((a: any) => (a.id
+        ? { id: a.id }
+        : { name: a.name, size: a.size, mimeType: a.mimeType, data: a.data })),
       customK2FormNo: f.customK2FormNo || undefined,
       saveAsDraft,
       userRole: this.auth.currentUser()?.role,
@@ -824,11 +1185,10 @@ export class AdjustmentCreateComponent implements OnInit {
         prepaymentAmount: f.refundAmount,
       };
     }
+    return payload;
+  }
 
-    const req$ = this.editMode()
-      ? this.invoiceSvc.updateInvoice(this.editId()!, payload)
-      : this.invoiceSvc.createInvoice(payload);
-
+  private sendSave(req$: Observable<any>, cfg: { backRoute: string }) {
     req$.subscribe({
       next: () => {
         this.saving.set(false);

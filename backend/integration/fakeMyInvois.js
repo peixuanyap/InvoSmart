@@ -60,7 +60,7 @@ export const startFakeMyInvois = async () => {
       const invalid = !text.includes(TAXPAYERS[owner].tin)
         ? "Supplier TIN does not belong to the authenticated taxpayer"
         : /FORCE-INVALID/.test(text) ? "Buyer TIN is not valid" : null;
-      docs.set(uuid, { uuid, internalId: d.codeNumber, owner, buyer, status: invalid ? "Invalid" : "Valid", invalid, longId: `LONG${n}`, at: new Date().toISOString() });
+      docs.set(uuid, { uuid, internalId: d.codeNumber, owner, buyer, status: invalid ? "Invalid" : "Valid", invalid, longId: `LONG${n}`, at: new Date().toISOString(), text });
       accepted.push({ uuid, invoiceCodeNumber: d.codeNumber });
     }
     res.status(202).json({ submissionUid: `SUB${n}`, acceptedDocuments: accepted, rejectedDocuments: [] });
@@ -94,6 +94,13 @@ export const startFakeMyInvois = async () => {
       validationResults: { status: d.status, validationSteps: d.invalid
         ? [{ name: "Step03-ValidateTaxpayer", status: "Invalid", error: { error: d.invalid } }]
         : [{ name: "Step01-ValidateStructure", status: "Valid" }] } });
+  });
+
+  // Get Document (raw): the issuer or the buyer may read it.
+  app.get("/api/v1.0/documents/:uuid/raw", (req, res) => {
+    const d = docs.get(req.params.uuid);
+    if (!d || (d.owner !== who(req) && d.buyer !== who(req))) return res.status(404).json({ error: "not found" });
+    res.json({ uuid: d.uuid, longId: d.longId, status: d.status, document: d.text });
   });
 
   app.put("/api/v1.0/documents/state/:uuid/state", (req, res) => {

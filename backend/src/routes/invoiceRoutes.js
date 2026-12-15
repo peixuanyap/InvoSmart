@@ -31,8 +31,7 @@ import {
     cancelInvoiceInLhdn,
     getLhdnConnection,
     saveLhdnCredentials,
-    removeLhdnCredentials,
-} from '../controllers/invoiceController.js';
+    removeLhdnCredentials, getInvoiceAttachment } from '../controllers/invoiceController.js';
 import { extractReceiptDraft } from '../controllers/receiptController.js';
 import { ALLOWED_RECEIPT_TYPES } from '../services/aiService.js';
 
@@ -78,6 +77,8 @@ router.get('/:id/precheck', canAny(['can_view_history', 'can_upload']), getPrech
 router.post('/:id/precheck/feedback', canAny(['can_view_history', 'can_upload']), postPrecheckFeedback);
 // Plain-language help for LHDN's rejection reasons (table, then the LLM).
 router.get('/:id/lhdn-help', canAny(['can_view_history', 'can_upload']), getLhdnHelp);
+// One attached file, to view (PDF, image) or download (Excel).
+router.get('/:id/attachments/:attId', canAny(['can_view_history', 'can_upload']), getInvoiceAttachment);
 router.post('/', can('can_upload'), createInvoice);
 router.put('/:id', can('can_upload'), updateInvoice);
 router.patch('/:id/lhdn', updateLhdnStatus);

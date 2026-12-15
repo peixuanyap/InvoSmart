@@ -18,14 +18,11 @@ import { LhdnExplanation, PrecheckFix, PrecheckService } from './precheck.servic
     }
     @for (e of items(); track $index; let ei = $index) {
       <div class="lh">
-        <p class="lh-title">What went wrong: {{ e.title }}</p>
-        <p class="lh-what">{{ e.what }}</p>
-        @if (e.fix.length) {
-          <p class="lh-label">How to fix it</p>
-          <ol class="lh-fix">
-            @for (s of e.fix; track $index) { <li>{{ s }}</li> }
-          </ol>
-        }
+        <div class="lh-head">
+          <p class="lh-title">{{ e.title }}</p>
+          @if (e.code) { <span class="lh-code">{{ e.code }}</span> }
+        </div>
+        <p class="lh-what">{{ e.what }}@if (e.fix.length) { {{ ' ' + e.fix.join(' ') }}}</p>
         @if (e.actions.length) {
           <div class="lh-actions">
             @for (a of e.actions; track $index) {
@@ -34,7 +31,7 @@ import { LhdnExplanation, PrecheckFix, PrecheckService } from './precheck.servic
             }
           </div>
         }
-        <p class="lh-from">{{ sourceLabel(e) }}</p>
+        @if (e.source === 'ai') { <p class="lh-from">{{ sourceLabel(e) }}</p> }
         @if (tin()[ei]; as t) {
           <p class="lh-tin" [class.is-ok]="t.ok === true" [class.is-bad]="t.ok === false" role="status">
             {{ t.busy ? 'Asking LHDN…' : t.text }}
@@ -46,13 +43,13 @@ import { LhdnExplanation, PrecheckFix, PrecheckService } from './precheck.servic
   styles: [`
     :host { display: block; }
     .lh-loading { margin: 10px 0 0; font-size: 0.8rem; color: #6b7280; }
-    .lh { margin-top: 12px; padding: 12px 14px; border-radius: 8px; background: #ffffff; border: 1px solid #fecaca; color: #374151; }
-    .lh-title { margin: 0; font-size: 0.84rem; color: #111827; font-weight: 600; }
-    .lh-what { margin: 4px 0 0; font-size: 0.82rem; line-height: 1.55; }
-    .lh-label { margin: 10px 0 2px; font-size: 0.78rem; font-weight: 600; color: #111827; }
-    .lh-fix { margin: 0; padding-left: 18px; font-size: 0.8rem; line-height: 1.55; }
+    .lh { margin-top: 14px; padding-top: 14px; border-top: 1px solid #f3f4f6; color: #374151; }
+    .lh-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+    .lh-title { margin: 0; font-size: 0.86rem; color: #111827; font-weight: 600; }
+    .lh-code { font-size: 0.75rem; color: #9ca3af; flex-shrink: 0; }
+    .lh-what { margin: 4px 0 0; font-size: 0.82rem; line-height: 1.6; }
     .lh-from { margin: 8px 0 0; font-size: 0.74rem; color: #9ca3af; }
-    .lh-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .lh-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
     .lh-btn {
       height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid #d1d5db; background: #ffffff; color: #1f2937;
       font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer;

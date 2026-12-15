@@ -1,3 +1,5 @@
+import { LhdnHelpComponent } from '../../core/precheck/lhdn-help.component';
+import { canViewInBrowser, showFile, uniqueFileName } from '../../core/services/attachment-view';
 import { Component, OnDestroy, OnInit, signal, computed, inject, ElementRef, DestroyRef, afterNextRender, effect } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { ReactiveFormsModule, FormsModule, FormBuilder, FormArray, Validators, FormGroup } from '@angular/forms';
@@ -13,7 +15,7 @@ const LLM_CHOICE_KEY = 'invosmart.llmChoice';
 const LLM_LABELS: Record<LlmChoice, string> = { off: 'Off', ollama: 'Ollama', gemini: 'Gemini' };
 import { CaptureService, isPhoneLike } from '../../core/services/capture.service';
 import {
-  Scenario, ExtractedParties, typeCodeFor, scenarioFor, counterpartyOptions,
+  Scenario, ExtractedParties, typeCodeFor, scenarioFor, counterpartyOptions, tinConfirmed,
   matchCounterparty, supplierDraftFromReceipt, buyerDraftFromReceipt, SUPPLIER_FIELD_KEYS,
 } from '../../core/einvoice/scenario';
 import { parseAddress } from '../../core/einvoice/address';
@@ -33,6 +35,7 @@ interface Client {
   add_line1: string; add_line2: string; add_line3: string;
   city: string; state: string; postcode: string; country: string;
   category?: string;
+  tin_validated?: boolean | null;
 }
 
 /** Fields of the company profile that every e-Invoice needs for our side. */
@@ -127,7 +130,7 @@ interface ReviewRow {
 @Component({
   selector: 'app-new-invoice',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterModule, AddClientComponent, PrecheckPanelComponent],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterModule, AddClientComponent, PrecheckPanelComponent, LhdnHelpComponent],
   templateUrl: './invoice-create.component.html',
   styleUrls: ['./invoice-create.component.css'],
 })
@@ -174,6 +177,8 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   precheckError  = signal('');
   loadingInvoice = signal(false);
   rejectionReason = signal<string | null>(null);
+  /** Rejected by LHDN (explained by the help panel), not by an approver. */
+  rejectedByLhdn = signal(false);
  
   get taxTypes() { return this.lhdn.taxTypes; } 
   get classifCodes() { return this.lhdn.classificationCodes;} 
@@ -452,6 +457,7 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
         next: (inv) => {
           this.loadingInvoice.set(false);
           while (this.items.length) this.items.removeAt(0);
+          this.keepClientId.set(inv.client_id);   // listed even if LHDN has not confirmed it
           this.form.patchValue({
             clientId:     String(inv.client_id),
             clientTin:    inv.client_tin      || '',
@@ -483,6 +489,7 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
             showBillingPeriod: !!(inv.billing_period_start || inv.billing_period_end),
           });
           if (inv.rejection_reason) this.rejectionReason.set(inv.rejection_reason);
+          this.rejectedByLhdn.set(inv.lhdn_status === 'Invalid');
           for (const line of inv.lines) {
             const taxLine  = line.tax_lines?.[0];
             const discount = line.allowance_charges?.find((ac: any) => !ac.charge_indicator);
@@ -521,6 +528,14 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
               shippingPostcode: inv.shipping.postcode        || '',
               shippingCountry:  inv.shipping.country_code    || 'MYS',
             });
+          }
+          // Files already attached, listed so they are kept (and can be
+          // removed) when the edit is saved. Their data stays on the server.
+          while (this.attachments.length) this.attachments.removeAt(0);
+          for (const a of inv.attachments ?? []) {
+            this.attachments.push(this.fb.group({
+              id: [a.id], name: [a.file_name], size: [a.file_size], mimeType: [a.mime_type], data: [null],
+            }));
           }
           if (inv.payment) {
             // Load what was saved, so saving an edit keeps it (the form's
@@ -600,7 +615,14 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   }
 
   /** Clients allowed on the counterparty side for the current scenario. */
-  clientOptions = computed(() => counterpartyOptions(this.clients(), this.scenario()));
+  /** The client already on a document being edited stays listed even if not confirmed. */
+  private keepClientId = signal<number | null>(null);
+  /** Clients LHDN has confirmed (or with a general TIN), for the current scenario. */
+  clientOptions = computed(() => counterpartyOptions(
+    this.clients().filter((c) => tinConfirmed(c) || c.id === this.keepClientId()), this.scenario()));
+  /** Saved clients left out because LHDN has not confirmed their TIN. */
+  unconfirmedClients = computed(() => counterpartyOptions(this.clients(), this.scenario())
+    .filter((c) => !tinConfirmed(c) && c.id !== this.keepClientId()).length);
 
   private selectClient(id: number) {
     this.form.patchValue({ clientId: String(id) });
@@ -779,7 +801,7 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     this.itemSug.set({ ...s, top: box.bottom + 4, left: box.left });
   };
 
-  /** "Others · Piece · Sales Tax 6% · invoiced twice, last on 14 Dec 2026" */
+  /** "Others · Piece · Sales Tax 6%" */
   itemSugMeta(it: ItemSuggestion): string {
     const parts: string[] = [];
     if (it.classifCode) parts.push(this.lhdn.getClassification(it.classifCode));
@@ -791,9 +813,6 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       const t = this.lhdn.getTaxType(it.taxType);
       parts.push(it.taxPercent ? `${t} ${it.taxPercent}%` : t);
     }
-    const times = it.uses === 1 ? 'once' : it.uses === 2 ? 'twice' : `${it.uses} times`;
-    const when = it.lastUsed ? new Date(it.lastUsed).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-    parts.push(`invoiced ${times}${when ? ', last on ' + when : ''}`);
     return parts.join(' · ');
   }
 
@@ -863,7 +882,20 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
 
   /** Opens the Add Client panel, prefilled from the receipt when there is one. */
   openClientPanel() {
+    this.clientPanelEditId.set(null);
     this.clientPrefill.set(this.extraction() ? this.prefillFromReceipt() : null);
+    this.clientPanelOpen.set(true);
+  }
+
+  /** The client being edited in the panel (none = a new one). */
+  clientPanelEditId = signal<number | null>(null);
+
+  /** "Edit client": the same panel, on this invoice, so nothing typed here is lost. */
+  openClientEdit() {
+    const id = Number(this.form.get('clientId')?.value);
+    if (!id) return;
+    this.clientPrefill.set(null);
+    this.clientPanelEditId.set(id);
     this.clientPanelOpen.set(true);
   }
 
@@ -1187,17 +1219,55 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   removeTerm(i: number) { this.terms.removeAt(i); }
  
   // ── Attachments ───────────────────────────────────────────────────
+  /** Each file up to 10 MB, 20 MB altogether: the server takes no more. */
+  static readonly MAX_FILE = 10 * 1024 * 1024;
+  static readonly MAX_TOTAL = 20 * 1024 * 1024;
+  readonly attachError = signal('');
+  readonly dragging = signal(false);
+
   onAttachment(event: Event) {
-    const files = (event.target as HTMLInputElement).files;
-    if (!files) return;
-    Array.from(files).forEach(file => {
+    const input = event.target as HTMLInputElement;
+    this.addFiles(input.files);
+    input.value = '';   // the same file can be chosen again after removing it
+  }
+
+  onDropFiles(ev: DragEvent) {
+    ev.preventDefault();
+    this.dragging.set(false);
+    this.addFiles(ev.dataTransfer?.files ?? null);
+  }
+
+  private addFiles(files: FileList | null) {
+    if (!files?.length) return;
+    const allowed = /\.(pdf|jpe?g|png|xlsx)$/i;
+    let total = (this.attachments.value as any[]).reduce((s, a) => s + (a.size || 0), 0);
+    const refused: string[] = [];
+    const ok: File[] = [];
+    for (const file of Array.from(files)) {
+      if (!allowed.test(file.name)) { refused.push(`${file.name} is not a PDF, JPG, PNG or XLSX file`); continue; }
+      if (file.size > InvoiceCreateComponent.MAX_FILE) { refused.push(`${file.name} is over 10 MB`); continue; }
+      if (total + file.size > InvoiceCreateComponent.MAX_TOTAL) { refused.push(`${file.name} would take the attachments over 20 MB altogether`); continue; }
+      total += file.size;
+      ok.push(file);
+    }
+    this.attachError.set(refused.length ? `Not attached: ${refused.join('; ')}.` : '');
+    ok.forEach(file => {
       const reader = new FileReader();
       reader.onload = (e) => {
         const dataUrl = e.target?.result as string;
         // dataUrl = "data:image/png;base64,AAAA..." — strip the prefix
         const base64 = dataUrl.split(',')[1];
+        const existing = this.attachments.value as { name: string; size: number; data: string | null }[];
+        // The same file again (whatever its name): not attached twice. A file
+        // saved earlier has no data here, so it is matched by name and size.
+        const same = existing.find((a) => a.data ? a.data === base64 : a.name === file.name && a.size === file.size);
+        if (same) {
+          this.addAttachNote(`${file.name} is already attached${same.name !== file.name ? ` as ${same.name}` : ''}.`);
+          return;
+        }
         this.attachments.push(this.fb.group({
-          name:     [file.name],
+          // A different file with a name already used: "receipt (1).pdf".
+          name:     [uniqueFileName(file.name, existing.map((a) => a.name))],
           size:     [file.size],
           mimeType: [file.type],
           data:     [base64],
@@ -1206,7 +1276,24 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       reader.readAsDataURL(file);
     });
   }
+
+  /** Adds a sentence to the message under the attachment box. */
+  private addAttachNote(text: string) {
+    const cur = this.attachError();
+    this.attachError.set(cur ? `${cur} ${text}` : text);
+  }
   removeAttachment(i: number) { this.attachments.removeAt(i); }
+
+  /** A file saved with the invoice earlier: opened from the server (PDF, image) or downloaded. */
+  openSavedAttachment(a: { id: number; name: string; mimeType: string | null }) {
+    const id = this.editId();
+    if (!id) return;
+    const tab = canViewInBrowser(a.mimeType) ? window.open('', '_blank') : null;
+    this.invoiceSvc.attachment(id, a.id).subscribe({
+      next: (blob) => showFile(blob, a.name, tab),
+      error: () => { tab?.close(); this.attachError.set(`Could not open ${a.name}. Try again.`); },
+    });
+  }
   formatBytes(b: number): string {
     if (b < 1024) return `${b} B`;
     if (b < 1048576) return `${(b/1024).toFixed(1)} KB`;
@@ -1874,7 +1961,7 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     // receipt's buyer when selling, its seller when buying. When nobody
     // matches, a banner offers to add it (Add Client panel, prefilled).
     const parties = this.receiptParties();
-    const match = matchCounterparty(this.clients(), this.scenario(), parties);
+    const match = matchCounterparty(this.clients().filter(tinConfirmed), this.scenario(), parties);
     const counterpartyName = String((this.isSelfBilled() ? parties?.supplierName : parties?.buyerName) ?? '').trim();
     if (match) {
       this.unmatchedName.set('');
@@ -2162,6 +2249,10 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
         this.error.set('Give the reason for each tax-exempt line.');
         this.scrollTo('items'); return;
       }
+      else if (this.items.invalid) {
+        this.error.set('Fill in every item line: an item name and a quantity above zero. The missing ones are marked in red.');
+        this.scrollTo('items'); return;
+      }
       else this.error.set('Some required fields are missing. They are marked in red.');
       this.scrollTo('billing'); return;
     }
@@ -2282,15 +2373,12 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     // Additional info / remarks
     if (f.additionalInfo) payload.additionalInfo = f.additionalInfo;
 
-    // Attachments (base64)
-    if ((f.attachments as any[]).length > 0) {
-      payload.attachments = (f.attachments as any[]).map((a: any) => ({
-        name:     a.name,
-        size:     a.size,
-        mimeType: a.mimeType,
-        data:     a.data,
-      }));
-    }
+    // Attachments: files already saved go by their id (their data stays on
+    // the server); new ones carry their base64 data. Always sent, so a file
+    // removed here is removed from the invoice too.
+    payload.attachments = (f.attachments as any[]).map((a: any) => (a.id
+      ? { id: a.id }
+      : { name: a.name, size: a.size, mimeType: a.mimeType, data: a.data }));
 
     return payload;
   }
@@ -2446,3 +2534,6 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   f(n: string) { return this.form.get(n); }
   fv(n: string) { return this.form.get(n)?.value; }
 }
+
+// Kept here too for the spec that imports it from this file.
+export { uniqueFileName };

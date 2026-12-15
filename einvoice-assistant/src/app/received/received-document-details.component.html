@@ -24,10 +24,28 @@
         @if (r.validation_link) {
           <a class="btn" [href]="r.validation_link" target="_blank" rel="noopener">View in MyInvois</a>
         }
+        @if (r.details) {
+          <button type="button" class="btn" (click)="viewPdf()">View PDF</button>
+        }
         @if (r.format) {
-          <button type="button" class="btn" [disabled]="downloading()" (click)="download()">
-            {{ downloading() ? 'Downloading…' : 'Download ' + (r.format === 'xml' ? 'XML' : 'JSON') }}
-          </button>
+          <div class="dropdown dl-wrap">
+            <button type="button" class="btn" [disabled]="downloading()" (click)="menuOpen.set(!menuOpen())">
+              <span>{{ downloading() ? 'Downloading…' : 'Download' }}</span>
+              <span class="material-icons">expand_more</span>
+            </button>
+            @if (menuOpen()) {
+              <div class="dropdown-menu">
+                @if (r.details) {
+                  <button type="button" (click)="downloadPdf()">PDF Document</button>
+                  <div class="dropdown-sep"></div>
+                }
+                <button type="button" (click)="download('xml')">LHDN UBL XML</button>
+                @if (r.format === 'json') {
+                  <button type="button" (click)="download('json')">LHDN UBL JSON</button>
+                }
+              </div>
+            }
+          </div>
         }
       </div>
     </div>
@@ -70,7 +88,7 @@
             </div>
           </div>
           <div class="sheet-header-right">
-            <span class="badge" [class]="statusClass(r.status)">{{ r.reject_requested_at ? 'Rejection requested' : r.status }}</span>
+            <span class="badge" [class]="statusClass(r.status)">{{ rejectionPending(r) ? 'Rejection requested' : r.status }}</span>
             <div class="hero-amount">{{ money(d()?.totals?.payable ?? r.total) }}</div>
           </div>
         </div>
@@ -208,7 +226,7 @@
                 </p>
 
                 @if (!showReject() && perms.canApproveInvoices()) {
-                  <button type="button" class="btn btn-danger full" (click)="showReject.set(true)">Reject</button>
+                  <button type="button" class="btn btn-reject-solid full" (click)="showReject.set(true)">Reject</button>
                 }
 
                 @if (showReject()) {
@@ -216,7 +234,7 @@
                             placeholder="Reason (the sender sees this), e.g. Wrong quantity billed"></textarea>
                   <div class="window-btns">
                     <button type="button" class="btn" (click)="showReject.set(false)">Keep</button>
-                    <button type="button" class="btn btn-danger" [disabled]="!reason.trim() || rejecting()" (click)="confirmReject()">
+                    <button type="button" class="btn btn-reject-solid" [disabled]="!reason.trim() || rejecting()" (click)="confirmReject()">
                       {{ rejecting() ? 'Sending…' : 'Request rejection' }}
                     </button>
                   </div>

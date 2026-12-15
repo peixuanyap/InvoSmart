@@ -1,22 +1,12 @@
 import { RenderMode, ServerRoute } from '@angular/ssr';
 
-// Routes with an :id cannot be prerendered (there is no list of ids at build
-// time), so they render in the browser.
-const CLIENT_ROUTES = [
-  'invoices/:id', 'invoices/:id/edit',
-  'credit-notes/:id', 'credit-notes/:id/edit',
-  'debit-notes/:id', 'debit-notes/:id/edit',
-  'refunds/:id', 'refunds/:id/edit',
-  'clients/:id/edit',
-  'consolidated/:id',
-  'received/:uuid',
-  'capture/:token',
-];
+// Only the public pages are prerendered. Every signed-in page renders in the
+// browser: prerendering happens with nobody signed in, so the login check would
+// be baked in as a redirect, and refreshing such a page sent the user to the
+// login page and on to the Dashboard instead of staying where they were.
+const PUBLIC_ROUTES = ['landing', 'login', 'register', 'verify-email', 'forgot-password', 'reset-password', 'accept-invite'];
 
 export const serverRoutes: ServerRoute[] = [
-  ...CLIENT_ROUTES.map((path): ServerRoute => ({ path, renderMode: RenderMode.Client })),
-  {
-    path: '**',
-    renderMode: RenderMode.Prerender
-  }
+  ...PUBLIC_ROUTES.map((path): ServerRoute => ({ path, renderMode: RenderMode.Prerender })),
+  { path: '**', renderMode: RenderMode.Client },
 ];

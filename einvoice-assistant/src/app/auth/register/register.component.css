@@ -173,9 +173,7 @@
 }
 .msic-option:hover, .msic-option:focus-visible, .msic-selected { background: var(--purple-50); outline: none; }
 .msic-code { color: var(--purple-500); }
-/* 16px stops iPhones zooming the page when the search box gets focus */
 @media (max-width: 640px) {
-  .msic-search-input { font-size: 16px; }
   .msic-options { max-height: 45vh; }
 }
 

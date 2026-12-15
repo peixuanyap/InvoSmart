@@ -15,7 +15,6 @@
         @if (saving()) {
           <span class="btn-spinner"></span>
         }
-        <span class="material-icons" style="font-size: 16px">send</span>
         {{ editMode() ? 'Submit for Approval' : cfg().submitLabel }}
       </button>
     </div>
@@ -23,14 +22,18 @@
 
   <!-- ── Rejection reason banner (edit mode, rejected doc) ── -->
   @if (editMode() && rejectionReason()) {
-    <div class="rejection-banner">
-      <span class="material-icons">report_problem</span>
-      <div>
-        <strong>This document was rejected.</strong> Reason: {{ rejectionReason() }} <br /><span
-          style="font-size: 0.8rem; opacity: 0.85"
-          >Please fix and resubmit for approval.</span
-        >
-      </div>
+    <div class="reject-panel">
+      <p class="reject-title">{{ rejectedByLhdn() ? 'Rejected by LHDN MyInvois' : 'Rejected by the approver' }}</p>
+      <p class="reject-sub">Correct the note below, then submit it for approval again.</p>
+      @if (rejectedByLhdn() && editId()) {
+        <app-lhdn-help [invoiceId]="editId()" />
+        <details class="reject-tech">
+          <summary>Technical details from LHDN MyInvois</summary>
+          <p>{{ rejectionReason() }}</p>
+        </details>
+      } @else {
+        <p class="reject-text">{{ rejectionReason() }}</p>
+      }
     </div>
   }
 
@@ -94,6 +97,15 @@
             <span class="material-icons inv-nav-icon">notes</span>
             Additional info
           </button>
+          <button
+            type="button"
+            class="inv-nav-item"
+            [class.active]="activeSection() === 'attachments'"
+            (click)="scrollTo('attachments')"
+          >
+            <span class="material-icons inv-nav-icon">attach_file</span>
+            Attachments
+          </button>
         </nav>
       </aside>
 
@@ -105,7 +117,7 @@
             <span class="tag-mandatory">Mandatory</span>
           </div>
 
-          <!-- Search -->
+          <!-- Search (locked once an invoice is chosen; ✕ clears it) -->
           <div class="field-group">
             <label class="field-label">Search original invoice <span class="req">*</span></label>
             <div class="search-wrap" style="position: relative">
@@ -175,7 +187,7 @@
                 invSearchQuery().length >= 2
               ) {
                 <div class="search-dropdown search-empty">
-                  No validated invoices found for "{{ invSearchQuery() }}"
+                  No invoices validated by LHDN match "{{ invSearchQuery() }}". Only validated invoices can be adjusted.
                 </div>
               }
             </div>
@@ -183,106 +195,72 @@
 
           <!-- Original invoice snapshot (shown after selection) -->
           @if (originalInvoice(); as inv) {
-            @if (isSelfBilledAdjustment()) {
-              <div class="selfbilled-note">
-                <span class="material-icons">swap_horiz</span>
-                <span>
-                  The original is a <strong>self-billed</strong> invoice, so this note will
-                  be issued as self-billed too (type {{ effectiveTypeCode() }}). The parties
-                  invert: the counterparty is the supplier and your company is the buyer.
-                </span>
-              </div>
-            }
             <div class="orig-invoice-card">
-              <div class="orig-inv-header">
-                <div class="orig-inv-badge">
-                  <span class="material-icons" style="font-size: 14px">receipt_long</span>
-                  Original invoice
+              <div class="oc-top">
+                <div class="oc-main">
+                  <div class="oc-line">
+                    <span class="oc-number">{{ inv.invoice_number }}</span>
+                    <span class="oc-status" [class.is-ok]="inv.status === 'validated'">
+                      {{
+                        inv.status === 'validated'
+                          ? 'Validated by LHDN'
+                          : inv.status === 'submitted'
+                            ? 'Submitted to LHDN, not validated yet'
+                            : 'Approved, not sent to LHDN'
+                      }}
+                    </span>
+                  </div>
+                  <div class="oc-sub">{{ inv.client_name }}, issued {{ formatDate(inv.issue_date) }}</div>
                 </div>
-                <div
-                  class="orig-inv-status"
-                  [class.orig-status-approved]="inv.status === 'approved'"
-                  [class.orig-status-submitted]="inv.status === 'submitted'"
-                  [class.orig-status-validated]="inv.status === 'validated'"
-                >
-                  <span class="material-icons" style="font-size: 14px">
-                    {{
-                      inv.status === 'validated'
-                        ? 'verified'
-                        : inv.status === 'submitted'
-                          ? 'cloud_done'
-                          : 'check_circle'
-                    }}
-                  </span>
-                  {{
-                    inv.status === 'validated'
-                      ? 'Validated by LHDN'
-                      : inv.status === 'submitted'
-                        ? 'Submitted to LHDN — awaiting validation'
-                        : 'Approved internally'
-                  }}
+                <div class="oc-side">
+                  <span class="oc-total">{{ formatAmount(inv.total_payable_amount) }}</span>
                 </div>
               </div>
-              <div class="orig-inv-grid">
-                <div class="orig-inv-field">
-                  <span class="oif-label">Invoice number</span>
-                  <span class="oif-value">{{ inv.invoice_number }}</span>
+
+              <div class="oc-uuid-row">
+                <div class="oc-uuid-wrap">
+                  <span class="oc-k">UUID</span>
+                  @if (inv.lhdn_uuid) {
+                    <span class="oc-uuid">{{ inv.lhdn_uuid }}</span>
+                  } @else {
+                    <span class="oc-uuid-missing">Not validated by LHDN yet</span>
+                  }
                 </div>
-                <div class="orig-inv-field">
-                  <span class="oif-label">Issue date</span>
-                  <span class="oif-value">{{ formatDate(inv.issue_date) }}</span>
-                </div>
-                <div class="orig-inv-field">
-                  <span class="oif-label">Client</span>
-                  <span class="oif-value">{{ inv.client_name }}</span>
-                </div>
-                <div class="orig-inv-field">
-                  <span class="oif-label">Original total</span>
-                  <span class="oif-value oif-amount">{{
-                    formatAmount(inv.total_payable_amount)
-                  }}</span>
-                </div>
+                <a class="oc-view" [routerLink]="['/invoices', inv.id]" target="_blank" rel="noopener">View original</a>
               </div>
-              <div class="orig-inv-uuid">
-                <span class="oif-label"
-                  >LHDN UUID</span
-                >
-                @if (inv.lhdn_uuid) {
-                  <span class="oif-uuid">{{ inv.lhdn_uuid }}</span>
-                } @else {
-                  <span class="oif-uuid-missing">Not yet validated by LHDN</span>
-                }
-              </div>
-              @if (originalInvoice()?.is_consolidated) {
-                <div class="uuid-warn">
-                  <span class="material-icons">receipt_long</span>
-                  This is a consolidated e-Invoice. The note keeps General Public as the {{ (originalInvoice()?.type_code === '11') ? 'supplier' : 'buyer' }} and references it by its number and UUID.
-                </div>
-              }
-              @if (origWindow()?.open) {
-                <div class="uuid-warn">
-                  <span class="material-icons">undo</span>
-                  <span>
-                    This invoice was validated less than 72 hours ago ({{ origWindow()!.hoursLeft }}h left). If it was wrong from the start,
-                    <a [routerLink]="['/invoices', originalInvoice()!.id]">cancel it in MyInvois instead</a> and issue a corrected one.
-                  </span>
-                </div>
-              }
-              @if (origHasNoUuid()) {
-                <div class="uuid-warn">
-                  <span class="material-icons">info</span>
-                  This invoice has not been validated by LHDN yet. You can <strong>save as draft</strong> now, but cannot submit this document to LHDN until the original invoice is validated.
+
+              @if (isSelfBilledAdjustment() || inv.is_consolidated || origWindow()?.open || origHasNoUuid()) {
+                <div class="oc-notes">
+                  @if (origWindow()?.open) {
+                    <p class="orig-note oc-info">
+                      <span class="material-icons" aria-hidden="true">info_outline</span>
+                      <span>Within the 72-hour cancellation window ({{ windowLeft() }} left). If this invoice was wrong from the start,
+                      <a [routerLink]="['/invoices', inv.id]">cancel it in MyInvois</a> instead of adjusting it.
+                      Cancelling needs the Approve invoices permission.</span>
+                    </p>
+                  }
+                  @if (isSelfBilledAdjustment()) {
+                    <p class="orig-note">
+                      The original is self-billed, so this note is self-billed too (type {{ effectiveTypeCode() }}):
+                      the other party is the supplier and your company the buyer.
+                    </p>
+                  }
+                  @if (inv.is_consolidated) {
+                    <p class="orig-note">
+                      This is a consolidated e-Invoice. The note keeps General Public as the {{ (inv.type_code === '11') ? 'supplier' : 'buyer' }} and refers to it by its number and UUID.
+                    </p>
+                  }
+                  @if (origHasNoUuid()) {
+                    <p class="orig-note orig-note-warn">
+                      LHDN has not validated this invoice yet. You can save this note as a draft, but it cannot be sent to LHDN until the invoice is validated.
+                    </p>
+                  }
                 </div>
               }
             </div>
           } @else {
             <div class="orig-invoice-placeholder">
-              <span class="material-icons" style="font-size: 28px; color: #b4b2a9"
-                >receipt_long</span
-              >
-              <p>
-                Search and select an invoice above. <strong>Approved, submitted, and validated</strong> can be referenced.
-              </p>
+              <p>Search for the invoice this note adjusts. Only invoices validated by LHDN can be adjusted.</p>
             </div>
           }
           
@@ -433,14 +411,28 @@
                         type="text"
                         class="tbl-input tbl-wide"
                         placeholder="Item description"
+                        autocomplete="off"
+                        role="combobox" aria-autocomplete="list"
+                        [attr.aria-expanded]="itemSug()?.row === i" [attr.aria-controls]="itemSug()?.row === i ? 'item-sug' : null"
+                        (input)="onItemNameInput(i, $event)"
+                        (keydown)="onItemNameKeydown($event)" (blur)="closeItemSug()"
                       />
                     </td>
                     <td>
-                      <select formControlName="classifCode" class="tbl-input tbl-select tbl-mid">
-                        @for (c of classifCodes; track c.Code) {
-                          <option [value]="c.Code">{{ c.Code }} — {{ c.Description }}</option>
-                        }
-                      </select>
+                      <div class="classif-cell">
+                        <select formControlName="classifCode" class="tbl-input tbl-select tbl-mid" title="LHDN Classification Code">
+                          @for (c of classifCodes; track c.Code) {
+                            <option [value]="c.Code">{{ c.Code }} — {{ c.Description }}</option>
+                          }
+                        </select>
+                        <button type="button" class="btn-suggest" (click)="suggestCode(i)"
+                                [disabled]="suggesting() === i" title="Suggest a code from the item name (AI)">
+                          <span class="material-icons" [class.spin]="suggesting() === i" style="font-size:16px">
+                            {{ suggesting() === i ? 'autorenew' : 'auto_awesome' }}
+                          </span>
+                        </button>
+                      </div>
+                      @if (codeHints()[i]; as hint) { <div class="suggest-hint">{{ hint }}</div> }
                     </td>
                     <td>
                       <input
@@ -568,8 +560,13 @@
               </div>
               @if (alreadyAdjusted() > 0.004) {
                 <div class="diff-item">
-                  <span class="diff-label">Already credited or refunded</span>
+                  <span class="diff-label">{{ limitKind() === 'refund' ? 'Already refunded' : 'Already credited' }}</span>
                   <span class="diff-value">– {{ formatAmount(alreadyAdjusted()) }}</span>
+                </div>
+              } @else if (alreadyAdjusted() < -0.004) {
+                <div class="diff-item">
+                  <span class="diff-label">Already debited</span>
+                  <span class="diff-value">+ {{ formatAmount(-alreadyAdjusted()) }}</span>
                 </div>
               }
               <div class="diff-item">
@@ -585,10 +582,16 @@
                 <span class="diff-value">{{ formatAmount(remaining()) }}</span>
               </div>
             </div>
+            @if (inProgress() > 0.004) {
+              <p class="diff-note">
+                {{ formatAmount(inProgress()) }} in other {{ limitKind() }} notes on this invoice is still awaiting approval or LHDN.
+                It is not in the net result, but it is held back from what can still be {{ limitKind() === 'refund' ? 'refunded' : 'credited' }}.
+              </p>
+            }
             @if (overLimit()) {
               <div class="amount-note amount-note-error" role="alert">
                 <span class="material-icons">error_outline</span>
-                <div>This is more than the {{ formatAmount(adjustable()) }} left to credit or refund on this invoice.</div>
+                <div>This is more than the {{ formatAmount(adjustable()) }} left to {{ limitKind() }} on this invoice.</div>
               </div>
             }
           }
@@ -661,44 +664,90 @@
 
         <!-- ══ SECTION 5 — ADDITIONAL INFO ══ -->
         <div class="inv-card" id="sec-additional">
-          <div class="inv-card-title">
-            Additional information
-            <span class="tag-optional">Optional</span>
-          </div>
-
+          <div class="inv-card-title">Additional Information</div>
           <div class="field-group">
-            <label class="field-label">Internal remarks</label>
-            <textarea
-              formControlName="additionalInfo"
-              rows="3"
-              class="field-input field-textarea"
-              placeholder="Internal notes (not submitted to LHDN)…"
-            ></textarea>
+            <label class="field-label">Remarks</label>
+            <textarea formControlName="additionalInfo" rows="3" class="field-input field-textarea"
+                      placeholder="Any remarks or notes for this note…"></textarea>
           </div>
-
           <div class="field-row-2">
             <div class="field-group">
-              <label class="field-label">Customs form no.</label>
-              <input
-                formControlName="customFormNo"
-                type="text"
-                class="field-input"
-                placeholder="e.g. CF-2024-0001"
-              />
-              <span class="field-hint">If goods return involves customs declaration</span>
+              <label class="field-label">Custom Form No.</label>
+              <input formControlName="customFormNo" type="text" class="field-input" placeholder="e.g. CF-2024-0001" />
+              <span class="field-hint">Customs form number (if applicable)</span>
             </div>
             <div class="field-group">
-              <label class="field-label">K2 form no.</label>
-              <input
-                formControlName="customK2FormNo"
-                type="text"
-                class="field-input"
-                placeholder="e.g. K2-2024-0001"
-              />
-              <span class="field-hint">K2 customs export declaration (if applicable)</span>
+              <label class="field-label">Custom K2 Form No.</label>
+              <input formControlName="customK2FormNo" type="text" class="field-input" placeholder="e.g. K2-2024-0001" />
+              <span class="field-hint">K2 form number for customs declaration</span>
             </div>
           </div>
+          <div class="field-group">
+            <label class="field-label">Incoterms</label>
+            <select formControlName="incoterms" class="field-input field-select">
+              <option value="">Not applicable</option>
+              <option value="EXW">EXW — Ex Works</option>
+              <option value="FCA">FCA — Free Carrier</option>
+              <option value="FAS">FAS — Free Alongside Ship</option>
+              <option value="FOB">FOB — Free On Board</option>
+              <option value="CFR">CFR — Cost and Freight</option>
+              <option value="CIF">CIF — Cost, Insurance and Freight</option>
+              <option value="CPT">CPT — Carriage Paid To</option>
+              <option value="CIP">CIP — Carriage and Insurance Paid To</option>
+              <option value="DAP">DAP — Delivered At Place</option>
+              <option value="DPU">DPU — Delivered at Place Unloaded</option>
+              <option value="DDP">DDP — Delivered Duty Paid</option>
+            </select>
+            <span class="field-hint">International Commercial Terms (Incoterms 2020)</span>
+          </div>
         </div>
+
+        <!-- ══ ATTACHMENTS (as on the invoice form) ══ -->
+        <div class="inv-card" id="sec-attachments">
+          <div class="inv-card-title">Attachments</div>
+          <div class="attach-dropzone" [class.is-dragging]="dragging()" (click)="attInput.click()"
+               (dragover)="$event.preventDefault(); dragging.set(true)" (dragleave)="dragging.set(false)"
+               (drop)="onDropFiles($event)">
+            <span class="material-icons" style="font-size:32px;color:#7c3aed">cloud_upload</span>
+            <div class="attach-hint">Click to attach files or drag &amp; drop</div>
+            <div class="attach-hint-sub">PDF, JPG, PNG, XLSX. Up to 10 MB each, 20 MB altogether</div>
+          </div>
+          @if (attachError()) { <p class="attach-error" role="alert">{{ attachError() }}</p> }
+          <input #attInput type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.xlsx"
+                 style="display:none" (change)="onAttachment($event)" />
+          @if (attachments.length > 0) {
+            <div class="attach-list" formArrayName="attachments">
+              @for (att of attachments.controls; track $index; let i = $index) {
+                <div [formGroupName]="i" class="attach-item">
+                  <span class="material-icons attach-file-icon">insert_drive_file</span>
+                  <div class="attach-info">
+                    @if (att.get('id')?.value && editId()) {
+                      <button type="button" class="attach-name attach-open" (click)="openSavedAttachment(att.value)">{{ att.get('name')?.value }}</button>
+                    } @else {
+                      <div class="attach-name">{{ att.get('name')?.value }}</div>
+                    }
+                    <div class="attach-size">{{ sizeOf(att.get('size')?.value) }}</div>
+                  </div>
+                  <button type="button" class="btn-del-attach" (click)="removeAttachment(i)" aria-label="Remove">
+                    <span class="material-icons">close</span>
+                  </button>
+                </div>
+              }
+            </div>
+          }
+        </div>
+
+        <!-- Pre-submission check: the same checks as for invoices -->
+        @if (precheck() || checking() || precheckError()) {
+          <div id="sec-precheck" class="precheck-wrap">
+            <app-precheck-panel
+              [result]="precheck()" [loading]="checking()" [error]="precheckError()" [editable]="true"
+              [sectionNames]="precheckSections"
+              [proceedLabel]="awaitingConfirm() ? 'Submit anyway' : null"
+              (applyFix)="applyFinding($event)" (show)="showFinding($event)" (recheck)="checkNote()"
+              (proceed)="proceedAnyway()" />
+          </div>
+        }
 
         <!-- Why a save did not happen, next to the buttons that were clicked
              (the banner at the top is out of view from here) -->
@@ -724,8 +773,7 @@
             @if (saving()) {
               <span class="btn-spinner"></span>
             }
-            <span class="material-icons" style="font-size: 16px">send</span>
-            {{ cfg().submitLabel }}
+                {{ cfg().submitLabel }}
           </button>
         </div>
       </div>
@@ -734,3 +782,39 @@
     <!-- /invoice-layout -->
   </form>
 </div>
+
+<!-- Past items like the name being typed, as on the invoice form
+     (fixed, so the table's scroll box does not clip it) -->
+@if (itemSug(); as sg) {
+  <div class="isg" id="item-sug" role="listbox" aria-label="Items invoiced before"
+       [style.top.px]="sg.top" [style.left.px]="sg.left" [style.width.px]="sg.width"
+       (mousedown)="$event.preventDefault()">
+    <p class="isg-head">Invoiced before</p>
+    @for (it of sg.items; track it.key; let k = $index) {
+      <div class="isg-row" role="option" [attr.aria-selected]="k === itemSugActive()" [class.is-active]="k === itemSugActive()"
+           (click)="pickItem(it)" (mouseenter)="itemSugActive.set(k)">
+        <div class="isg-main">
+          <span class="isg-name">{{ it.description }}</span>
+          <span class="isg-meta">{{ itemSugMeta(it) }}</span>
+        </div>
+        <div class="isg-prices">
+          @if (it.usualPrice !== it.lastPrice) {
+            <button type="button" class="isg-price" [class.is-pref]="it.preferredPrice === 'last'" title="The price on the last invoice"
+                    (click)="$event.stopPropagation(); pickItem(it, 'last')">
+              <small>Last time</small> {{ formatAmount(it.lastPrice) }}
+            </button>
+            <button type="button" class="isg-price" [class.is-pref]="it.preferredPrice === 'usual'" title="The price it is usually invoiced at"
+                    (click)="$event.stopPropagation(); pickItem(it, 'usual')">
+              <small>Usually</small> {{ formatAmount(it.usualPrice) }}
+            </button>
+          } @else {
+            <button type="button" class="isg-price is-pref" title="The price it was invoiced at"
+                    (click)="$event.stopPropagation(); pickItem(it, 'last')">
+              {{ formatAmount(it.lastPrice) }}
+            </button>
+          }
+        </div>
+      </div>
+    }
+  </div>
+}

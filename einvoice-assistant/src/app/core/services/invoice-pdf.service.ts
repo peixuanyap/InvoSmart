@@ -1,3 +1,4 @@
+import { rejectionPending } from '../einvoice/rejection-request';
 import { Injectable, inject } from '@angular/core';
 import { LhdnLookupService } from './lhdn-lookup.service';
 import { InvoiceDetail } from './invoice.service';
@@ -69,15 +70,26 @@ export class InvoicePdfService {
 
   // ── Public API ───────────────────────────────────────────────────
   /** Opens the PDF in a new tab. The tab is opened at once (inside the click) so the browser does not block it. */
-  async generateAndOpen(inv: InvoiceDetail): Promise<void> {
-    const win = window.open('', '_blank');
+  /** `win`: a tab already opened on the click, when the document had to be loaded first. */
+  async generateAndOpen(inv: InvoiceDetail, opened?: Window | null): Promise<void> {
+    const win = opened ?? window.open('', '_blank');
     const inter = await this.loadFonts();
     await pdfMake.createPdf(this.buildDoc(inv, inter)).open(win as any);
   }
 
+  /** A buyer's rejection request that can still be acted on (72 hours from validation). */
+  private rejectionOpen(inv: InvoiceDetail): boolean {
+    return rejectionPending({ status: String(inv.status), lhdn_rejection_requested_at: (inv as any).rejection_requested_at,
+      validation_datetime: inv.validation_datetime });
+  }
+
   async downloadPdf(inv: InvoiceDetail): Promise<void> {
     const inter = await this.loadFonts();
-    await pdfMake.createPdf(this.buildDoc(inv, inter)).download(`${inv.invoice_number || 'invoice'}.pdf`);
+    // A copy that no longer counts says so in its name too.
+    const st = String(inv.status);
+    const suffix = st === 'cancelled' ? '_CANCELLED' : st === 'invalid' ? '_INVALID'
+      : this.rejectionOpen(inv) ? '_REJECTION-REQUESTED' : '';
+    await pdfMake.createPdf(this.buildDoc(inv, inter)).download(`${inv.invoice_number || 'invoice'}${suffix}.pdf`);
   }
 
   // ── Formatting ───────────────────────────────────────────────────
@@ -385,13 +397,21 @@ export class InvoicePdfService {
     }
 
     // ── LHDN status line ───────────────────────────────────────────
+    const rejectAt = (inv as any).rejection_requested_at;
     const lhdnNote = validated
-      ? 'This document is a visual representation of an e-Invoice validated by LHDN MyInvois.'
+      ? 'This document is a visual representation of an e-Invoice validated by LHDN MyInvois.' +
+        (rejectAt ? ` The buyer asked for it to be cancelled on ${new Date(rejectAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` +
+          `${(inv as any).rejection_reason ? ` (${(inv as any).rejection_reason})` : ''}` +
+          (this.rejectionOpen(inv)
+            ? '; it stays valid until the supplier cancels it.'
+            : '; it was not cancelled within the 72 hours LHDN allows, so it remains valid.') : '')
       : inv.status === 'cancelled'
-        ? (inv.lhdn_uuid ? `Cancelled in LHDN MyInvois (UUID ${inv.lhdn_uuid}).` : 'Cancelled before it was sent to LHDN.')
-        : inv.status === 'submitted'
-          ? `Submitted to LHDN MyInvois and waiting for validation (UUID ${inv.lhdn_uuid || '—'}).`
-          : 'Not yet validated by LHDN MyInvois. It becomes an e-Invoice once LHDN validates it.';
+        ? (inv.lhdn_uuid ? `Cancelled in LHDN MyInvois (UUID ${inv.lhdn_uuid}). This document is no longer valid.` : 'Cancelled before it was sent to LHDN.')
+        : (inv.status as string) === 'invalid'
+          ? `LHDN MyInvois found this document invalid (UUID ${inv.lhdn_uuid || '—'}). It is not a valid e-Invoice.`
+          : inv.status === 'submitted'
+            ? `Submitted to LHDN MyInvois and waiting for validation (UUID ${inv.lhdn_uuid || '—'}).`
+            : 'Not yet validated by LHDN MyInvois. It becomes an e-Invoice once LHDN validates it.';
     const lhdnBlock = {
       stack: [
         { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 499, y2: 0, lineWidth: 0.6, lineColor: RULE }], margin: [0, 4, 0, 8] },
@@ -407,7 +427,10 @@ export class InvoicePdfService {
       defaultStyle: { font, fontSize: 8.5, color: INK, lineHeight: 1.2 },
       ...(['draft', 'pending', 'rejected'].includes(inv.status)
         ? { watermark: { text: inv.status === 'pending' ? 'PENDING APPROVAL' : inv.status.toUpperCase(), color: INK, opacity: 0.04, bold: true, fontSize: 72 } }
-        : {}),
+        // No longer valid: stamped clearly so the copy is not paid or claimed.
+        : ['cancelled', 'invalid'].includes(inv.status as string)
+          ? { watermark: { text: (inv.status as string).toUpperCase(), color: '#b91c1c', opacity: 0.14, bold: true, fontSize: 80 } }
+          : {}),
       content: [header, factsRow, parties, headline, itemsTable, totals, ...notes, lhdnBlock],
       footer: (page: number, pages: number) => ({
         columns: [

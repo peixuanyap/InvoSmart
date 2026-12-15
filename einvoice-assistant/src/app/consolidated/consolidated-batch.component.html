@@ -23,6 +23,26 @@
         @if (phase()?.canEdit || phase()?.phase === 'rejected') {
           <button type="button" class="btn-primary" data-tour="cons-submit" (click)="openSubmit()">Close month and submit</button>
         }
+        <!-- Once issued: the e-Invoice itself, as on its own page -->
+        @if (b.invoice_id && issued() && perms.canExport()) {
+          <button type="button" class="btn-secondary" [disabled]="!!issuedBusy()" (click)="issuedPdf('view')">View PDF</button>
+          <div class="tpl-wrap">
+            <button type="button" class="btn-secondary" [disabled]="!!issuedBusy()" (click)="issuedMenu.set(!issuedMenu())"
+                    [attr.aria-expanded]="issuedMenu()" aria-haspopup="menu">
+              @if (issuedBusy()) { <span class="material-icons spin">autorenew</span> }
+              Download
+              <span class="material-icons tpl-caret">expand_more</span>
+            </button>
+            @if (issuedMenu()) {
+              <div class="tpl-backdrop" (click)="issuedMenu.set(false)"></div>
+              <div class="tpl-menu tpl-menu-right" role="menu">
+                <button type="button" role="menuitem" (click)="issuedPdf('download')"><span><strong>PDF</strong><small>The e-Invoice as LHDN validated it</small></span></button>
+                <button type="button" role="menuitem" (click)="issuedUbl('xml')"><span><strong>XML</strong><small>LHDN UBL</small></span></button>
+                <button type="button" role="menuitem" (click)="issuedUbl('json')"><span><strong>JSON</strong><small>LHDN UBL</small></span></button>
+              </div>
+            }
+          </div>
+        }
       </div>
     </div>
 
@@ -186,7 +206,7 @@
                       @if (c.kind === 'tax') {
                         <select class="cell-input" [value]="e.tax_type" [attr.data-cell]="r + '-' + ci"
                                 (change)="onCellChange(e, c, $any($event.target).value)">
-                          @for (t of lhdn.taxTypes; track t.Code) { <option [value]="t.Code" [selected]="t.Code === e.tax_type">{{ t.Code }}</option> }
+                          @for (t of lhdn.taxTypes; track t.Code) { <option [value]="t.Code" [selected]="t.Code === e.tax_type">{{ t.Code }} — {{ t.Description }}</option> }
                         </select>
                       } @else {
                         <input class="cell-input" [type]="inputType(c)" [value]="cellValue(e, c)" [attr.data-cell]="r + '-' + ci"
@@ -241,8 +261,8 @@
                   <td [class]="'cell cell-' + c.kind + ' cell-' + c.key">
                     @if (c.kind === 'tax') {
                       <select class="cell-input" [attr.data-cell]="'draft-' + ci" (change)="onDraftChange(c, $any($event.target).value)">
-                        <option value="" [selected]="!draft.taxType">auto</option>
-                        @for (t of lhdn.taxTypes; track t.Code) { <option [value]="t.Code" [selected]="t.Code === draft.taxType">{{ t.Code }}</option> }
+                        <option value="" [selected]="!draft.taxType" title="Sales Tax when a rate is entered, otherwise Not Applicable">Auto (from the rate)</option>
+                        @for (t of lhdn.taxTypes; track t.Code) { <option [value]="t.Code" [selected]="t.Code === draft.taxType">{{ t.Code }} — {{ t.Description }}</option> }
                       </select>
                     } @else {
                       <input class="cell-input" [type]="inputType(c)" [value]="draftValue(c)" [attr.data-cell]="'draft-' + ci"
@@ -443,7 +463,7 @@
                   <tr>
                     <td>{{ i + 1 }}</td>
                     <td>{{ l.description }}</td>
-                    <td>{{ l.taxType }}{{ l.taxRate ? ' · ' + l.taxRate + '%' : '' }}</td>
+                    <td>{{ l.taxType }} — {{ lhdn.getTaxType(l.taxType) }}{{ l.taxRate ? ' · ' + l.taxRate + '%' : '' }}</td>
                     <td class="num">{{ l.amountExcl | number:'1.2-2' }}</td>
                     <td class="num">{{ l.taxAmount | number:'1.2-2' }}</td>
                   </tr>

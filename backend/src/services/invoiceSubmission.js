@@ -201,7 +201,8 @@ export const submitApprovedInvoice = async (invoice, { actor = null, note = null
     await updateInvoiceLhdnStatusService(invoice.id, invoice.company_id, {
       lhdnUuid: finalUuid,
       lhdnStatus: "Submitted",
-      validationDatetime: new Date().toISOString(),
+      // Not validated yet: no validation time (the verdict sets it).
+      validationDatetime: null,
       lhdnLongId: finalLongId,
     });
     await pool.query(

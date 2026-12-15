@@ -249,6 +249,121 @@ describe("7. Approver rejection, drafts, cancellation and credit notes", () => {
     assert.deepEqual(await notified("invoice_submitted_for_approval", id), sorted([ids.ownerA, ids.adminA]));
     assert.equal((await call("PATCH", `/invoices/${id}/cancel`, tok.staffA)).status, 200);
   });
+  it("a document left \"submitted\" here takes LHDN's verdict when it is opened", async () => {
+    const [v] = await q(`SELECT i.id FROM invoices i JOIN users u ON u.company_id = i.company_id
+                          WHERE u.id = $1 AND i.status = 'validated' AND i.lhdn_uuid IS NOT NULL ORDER BY i.id LIMIT 1`, [ids.ownerA]);
+    assert.ok(v, "a validated invoice from the earlier steps");
+    await q(`UPDATE invoices SET status = 'submitted', lhdn_status = 'Submitted' WHERE id = $1`, [v.id]);
+    const r = await call("GET", `/invoices/${v.id}`, tok.ownerA);
+    assert.equal(r.status, 200);
+    assert.equal(r.data.status, "validated");
+    assert.equal((await q(`SELECT status FROM invoices WHERE id = $1`, [v.id]))[0].status, "validated");
+  });
+  it("a note refers to its original by the original's current UUID", async () => {
+    const [v] = await q(`SELECT i.id, i.lhdn_uuid FROM invoices i JOIN users u ON u.company_id = i.company_id
+                          WHERE u.id = $1 AND i.status = 'validated' AND i.type_code = '01' AND i.lhdn_uuid IS NOT NULL ORDER BY i.id LIMIT 1`, [ids.ownerA]);
+    // Saved without the UUID (as a note started before the original was validated would be).
+    const r = await call("POST", "/invoices", tok.staffA, { ...invoiceBody("CN-A-0099", ids.client1), typeCode: "02",
+      originalInvoiceId: v.id, reason: "Returned", saveAsDraft: true });
+    const id = idOf(r);
+    assert.ok(id);
+    const note = await call("GET", `/invoices/${id}`, tok.staffA);
+    assert.equal(note.data.original_invoice_uuid, v.lhdn_uuid);
+  });
+  it("editing a note can switch it to another original invoice", async () => {
+    const origs = await q(`SELECT i.id, i.lhdn_uuid FROM invoices i JOIN users u ON u.company_id = i.company_id
+                            WHERE u.id = $1 AND i.status = 'validated' AND i.type_code = '01' AND i.lhdn_uuid IS NOT NULL
+                            ORDER BY i.id LIMIT 2`, [ids.ownerA]);
+    assert.equal(origs.length, 2, "two validated invoices from the earlier steps");
+    const body = (originalInvoiceId) => ({ ...invoiceBody("CN-A-0098", ids.client1), typeCode: "02",
+      originalInvoiceId, reason: "Returned", saveAsDraft: true });
+    const id = idOf(await call("POST", "/invoices", tok.staffA, body(origs[0].id)));
+    assert.equal((await call("PUT", `/invoices/${id}`, tok.staffA, body(origs[1].id))).status, 200);
+    const note = (await call("GET", `/invoices/${id}`, tok.staffA)).data;
+    assert.equal(note.original_invoice_id, origs[1].id);
+    assert.equal(note.original_invoice_uuid, origs[1].lhdn_uuid);
+  });
+  it("a credit note and a refund note for the same money are both allowed; each has its own limit", async () => {
+    const [v] = await q(`SELECT i.id, i.total_payable_amount AS total FROM invoices i JOIN users u ON u.company_id = i.company_id
+                          WHERE u.id = $1 AND i.status = 'validated' AND i.type_code = '01' ORDER BY i.id DESC LIMIT 1`, [ids.ownerA]);
+    await q(`DELETE FROM invoices WHERE original_invoice_id = $1`, [v.id]);   // a clean slate for this invoice
+    const full = Number(v.total);
+    const note = (typeCode, number, amount) => call("POST", "/invoices", tok.staffA, {
+      ...invoiceBody(number, ids.client1), typeCode, originalInvoiceId: v.id, reason: "Goods returned",
+      totalExcludingTax: amount, totalIncludingTax: amount, totalPayableAmount: amount,
+      items: [{ itemName: "Returned", quantity: 1, unitPrice: amount, classifCode: "022", uom: "C62", taxType: "06", taxPercent: 0, taxAmount: 0 }],
+    });
+    assert.equal((await note("02", "CN-A-0301", full)).status, 201);             // goods returned: the whole invoice credited
+    assert.equal((await note("04", "RN-A-0301", full)).status, 201);             // and the money paid back
+    const again = await note("04", "RN-A-0302", 1);                              // but not refunded twice
+    assert.equal(again.status, 400);
+    assert.match(again.body.message, /Nothing is left to refund/);
+    const credit = await note("02", "CN-A-0302", 1);                             // nor credited twice
+    assert.equal(credit.status, 400);
+    assert.match(credit.body.message, /Nothing is left to credit/);
+    await q(`DELETE FROM invoices WHERE original_invoice_id = $1`, [v.id]);   // leave the invoice as later steps expect
+  });
+  it("an attached file can be opened by its company, not by another", async () => {
+    const pdf = Buffer.from("%PDF-1.4 test receipt").toString("base64");
+    const r = await call("POST", "/invoices", tok.staffA, { ...invoiceBody("INV-A-0011", ids.client1), saveAsDraft: true,
+      attachments: [{ name: "receipt.pdf", size: 22, mimeType: "application/pdf", data: pdf },
+        { name: "prices.xlsx", size: 4, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data: "UEsDBA==" }] });
+    const id = idOf(r);
+    const [a1, a2] = (await q(`SELECT id FROM invoice_attachments WHERE invoice_id = $1 ORDER BY id`, [id])).map((x) => x.id);
+    const get = (attId, t) => fetch(`${stack.api}/invoices/${id}/attachments/${attId}`, { headers: { Authorization: `Bearer ${t}` } });
+    let res = await get(a1, tok.adminA);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-disposition"), /^inline; filename="receipt.pdf"/);
+    assert.equal(Buffer.from(await res.arrayBuffer()).toString(), "%PDF-1.4 test receipt");
+    res = await get(a2, tok.staffA);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-disposition"), /^attachment;/);
+    assert.equal((await get(a1, tok.ownerB)).status, 404);
+  });
+  it("editing a draft keeps its saved attachments, adds new ones and drops removed ones", async () => {
+    const files = async (id) => (await q(`SELECT id, file_name FROM invoice_attachments WHERE invoice_id = $1 ORDER BY id`, [id]));
+    const r = await call("POST", "/invoices", tok.staffA, { ...invoiceBody("INV-A-0012", ids.client1), saveAsDraft: true,
+      attachments: [{ name: "receipt.pdf", size: 22, mimeType: "application/pdf", data: Buffer.from("%PDF-1.4 r").toString("base64") }] });
+    const id = idOf(r);
+    const [first] = await files(id);
+    const put = (attachments) => call("PUT", `/invoices/${id}`, tok.staffA,
+      { ...invoiceBody("INV-A-0012", ids.client1), saveAsDraft: true, ...(attachments ? { attachments } : {}) });
+    // Saved again as the page sends it: the earlier file by id, plus a new one.
+    assert.equal((await put([{ id: first.id }, { name: "photo.jpg", size: 3, mimeType: "image/jpeg", data: "/9j/" }])).status, 200);
+    assert.deepEqual((await files(id)).map((f) => f.file_name), ["receipt.pdf", "photo.jpg"]);
+    assert.equal((await files(id))[0].id, first.id);
+    // No list at all: left as they are.
+    assert.equal((await put(null)).status, 200);
+    assert.equal((await files(id)).length, 2);
+    // The user removed the receipt.
+    const photo = (await files(id))[1];
+    assert.equal((await put([{ id: photo.id }])).status, 200);
+    assert.deepEqual((await files(id)).map((f) => f.file_name), ["photo.jpg"]);
+    // Another invoice's file id is not taken over.
+    assert.equal((await put([{ id: photo.id }, { id: 999999 }])).status, 200);
+    assert.deepEqual((await files(id)).map((f) => f.file_name), ["photo.jpg"]);
+  });
+  it("a draft dated today is issued at the current time, a past day keeps its time", async () => {
+    const r = await call("POST", "/invoices", tok.staffA, { ...invoiceBody("INV-A-0010", ids.client1), saveAsDraft: true });
+    const id = idOf(r);
+    const nowKl = `(NOW() AT TIME ZONE 'Asia/Kuala_Lumpur')`;
+    const later = async () => (await q(`SELECT issue_time > ${nowKl}::time + interval '1 minute' AS later FROM invoices WHERE id = $1`, [id]))[0].later;
+    // Saved yesterday at 23:59, then moved to today (the "Use the current date and time" fix).
+    await q(`UPDATE invoices SET issue_date = ${nowKl}::date - 1, issue_time = '23:59:59' WHERE id = $1`, [id]);
+    assert.equal((await call("PUT", `/invoices/${id}`, tok.staffA, { ...invoiceBody("INV-A-0010", ids.client1), saveAsDraft: true })).status, 200);
+    assert.equal(await later(), false);
+    const gap = (await q(`SELECT ABS(EXTRACT(EPOCH FROM (${nowKl}::time - issue_time))) AS s FROM invoices WHERE id = $1`, [id]))[0].s;
+    assert.ok(Number(gap) < 120, `issue time should be now, was ${gap}s away`);
+    // Already today but stamped later than now: saving it again repairs it.
+    await q(`UPDATE invoices SET issue_time = '23:59:59' WHERE id = $1`, [id]);
+    assert.equal((await call("PUT", `/invoices/${id}`, tok.staffA, { ...invoiceBody("INV-A-0010", ids.client1), saveAsDraft: true })).status, 200);
+    assert.equal(await later(), false);
+    // A past day keeps its time.
+    await q(`UPDATE invoices SET issue_date = ${nowKl}::date - 1, issue_time = '09:15:00' WHERE id = $1`, [id]);
+    const y = (await q(`SELECT to_char(issue_date, 'YYYY-MM-DD') AS d FROM invoices WHERE id = $1`, [id]))[0].d;
+    assert.equal((await call("PUT", `/invoices/${id}`, tok.staffA, { ...invoiceBody("INV-A-0010", ids.client1), issueDate: y, saveAsDraft: true })).status, 200);
+    assert.equal((await q(`SELECT issue_time::text AS t FROM invoices WHERE id = $1`, [id]))[0].t, "09:15:00");
+  });
   it("a Valid invoice is cancelled in MyInvois within 72 hours", async () => {
     const r = await call("POST", `/invoices/${ids.inv1}/lhdn-cancel`, tok.adminA, { reason: "Wrong amount" });
     assert.equal(r.status, 200, JSON.stringify(r.body).slice(0, 200));
@@ -294,6 +409,17 @@ describe("8. Received documents and the buyer's rejection", () => {
     r = await call("GET", "/received-documents?refresh=true", tok.ownerA);
     assert.ok(!r.data.documents.some((d) => d.uuid === ids.toBuuid));
   });
+  it("B can open it and download it as JSON, XML and the file name says when it is no longer valid", async () => {
+    const d = await call("GET", `/received-documents/${ids.toBuuid}`, tok.ownerB);
+    assert.equal(d.status, 200, JSON.stringify(d.body).slice(0, 200));
+    assert.equal(d.data.format, "json"); assert.ok(d.data.details?.number);
+    const json = await fetch(`${stack.api}/received-documents/${ids.toBuuid}/download?format=json`, { headers: { Authorization: `Bearer ${tok.ownerB}` } });
+    assert.equal(json.status, 200); assert.match(json.headers.get("content-disposition"), /INV-A-TO-B\.json/);
+    const xml = await fetch(`${stack.api}/received-documents/${ids.toBuuid}/download?format=xml`, { headers: { Authorization: `Bearer ${tok.ownerB}` } });
+    assert.equal(xml.status, 200);
+    assert.match(await xml.text(), /^<\?xml[\s\S]*<cbc:ID>INV-A-TO-B<\/cbc:ID>/);
+  });
+
   it("B rejects it with a reason, once", async () => {
     assert.equal((await call("POST", `/received-documents/${ids.toBuuid}/reject`, tok.ownerB, {})).status, 400);
     const r = await call("POST", `/received-documents/${ids.toBuuid}/reject`, tok.ownerB, { reason: "Wrong amount" });
@@ -351,7 +477,13 @@ describe("11. A company with no saved credentials", () => {
   it("cannot reach LHDN, and is told how to fix it", async () => {
     let r = await call("GET", "/invoices/lhdn-connection?test=1", tok.ownerC);
     assert.equal(r.data.source, "none"); assert.equal(r.data.configured, false);
-    const c = await call("POST", "/clients", tok.ownerC, clientBody("Customer C", "C66666666660", "201901000006"));
+    // A client with its own TIN cannot be saved: LHDN cannot confirm the TIN.
+    const refused = await call("POST", "/clients", tok.ownerC, clientBody("Customer C", "C66666666660", "201901000006"));
+    assert.equal(refused.status, 503); assert.match(refused.body?.message || "", /could not be reached/);
+    // General Public needs no check, and asks for nothing but the category.
+    const c = await call("POST", "/clients", tok.ownerC, { category: "general_public" });
+    assert.equal(c.status, 201);
+    assert.equal(c.data.name, "General Public");
     const inv = await call("POST", "/invoices", tok.ownerC, invoiceBody("INV-C-0001", idOf(c)));
     r = await call("POST", `/invoices/${idOf(inv)}/submit-lhdn`, tok.ownerC);
     assert.ok(r.status >= 400); assert.match(JSON.stringify(r.body), /LHDN Connection|not connected/i);
@@ -396,17 +528,24 @@ describe("13. A company with no active owner is locked", () => {
 });
 
 describe("14. A buyer TIN LHDN cannot find", () => {
-  it("is checked when the client is saved, and the answer is listed with the client", async () => {
+  it("is checked with LHDN when the client is saved; one LHDN cannot find is not saved (UAT issue 1)", async () => {
     const r = await call("POST", "/clients", tok.ownerA, clientBody("Unknown Tin Sdn Bhd", UNKNOWN_TIN, "201901000099"));
-    assert.equal(r.status, 201);
-    ids.badClient = idOf(r);
-    await settle(800);
+    assert.equal(r.status, 400);
+    assert.match(r.body.message, new RegExp(`LHDN cannot find TIN ${UNKNOWN_TIN} with BRN 201901000099`));
+    const ok = await call("POST", "/clients", tok.ownerA, clientBody("Unknown Tin Sdn Bhd", "C44444444440", "201901000099"));
+    assert.equal(ok.status, 201);
+    ids.badClient = idOf(ok);
     const listed = (await call("GET", "/clients", tok.ownerA)).data;
     const c = (listed.clients ?? listed).find((x) => x.id === ids.badClient);
-    assert.equal(c.tin_validated, false);
-    assert.match(c.tin_validation_message, /not found/i);
+    assert.equal(c.tin_validated, true);
+    // Changing it to a TIN LHDN cannot find is refused too, and nothing changes.
+    const bad = await call("PUT", `/clients/${ids.badClient}`, tok.ownerA, clientBody("Unknown Tin Sdn Bhd", UNKNOWN_TIN, "201901000099"));
+    assert.equal(bad.status, 400);
+    assert.equal((await q(`SELECT tin FROM clients WHERE id = $1`, [ids.badClient]))[0].tin, "C44444444440");
   });
   it("the pre-submission check stops the invoice, and nothing is sent to LHDN", async () => {
+    // A TIN that LHDN stopped recognising after the client was saved.
+    await q(`UPDATE clients SET tin = $1, tin_validated = false, tin_validation_message = 'TIN not found' WHERE id = $2`, [UNKNOWN_TIN, ids.badClient]);
     const r = await call("POST", "/invoices", tok.ownerA, invoiceBody("INV-A-0901", ids.badClient));
     ids.badInv = idOf(r);
     const v = await call("GET", `/invoices/${ids.badInv}/validate`, tok.ownerA);
@@ -426,6 +565,18 @@ describe("14. A buyer TIN LHDN cannot find", () => {
     const [row] = await q(`SELECT tin_validated, tin_validated_at FROM clients WHERE id = $1`, [ids.badClient]);
     assert.equal(row.tin_validated, true); assert.ok(row.tin_validated_at);
     assert.equal((await call("GET", `/invoices/${ids.badInv}/validate`, tok.ownerA)).data.valid, true);
+  });
+  it("the company's own TIN is checked with LHDN when the profile changes it", async () => {
+    const co = (await call("GET", "/company", tok.ownerA)).data;
+    const body = {
+      name: co.name, tin: UNKNOWN_TIN, registrationType: co.registration_type, registrationNo: co.registration_no,
+      sst: co.sst, msicCode: co.msic_code, businessDescription: co.business_description, phone: co.phone, email: co.email,
+      addLine1: co.add_line1, city: co.city, state: co.state, postcode: co.postcode, country: co.country, sstRegistered: !!co.sst,
+    };
+    const r = await call("PATCH", "/company", tok.ownerA, body);
+    assert.equal(r.status, 400, JSON.stringify(r.body));
+    assert.match(r.body.message, /LHDN cannot find TIN/);
+    assert.equal((await call("GET", "/company", tok.ownerA)).data.tin, co.tin);
   });
   it("'Check with LHDN' asks again on demand, for the company's own clients only", async () => {
     let r = await call("POST", `/clients/${ids.badClient}/verify-tin`, tok.staffA);
@@ -520,6 +671,17 @@ describe("16. The LLM switch on the upload page", () => {
 describe("17. UAT round 1: amounts, checks and approval rules", () => {
   const row = async (id) => (await q(`SELECT status, created_by, approved_by, total_excluding_tax, total_tax_amount, total_payable_amount FROM invoices WHERE id = $1`, [id]))[0];
   const line = (over = {}) => ({ itemName: "Consulting service", quantity: 2, unitPrice: 100, classifCode: "022", uom: "C62", taxType: "01", taxPercent: 6, ...over });
+
+  it("saves a document with a 400 KB attachment (UAT issue 4)", async () => {
+    const data = Buffer.alloc(400 * 1024, 7).toString("base64");
+    const r = await call("POST", "/invoices", tok.staffA, {
+      ...invoiceBody("INV-A-1790", ids.client1), saveAsDraft: true,
+      attachments: [{ name: "receipt.pdf", size: 400 * 1024, mimeType: "application/pdf", data }],
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.body).slice(0, 200));
+    const got = await call("GET", `/invoices/${idOf(r)}`, tok.staffA);
+    assert.deepEqual(got.data.attachments.map((a) => [a.file_name, Number(a.file_size)]), [["receipt.pdf", 400 * 1024]]);
+  });
 
   it("the author cannot approve their own document while someone else can", async () => {
     const r = await call("POST", "/invoices", tok.adminA, invoiceBody("INV-A-1701", ids.client1));

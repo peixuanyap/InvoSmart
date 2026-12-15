@@ -145,6 +145,26 @@ describe("buildUblDocument", () => {
     assert.equal(val(ref.UUID), "F9D425P6DS7D8IU");
   });
 
+  it("a note references its original once, and Incoterms appear once", () => {
+    const inv = root(
+      buildUblDocument(
+        makeInvoice({
+          type_code: "02",
+          original_invoice_number: "INV-0000",
+          original_invoice_uuid: "F9D425P6DS7D8IU",
+          incoterms: "FOB",
+          // The copy a note keeps when it is created, empty number included.
+          document_references: [
+            { ref_type: "billing", ref_id: "", ref_uuid: "F9D425P6DS7D8IU" },
+            { ref_type: "incoterms", ref_id: "FOB" },
+          ],
+        }),
+      ),
+    );
+    assert.equal(inv.BillingReference.length, 1);
+    assert.equal(inv.AdditionalDocumentReference.filter((r) => val(r.ID) === "FOB").length, 1);
+  });
+
   it("omits BillingReference on a plain invoice even if an original is set", () => {
     const inv = root(buildUblDocument(makeInvoice({ original_invoice_number: "INV-0000" })));
     assert.equal(inv.BillingReference, undefined);
@@ -248,6 +268,7 @@ describe("buildUblDocument", () => {
         makeInvoice({
           shipping: {
             recipient_name: "Warehouse",
+            recipient_tin: "C1234567890",
             add_line1: "Jalan Gudang",
             city: "Shah Alam",
             state: "10",
@@ -353,5 +374,18 @@ describe("shipping recipient TIN", () => {
     assert.deepEqual(ids({ country_code: "SGP", recipient_brn: "K1234567" }), [["TIN", "EI00000000020"], ["PASSPORT", "K1234567"]]);
     // Nothing known: left out (optional for a shipping recipient).
     assert.deepEqual(ids({ recipient_name: "John" }), []);
+  });
+});
+
+describe("shipping recipient without a TIN or ID", () => {
+  it("is not sent: LHDN cannot read a DeliveryParty without PartyIdentification", () => {
+    const base = makeInvoice();
+    const inv = buildUblDocument({ ...base, shipping: { recipient_name: "John", add_line1: "Bandar Country Home", city: "Kuala Lumpur", state: "14", postcode: "52000", country_code: "MYS", shipment_id: "SHP-1", freight_charge_amount: 0 } }).Invoice[0];
+    assert.equal(inv.Delivery[0].DeliveryParty, undefined);
+    assert.equal(inv.Delivery[0].Shipment[0].ID[0]._, "SHP-1");
+    const none = buildUblDocument({ ...base, shipping: { recipient_name: "John", add_line1: "x", country_code: "MYS" } }).Invoice[0];
+    assert.equal(none.Delivery, undefined);
+    const withIc = buildUblDocument({ ...base, shipping: { recipient_name: "John", recipient_brn: "040821100604", add_line1: "x", country_code: "MYS" } }).Invoice[0];
+    assert.equal(withIc.Delivery[0].DeliveryParty[0].PartyIdentification[0].ID[0]._, "EI00000000010");
   });
 });

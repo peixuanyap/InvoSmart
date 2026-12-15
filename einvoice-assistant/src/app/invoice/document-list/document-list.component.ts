@@ -1,3 +1,4 @@
+import { RejectionSource, shownStatus as shownStatusOf } from '../../core/einvoice/rejection-request';
 import { Component, Input, OnInit, signal, computed, inject, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -109,6 +110,7 @@ export interface DocumentRow {
   status: string;
   /** The buyer asked MyInvois to reject it. */
   lhdn_rejection_requested_at?: string | null;
+  validation_datetime?: string | null;
   refDocId?: string;
   createdBy?: string;
   createdById?: number;
@@ -233,6 +235,7 @@ export class DocumentListComponent implements OnInit {
           date: inv.issue_date?.slice(0, 10) || '',
           status: inv.status,
           lhdn_rejection_requested_at: inv.lhdn_rejection_requested_at ?? null,
+          validation_datetime: (inv as any).validation_datetime ?? null,
           createdBy: inv.created_by_name || undefined,
           createdById: inv.created_by,
           approvedBy: inv.approved_by_name || undefined,
@@ -670,10 +673,8 @@ export class DocumentListComponent implements OnInit {
   }
 
   /** The status to show: a validated document the buyer asked to reject says so. */
-  shownStatus(d: { status: string; lhdn_rejection_requested_at?: string | null } | null | undefined): string {
-    if (!d) return '';
-    return d.status === 'validated' && d.lhdn_rejection_requested_at ? 'rejection_requested' : d.status;
-  }
+  /** "Rejection requested" only while the buyer's request can still be acted on (72 hours). */
+  shownStatus(d: RejectionSource | null | undefined): string { return shownStatusOf(d); }
 
   statusClass(status: string): string {
     const map: Record<string, string> = {

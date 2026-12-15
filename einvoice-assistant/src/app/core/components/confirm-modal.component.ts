@@ -1,3 +1,4 @@
+import { leadInOnly } from '../einvoice/issue-message';
 // frontend/src/app/core/components/confirm-modal.component.ts
 // ─────────────────────────────────────────────────────────────────────────────
 // The confirm / alert dialog used across the app, styled to match the existing
@@ -53,7 +54,7 @@ export interface ModalConfig {
           <div class="confirm-title">{{ config.title }}</div>
 
           @if (config.message) {
-            <div class="confirm-sub">{{ config.message }}</div>
+            <div class="confirm-sub">{{ leadIn(config) }}</div>
           }
 
           @if (config.details?.length) {
@@ -91,6 +92,9 @@ export interface ModalConfig {
 })
 
 export class ConfirmModalComponent {
+  /** The message, without the issues it lists again below it. */
+  leadIn(c: { message?: string; details?: string[] }) { return leadInOnly(c.message, c.details?.length ?? 0); }
+
   @Input() open = false;
   @Input() config: ModalConfig = { title: '' };
 

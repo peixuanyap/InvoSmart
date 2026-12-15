@@ -1,13 +1,16 @@
+import { RejectionSource, shownStatus as shownStatusOf } from '../../core/einvoice/rejection-request';
+import { canViewInBrowser, fileKind, fileSize, showFile } from '../../core/services/attachment-view';
 import { PrecheckPanelComponent } from '../../core/precheck/precheck-panel.component';
 import { LhdnHelpComponent } from '../../core/precheck/lhdn-help.component';
 import { PrecheckResult, PrecheckService } from '../../core/precheck/precheck.service';
 import { Component, OnInit, signal, inject, computed, HostListener } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, formatDate } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import {
   InvoiceService,
   InvoiceDetail,
+  AdjustmentNote,
   LhdnWindow,
   UblFormat,
   ValidationResult,
@@ -55,6 +58,20 @@ export class InvoiceDetailsComponent implements OnInit {
   timeline = computed(() => documentTimeline(this.invoice()));
   loading = signal(true);
   error = signal('');
+  // ── Attached files: PDFs and images open in a new tab, others download ──
+  attachError = signal('');
+  canView = canViewInBrowser;
+  kindOf = fileKind;
+  sizeOf = fileSize;
+  openAttachment(docId: number, att: { id: number; file_name: string; mime_type: string | null }) {
+    this.attachError.set('');
+    const tab = this.canView(att.mime_type) ? window.open('', '_blank') : null;
+    this.invoiceSvc.attachment(docId, att.id).subscribe({
+      next: (blob) => showFile(blob, att.file_name, tab),
+      error: () => { tab?.close(); this.attachError.set(`Could not open ${att.file_name}. Try again.`); },
+    });
+  }
+
   cancelling = signal(false);
   submitting = signal(false);
   approving = signal(false);
@@ -99,6 +116,27 @@ export class InvoiceDetailsComponent implements OnInit {
   }
 
   /** The note types that correct this document after the window closes. */
+  // ── Notes issued against this invoice ──────────────────────────────
+  noteRoute(n: AdjustmentNote) {
+    return n.kind === 'credit' ? '/credit-notes' : n.kind === 'debit' ? '/debit-notes' : '/refunds';
+  }
+  /** The whole row opens the note; the number stays a link for keyboard and new-tab use. */
+  openNote(n: AdjustmentNote) { this.router.navigate([this.noteRoute(n), n.id]); }
+  noteTypeLabel(n: AdjustmentNote) {
+    const base = n.kind === 'credit' ? 'credit note' : n.kind === 'debit' ? 'debit note' : 'refund note';
+    return ['12', '13', '14'].includes(n.type_code) ? `Self-billed ${base}` : base[0].toUpperCase() + base.slice(1);
+  }
+  /** Invalid and cancelled notes never changed the amount: shown struck through. */
+  noteVoid(n: AdjustmentNote) { return n.status === 'cancelled' || n.lhdn_status === 'Invalid'; }
+  noteStatus(n: AdjustmentNote): { text: string; cls: string } {
+    const d = (v: string | null) => (v ? ` ${formatDate(v, 'dd MMM y', 'en-US')}` : '');
+    if (n.status === 'validated') return { text: `Validated${d(n.validation_datetime)}`, cls: 'is-ok' };
+    if (n.status === 'cancelled') return { text: `Cancelled${d(n.lhdn_cancelled_at)}`, cls: 'is-bad' };
+    if (n.lhdn_status === 'Invalid') return { text: 'Rejected by LHDN', cls: 'is-bad' };
+    if (n.status === 'submitted') return { text: 'Awaiting LHDN validation', cls: 'is-wait' };
+    return { text: 'Awaiting approval', cls: 'is-wait' };
+  }
+
   readonly adjustRoutes = [
     { path: '/credit-notes/new', label: 'Credit note', icon: 'note_alt' },
     { path: '/debit-notes/new', label: 'Debit note', icon: 'request_quote' },
@@ -268,10 +306,8 @@ export class InvoiceDetailsComponent implements OnInit {
   }
 
   /** The status to show: a validated document the buyer asked to reject says so. */
-  shownStatus(d: { status: string; lhdn_rejection_requested_at?: string | null } | null | undefined): string {
-    if (!d) return '';
-    return d.status === 'validated' && d.lhdn_rejection_requested_at ? 'rejection_requested' : d.status;
-  }
+  /** "Rejection requested" only while the buyer's request can still be acted on (72 hours). */
+  shownStatus(d: RejectionSource | null | undefined): string { return shownStatusOf(d); }
 
   statusLabel(s: string): string {
     const m: Record<string, string> = {

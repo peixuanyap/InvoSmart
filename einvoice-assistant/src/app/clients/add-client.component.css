@@ -29,11 +29,11 @@
 .back-link:hover { color: #111827; }
 .back-link .material-icons { font-size: 17px; }
 .back-btn {
-  background: none; border: 1px solid var(--gray-200); border-radius: 8px;
+  background: none; border: none; border-radius: 8px;
   width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
   cursor: pointer; color: var(--gray-500); transition: all 0.15s; margin-top: 3px;
 }
-.back-btn:hover { border-color: var(--purple); color: var(--purple); background: var(--purple-l); }
+.back-btn:hover { color: var(--gray-900); background: var(--gray-100, #f3f4f6); }
 .back-btn .material-icons { font-size: 20px; }
 .page-title { font-size: 1.5rem; font-weight: 700; color: var(--gray-900); margin: 0 0 3px; }
 .page-sub   { font-size: 0.875rem; color: var(--gray-500); margin: 0; }
@@ -67,16 +67,15 @@
 
 .optional { font-weight: 400; font-size: 0.75rem; color: var(--gray-400); margin-left: 4px; }
 
+/* Options as rows, not boxes inside the card: the chosen one is tinted */
 .cat-option {
   display: flex; align-items: flex-start; gap: 10px;
-  padding: 10px 12px; border-radius: 10px;
-  border: 1.5px solid var(--gray-200);
-  cursor: pointer; transition: all 0.15s;
+  padding: 10px 12px; border-radius: 8px;
+  cursor: pointer; transition: background 0.15s;
 }
-.cat-option:hover { border-color: var(--purple); background: var(--purple-l); }
-.cat-option.selected {
-  border-color: var(--purple); background: var(--purple-l);
-}
+.cat-option:hover { background: var(--gray-50, #f9fafb); }
+.cat-option.selected { background: var(--purple-l); }
+.cat-option.selected .cat-label { color: var(--purple); }
 
 .cat-icon {
   font-size: 20px !important; color: var(--gray-400);
@@ -251,3 +250,20 @@
   text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
 }
 .dup-btn:focus-visible, .dup-link:focus-visible { outline: 2px solid #7c3aed; outline-offset: 2px; }
+
+/* A value set for the user (a general TIN), shown as text, not a field */
+.fixed-value { margin: 0; font-size: 0.9rem; font-weight: 600; color: var(--gray-900); letter-spacing: 0.02em; }
+.gp-note { margin: 0 0 12px; font-size: 0.8rem; line-height: 1.55; color: var(--gray-500); }
+
+/* ── Side panel: one surface, sections divided by a line (no boxes in boxes) ── */
+.page-wrap.embedded { background: var(--white, #ffffff); min-height: 100%; }
+.page-wrap.embedded .embed-header { background: var(--white, #ffffff); }
+.page-wrap.embedded .form-stack { gap: 0; }
+.page-wrap.embedded .form-card {
+  background: none; border: none; border-radius: 0;
+  border-top: 1px solid var(--gray-200); padding: 20px 0;
+}
+.page-wrap.embedded .form-card:first-child { border-top: none; padding-top: 6px; }
+.page-wrap.embedded .card-title { font-size: 0.95rem; font-weight: 600; margin-bottom: 6px; }
+.page-wrap.embedded .action-row { background: rgba(255, 255, 255, 0.97); flex-wrap: wrap; }
+.action-error { flex-basis: 100%; margin: 0 0 4px; font-size: 0.82rem; line-height: 1.5; color: var(--red, #dc2626); }

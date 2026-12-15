@@ -36,6 +36,7 @@ import { validateInvoiceForSubmission, GENERAL_TINS, RESERVED_TINS, generalTinFo
 import { getMyrRate } from "./exchangeRateService.js";
 import { classifyItems } from "./aiService.js";
 import { issuedAt } from "./malaysiaTime.js";
+import { deliveryIdentification } from "./ublBuilder.js";
 
 const clean = (v) => String(v ?? "").trim();
 const num = (v) => {
@@ -96,8 +97,10 @@ export const ruleFindings = (invoice, now = new Date()) => {
       section,
       ...(lineIndexOf(e.field) !== undefined ? { line: lineIndexOf(e.field) } : {}),
     };
-    if (e.field === "issue_date" && /older than 72 hours/.test(e.message)) {
-      f.fix = { type: "form", label: "Use today's date", changes: [{ control: "invoiceDate", value: klToday(now) }] };
+    // Too old, or later than now (an earlier time kept with today's date):
+    // today's date, saved, is issued at the current time.
+    if (e.field === "issue_date" && /older than 72 hours|in the future/.test(e.message)) {
+      f.fix = { type: "form", label: "Use the current date and time", changes: [{ control: "invoiceDate", value: klToday(now) }] };
     } else if (e.field === "client_tin" && invoice.client_id) {
       f.fix = { type: "action", label: `Check the ${selfBilled ? "supplier" : "buyer"}'s TIN with LHDN again`, action: "verify_tin", clientId: invoice.client_id };
     } else if (section === "billing" && /^client_/.test(e.field) && invoice.client_id) {
@@ -271,9 +274,22 @@ export const smartRuleFindings = (invoice, now = new Date()) => {
         title: "Issue date close to LHDN's limit",
         message: `LHDN only accepts a document within 72 hours of its issue date. About ${left} hour${left === 1 ? "" : "s"} left; ` +
           "if it will not be submitted by then, change the issue date to today.",
-        fix: { type: "form", label: "Use today's date", changes: [{ control: "invoiceDate", value: klToday(now) }] },
+        fix: { type: "form", label: "Use the current date and time", changes: [{ control: "invoiceDate", value: klToday(now) }] },
       });
     }
+  }
+
+  // A shipping recipient with neither a TIN nor an IC/passport number cannot
+  // be sent to LHDN, so the e-Invoice goes without the delivery details.
+  const ship = invoice.shipping;
+  if (ship && (clean(ship.recipient_name) || clean(ship.add_line1)) && !deliveryIdentification(ship).PartyIdentification) {
+    const who = clean(ship.recipient_name) || "The shipping recipient";
+    out.push({
+      id: "smart:ship-recipient-unsent", severity: "tip", source: "rule", section: "billing",
+      title: "Shipping recipient not sent to LHDN",
+      message: `${who} has no TIN or IC number, so LHDN gets this e-Invoice without the delivery details (your PDF still shows them). ` +
+        "Add the recipient's IC number, or TIN, to include them.",
+    });
   }
 
   return out;

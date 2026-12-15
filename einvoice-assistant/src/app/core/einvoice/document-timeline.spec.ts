@@ -37,6 +37,16 @@ describe('documentTimeline', () => {
     expect(t[3].note).toBe('Client: Maju Jaya → Ah Seng · Total: RM 3,440.00 → RM 3,240.00 · 3 lines (was 2)');
   });
 
+  it('keeps the order things happened when LHDN\'s validation time reads a moment earlier', () => {
+    const t = documentTimeline({ ...base, events: [
+      ev(1, 'created', '2026-12-15T04:30:00Z'),
+      ev(2, 'approved', '2026-12-15T04:53:05Z', { actor_name: 'Tan' }),
+      ev(3, 'submitted_to_lhdn', '2026-12-15T04:53:06Z', { actor_name: 'Tan' }),
+      ev(4, 'lhdn_validated', '2026-12-15T04:53:04Z', { actor_id: null, actor_name: null }),
+    ] });
+    expect(t.map((e) => e.title)).toEqual(['Created by Pei Xuan', 'Approved by Tan', 'Submitted to LHDN by Tan', 'Validated by LHDN']);
+  });
+
   it('an older document mixes what its row says with the events recorded since', () => {
     const t = documentTimeline({ ...base, status: 'validated', approved_at: '2026-12-01T05:00:00Z', approved_by_name: 'Tan',
       events: [ev(9, 'lhdn_validated', '2026-12-03T01:00:00Z', { actor_id: null, actor_name: null })], updated_at: '2026-12-03T01:00:00Z' });

@@ -23,6 +23,10 @@
 // ── Helpers ───────────────────────────────────────────────────────
 
 import { issuedAt } from "./malaysiaTime.js";
+
+/** "15 Dec 2026, 8:05 PM" in Malaysian time. */
+const malaysiaWallClock = (d) =>
+  d.toLocaleString("en-GB", { timeZone: "Asia/Kuala_Lumpur", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
 import { checkPostcode } from "./postcodes.js";
 
 const isBlank = (v) => v === null || v === undefined || String(v).trim() === "";
@@ -830,7 +834,12 @@ export const validateInvoiceForSubmission = (invoice) => {
       }
       if (ageHours < -1) {
         errors.push(
-          err("issue_date", "Issue date cannot be in the future", "Document"),
+          err(
+            "issue_date",
+            `Issue date cannot be in the future: it is set to ${malaysiaWallClock(issued)}, ` +
+              "which is later than now. Save the document again to use the current date and time.",
+            "Document",
+          ),
         );
       }
     }

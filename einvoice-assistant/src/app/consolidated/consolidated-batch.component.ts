@@ -1,3 +1,4 @@
+import { tinConfirmed } from '../core/einvoice/scenario';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -11,7 +12,7 @@ import { PermissionsService } from '../core/services/permissions.service';
 import { TourService } from '../core/tour/tour.service';
 import { LhdnLookupService } from '../core/services/lhdn-lookup.service';
 import { InvoicePdfService } from '../core/services/invoice-pdf.service';
-import { saveBlob } from '../core/services/invoice.service';
+import { saveBlob, InvoiceService } from '../core/services/invoice.service';
 import {
   GridColumn, GridKey, PHASE_LABELS, applyCell, deadlineBadge, dayMonthLabel, gridColumns,
   monthLabel, parseTsv, rowsFromPaste,
@@ -59,6 +60,43 @@ export class ConsolidatedBatchComponent implements OnInit {
   readonly perms = inject(PermissionsService);
   readonly lhdn = inject(LhdnLookupService);
   private readonly pdf = inject(InvoicePdfService);
+  private readonly invoiceSvc = inject(InvoiceService);
+
+  // ── The issued consolidated e-Invoice: View PDF / Download, as on its page ──
+  readonly issuedMenu = signal(false);
+  readonly issuedBusy = signal<string | null>(null);
+  /** Sent to LHDN: submitted, validated, or cancelled afterwards. */
+  readonly issued = computed(() => ['submitted', 'validated', 'cancelled'].includes(String(this.phase()?.phase)));
+
+  issuedPdf(mode: 'view' | 'download') {
+    const id = this.batch()?.invoice_id;
+    this.issuedMenu.set(false);
+    if (!id || this.issuedBusy()) return;
+    // The window opens now, while the click still counts, or browsers block it.
+    const win = mode === 'view' ? window.open('', '_blank') : null;
+    this.issuedBusy.set('pdf');
+    this.invoiceSvc.getInvoiceById(id).subscribe({
+      next: async (inv) => {
+        try {
+          if (mode === 'view') await this.pdf.generateAndOpen(inv, win);
+          else await this.pdf.downloadPdf(inv);
+        } catch { this.say('error', 'Could not make the PDF.'); }
+        this.issuedBusy.set(null);
+      },
+      error: () => { win?.close(); this.issuedBusy.set(null); this.say('error', 'Could not load the e-Invoice.'); },
+    });
+  }
+
+  issuedUbl(format: 'xml' | 'json') {
+    const id = this.batch()?.invoice_id;
+    this.issuedMenu.set(false);
+    if (!id || this.issuedBusy()) return;
+    this.issuedBusy.set(format);
+    this.invoiceSvc.downloadUbl(id, format).subscribe({
+      next: ({ blob, fileName }) => { saveBlob(blob, fileName); this.issuedBusy.set(null); },
+      error: () => { this.issuedBusy.set(null); this.say('error', `Could not make the ${format.toUpperCase()} file.`); },
+    });
+  }
   private readonly tour = inject(TourService);   // first-visit tips
 
   id = 0;
@@ -505,7 +543,8 @@ export class ConsolidatedBatchComponent implements OnInit {
     this.moveError.set('');
     this.drawer.set('moveout');
     this.http.get<any>('/api/clients').subscribe({
-      next: (res) => this.moveClients.set((res.data?.clients ?? []).filter((c: any) => c.category !== 'general_public')),
+      // Only clients LHDN has confirmed, as on a new invoice.
+      next: (res) => this.moveClients.set((res.data?.clients ?? []).filter((c: any) => c.category !== 'general_public' && tinConfirmed(c))),
       error: () => {},
     });
   }

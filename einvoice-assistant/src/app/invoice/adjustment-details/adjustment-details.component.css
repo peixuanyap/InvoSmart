@@ -31,3 +31,6 @@
 @media (max-width: 640px) {
   .orig-grid { grid-template-columns: 1fr 1fr; }
 }
+
+.orig-link { color: var(--text-1); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.orig-link:hover { color: #7c3aed; }

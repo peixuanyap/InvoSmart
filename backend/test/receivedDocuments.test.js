@@ -208,7 +208,38 @@ describe("GET /api/received-documents/:uuid", () => {
     assert.equal(updates.length, 1);
 
     await call(getReceived);
-    assert.equal(get.mock.callCount(), 1);                          // second time: from the database
+    // Second time the document comes from the database (nothing saved again);
+    // LHDN is only asked for its status, since the supplier can still cancel.
+    assert.equal(updates.length, 1);
+    assert.equal(get.mock.callCount(), 2);
+  });
+
+  it("after the 72 hours, opening it does not ask LHDN again", async () => {
+    const stored = { ...row, validated_at: new Date(Date.now() - 80 * 3600e3), raw_document: JSON.stringify(buildUblJson(makeInvoice())) };
+    db(stored);
+    mock.method(axios, "post", async () => ({ data: { access_token: "t", expires_in: 3600 } }));
+    const get = mock.method(axios, "get", async () => ({ data: {} }));
+    await call(getReceived);
+    assert.equal(get.mock.callCount(), 0);
+  });
+
+  it("a cancellation shows as soon as the document is opened", async () => {
+    const stored = { ...row, raw_document: JSON.stringify(buildUblJson(makeInvoice())) };
+    const updates = db(stored);
+    mock.method(axios, "post", async () => ({ data: { access_token: "t", expires_in: 3600 } }));
+    mock.method(axios, "get", async () => ({ data: { uuid: "U1", status: "Cancelled", document: stored.raw_document } }));
+    await call(getReceived);
+    assert.equal(updates.length, 1);
+  });
+
+  it("downloads JSON as XML too, and names a cancelled copy as such", async () => {
+    db({ ...row, status: "Cancelled", raw_document: JSON.stringify(buildUblJson(makeInvoice())) });
+    const res = { headers: {}, statusCode: 0, body: null,
+      status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; },
+      setHeader(k, v) { this.headers[k] = v; }, send(b) { this.statusCode ||= 200; this.body = b; } };
+    await runAsCompany(1, () => downloadReceived({ user: { company_id: 1 }, params: { uuid: "U1" }, query: { format: "xml" } }, res, (e) => { throw e; }));
+    assert.match(res.headers["Content-Disposition"], /filename="INV-1_CANCELLED\.xml"/);
+    assert.match(res.body, /^<\?xml[\s\S]*<cbc:ID>INV-0001<\/cbc:ID>/);
   });
 
   it("downloads the document as the supplier submitted it", async () => {

@@ -18,7 +18,7 @@
       {{ successMsg() }}
     </div>
   }
-  @if (error() && !showEdit()) {
+  @if (error() && !panel()) {
     <div class="banner-error">{{ error() }}</div>
   }
 
@@ -443,235 +443,18 @@
   </div>
 }
 
-<!-- ══════════════════════════════════════════════════════════
-     EDIT CLIENT MODAL
-════════════════════════════════════════════════════════════ -->
-@if (showEdit()) {
-  <div class="modal-backdrop" (click)="closeEdit()">
-    <div class="modal" (click)="$event.stopPropagation()">
-
-      <div class="modal-header">
-        <div>
-          <h2 class="modal-title">Edit Client</h2>
-          <p class="modal-sub">Update client information</p>
-        </div>
-        <button class="modal-close" (click)="closeEdit()">
-          <span class="material-icons">close</span>
-        </button>
-      </div>
-
-      <div class="modal-body">
-
-        @if (error()) {
-          <div class="banner-error" style="margin-bottom:14px">{{ error() }}</div>
-        }
-
-        <form [formGroup]="editForm" (ngSubmit)="submitEdit()" novalidate>
-
-          <!-- Category -->
-          <div class="form-section">Category &amp; Identity</div>
-          <div class="field-group">
-            <label class="field-label">Client Category <span class="req">*</span></label>
-            <select formControlName="category" class="field-input field-select">
-              @for (cat of allCategories; track cat.value) {
-                <option [value]="cat.value">{{ cat.label }}</option>
-              }
-            </select>
-          </div>
-
-          <!-- Name -->
-          <div class="field-group">
-            <label class="field-label">Name <span class="req">*</span></label>
-            <input formControlName="name" type="text"
-                   placeholder="Company or individual name"
-                   class="field-input" [class.field-input-err]="einv('name')">
-                   @if (einv('name')) { <span class="field-hint-err">Name is required</span> }
-          </div>
-
-          <!-- TIN -->
-          <div class="field-group">
-            <label class="field-label">TIN <span class="req">*</span></label>
-            <input formControlName="tin" type="text"
-                   placeholder="e.g. C1234567890"
-                   class="field-input" [class.field-input-err]="einv('tin')">
-                   @if (einv('tin')) { <span class="field-hint-err">TIN is required</span> }     
-          </div>
-
-          <!-- Reg type + number -->
-          <div class="field-row-2">
-            <div class="field-group">
-              <label class="field-label">ID Type <span class="req">*</span></label>
-              <select formControlName="registrationType" class="field-input field-select">
-                <option value="BRN">BRN</option>
-                <option value="NRIC">NRIC</option>
-                <option value="PASSPORT">Passport</option>
-                <option value="ARMY">Army</option>
-                <option value="NA">NA</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label class="field-label">ID Number <span class="req">*</span></label>
-              <input formControlName="registrationNo" type="text"
-                     placeholder="Registration number"
-                     class="field-input">
-            </div>
-          </div>
-
-          <!-- SST + MSIC -->
-          <div class="field-row-2">
-            <div class="field-group">
-              <label class="field-label">SST No.</label>
-              <input formControlName="sst" type="text"
-                     placeholder="e.g. W10-1812-32000001"
-                     class="field-input">
-            </div>
-            <div class="field-group">
-              <label class="field-label">MSIC Code</label>
-              <div class="msic-dropdown" [class.open]="msicOpen">
- 
-                <!-- Trigger button showing selected value -->
-                <button type="button" class="msic-trigger field-input"
-                        [class.field-input-err]="einv('msicCode')"
-                        (click)="msicOpen = !msicOpen">
-                  <span [class.msic-placeholder]="!ef('msicCode')?.value">
-                    {{ selectedMsicLabel }}
-                  </span>
-                  <span class="material-icons msic-chevron">
-                    {{ msicOpen ? 'expand_less' : 'expand_more' }}
-                  </span>
-                </button>
- 
-                @if (msicOpen) {
-                  <!-- Dropdown panel -->
-                  <div class="msic-panel">
-                    <!-- Search box inside dropdown -->
-                    <div class="msic-search-wrap">
-                      <span class="material-icons msic-search-icon">search</span>
-                      <input type="text" [(ngModel)]="msicSearch" [ngModelOptions]="{standalone:true}"
-                             class="msic-search-input" placeholder="Search code or description…"
-                             (click)="$event.stopPropagation()" autofocus>
-                    </div>
- 
-                    <!-- Options list -->
-                    <div class="msic-options">
-                      @if (filteredMsic.length === 0) {
-                        <div class="msic-empty">No results found</div>
-                      }
-                      @for (m of filteredMsic; track m.Code) {
-                        <div class="msic-option"
-                             [class.msic-selected]="ef('msicCode')?.value === m.Code"
-                             (click)="selectMsic(m.Code)">
-                          <span class="msic-code">{{ m.Code }}</span>
-                          <span class="msic-desc">{{ m.Description }}</span>
-                          <span class="msic-cat">({{ m['MSIC Category Reference'] }})</span>
-                        </div>
-                      }
-                    </div>
-                  </div>
- 
-                  <!-- Click outside to close -->
-                  <div class="msic-backdrop" (click)="msicOpen = false"></div>
-                }
-              </div>
- 
-              <span class="field-hint">Malaysia Standard Industrial Classification code</span>
-            </div>
-          </div>
-
-          <!-- Contact -->
-          <div class="form-section">Contact</div>
-          <div class="field-row-2">
-            <div class="field-group">
-              <label class="field-label">Phone <span class="req">*</span></label>
-              <input formControlName="phone" type="tel"
-                     placeholder="60312345678" class="field-input" class="field-input" [class.field-input-err]="einv('phone')">
-                     @if (einv('phone')) { <span class="field-hint-err">Phone is required</span> }
-            </div>
-            <div class="field-group">
-              <label class="field-label">Email</label>
-              <input formControlName="email" type="email"
-                     placeholder="contact@company.com" class="field-input">
-            </div>
-          </div>
-
-          <!-- Address -->
-          <div class="form-section">Address</div>
-          <div class="field-group">
-            <label class="field-label">Address Line 1 <span class="req">*</span></label>
-            <input formControlName="addLine1" type="text"
-                   placeholder="e.g. No. 123, Jalan Ampang" class="field-input" [class.field-input-err]="einv('addLine1')">
-                   @if (einv('addLine1')) { <span class="field-hint-err">Street address is required</span> }
-          </div>
-          <div class="field-row-2">
-            <div class="field-group">
-              <label class="field-label">Address Line 2 </label>
-              <input formControlName="addLine2" type="text"
-                     class="field-input">
-            </div>
-            <div class="field-group">
-              <label class="field-label">Address Line 3 </label>
-              <input formControlName="addLine3" type="text"
-                     class="field-input">
-            </div>
-          </div>
-          <div class="field-row-2">
-            <div class="field-group">
-              <label class="field-label">City <span class="req">*</span></label>
-              <input formControlName="city" type="text"
-                     placeholder="e.g. Kuala Lumpur" class="field-input" [class.field-input-err]="einv('city')">
-                     @if (einv('city')) { <span class="field-hint-err">City is required</span> }
-            </div>
-            <div class="field-group">
-              <label class="field-label">Postcode <span class="req">*</span></label>
-              <input formControlName="postcode" type="text"
-                     placeholder="e.g. 50450" class="field-input" [class.field-input-err]="einv('postcode')">
-                     @if (einv('postcode')) { <span class="field-hint-err">{{ editForm.get('postcode')?.errors?.['lhdn'] || 'Postcode is required' }}</span> }
-            </div>
-          </div>
-          <div class="field-row-2">
-            <div class="field-group">
-              <label class="field-label">State <span class="req">*</span></label>
-              <select formControlName="state" class="field-input field-select"
-                        [class.field-input-err]="einv('state')">
-                  <option value="">Select state</option>
-                  @for (s of lhdn.stateCodes; track s.Code) {
-                    <option [value]="s.Code">{{ s.Description }}</option>
-                  }
-                </select>
-                @if (einv('state')) { <span class="field-hint-err">State is required</span> }
-            </div>
-            <div class="field-group">
-              <label class="field-label">Country <span class="req">*</span></label>
-              <select formControlName="country" class="field-input field-select">
-                @for (c of lhdn.countryCodes; track c.Code) {
-                  <option [value]="c.Code">{{ c.Description }}</option>
-                }
-              </select>
-            </div>
-          </div>
-
-          <!-- Notes -->
-          <div class="form-section">Notes</div>
-          <div class="field-group">
-            <textarea formControlName="notes" rows="3"
-                      class="field-input field-textarea"
-                      placeholder="Internal notes about this client…"></textarea>
-          </div>
-
-          <!-- Footer -->
-          <div class="modal-footer">
-            <button type="submit" class="btn-send" [disabled]="saving()">
-              @if (saving()) { <span class="btn-spinner"></span> }
-              Save Changes
-            </button>
-            <button type="button" class="btn-cancel" (click)="closeEdit()">Cancel</button>
-          </div>
-
-        </form>
-      </div>
-
-    </div>
-  </div>
+<!-- ══ ADD / EDIT CLIENT — the same side panel as on an invoice ══ -->
+@if (panel(); as p) {
+  <div class="cl-backdrop" (click)="closePanel()"></div>
+  <aside class="cl-panel" role="dialog" aria-modal="true" [attr.aria-label]="p.id ? 'Edit client' : 'New client'">
+    <app-add-client
+      [embedded]="true"
+      [context]="'clients'"
+      [editClientId]="p.id"
+      (saved)="onPanelSaved($event)"
+      (useExisting)="onPanelUseExisting($event)"
+      (cancelled)="closePanel()" />
+  </aside>
 }
 
 <!-- ══ CONFIRM REMOVE MODAL ════════════════════════════════════-->
