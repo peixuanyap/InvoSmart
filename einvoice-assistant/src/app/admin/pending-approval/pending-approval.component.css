@@ -1,15 +1,15 @@
 :host {
   /* The page's accent: the system violet (was teal) */
-  --teal:         #7c3aed;
-  --teal-mid:     #6d28d9;
-  --teal-light:   #f5f3ff;
+  --teal:         var(--ink);
+  --teal-mid:     #2C3237;
+  --teal-light:   #FDF3F3;
   --blue:         #1d4ed8;
-  --indigo:       #4338ca;
+  --indigo:       #2C3237;
   --red:          #dc2626;
   --red-light:    #fee2e2;
   --amber:        #d97706;
   --green:        #16a34a;
-  --purple:       #7c3aed;
+  --purple:       #2C3237;
 }
 
 /* ── Page ──────────────────────────────────────────────────── */
@@ -97,13 +97,13 @@
 /* Same look as the search on the Invoices and My Documents lists */
 .search-wrap {
   display: flex; align-items: center; gap: 8px;
-  background: #f9fafb; border: 1px solid #e5e7eb;
+  background: #FAFAFA; border: 1px solid #E9E9E7;
   border-radius: 8px; padding: 0 10px; height: 36px;
   flex: 1; min-width: 200px;
   transition: border-color 0.2s;
 }
-.search-wrap:focus-within { border-color: var(--purple); background: var(--white); }
-.search-icon  { font-size: 16px; color: #9ca3af; flex-shrink: 0; }
+.search-wrap:focus-within { border-color: var(--crimson); background: var(--white); }
+.search-icon  { font-size: 16px; color: #ABA9A0; flex-shrink: 0; }
 .search-input {
   font-size: 0.82rem; color: var(--slate-800);
   border: none; background: transparent; outline: none;
@@ -123,7 +123,7 @@
 
 .sort-wrap {
   display: flex; align-items: center; gap: 8px;
-  background: #f9fafb; border: 1px solid #e5e7eb;
+  background: #FAFAFA; border: 1px solid #E9E9E7;
   border-radius: 8px; padding: 0 10px; height: 36px;
   flex-shrink: 0;
 }
@@ -187,7 +187,7 @@
 .badge-inv { background: var(--blue-light);  color: var(--blue); }
 .badge-cn  { background: var(--green-light); color: var(--green); }
 .badge-dn  { background: var(--amber-light); color: var(--amber); }
-.badge-rn  { background: #f3e8ff;            color: #7c3aed; }
+.badge-rn  { background: var(--stone);            color: var(--ink); }
 
 .status-tag {
   display: inline-flex; align-items: center;
@@ -339,7 +339,7 @@
 /* ── Loading / Error ── */
 .loading-msg {
   display: flex; align-items: center; gap: 8px;
-  color: #64748b; padding: 24px 0;
+  color: #6E7781; padding: 24px 0;
 }
 .error-banner {
   display: flex; align-items: center; gap: 8px;
@@ -359,8 +359,8 @@
 }
 .due-tag .material-icons { font-size: 13px; }
 .due-tag.due-over { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
-.amount-myr { font-size: 0.75rem; color: #6b7280; text-align: right; margin-top: -2px; }
-.list-cap-note { margin: 0 0 12px; font-size: 0.78rem; color: #6b7280; }
+.amount-myr { font-size: 0.75rem; color: #6C767F; text-align: right; margin-top: -2px; }
+.list-cap-note { margin: 0 0 12px; font-size: 0.78rem; color: #6C767F; }
 
 .error-banner-text { flex: 1; min-width: 0; }
 .error-issues { margin: 6px 0 0; padding-left: 18px; }

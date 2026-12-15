@@ -1087,14 +1087,14 @@ export const getDashboard = async (req, res, next) => {
       "13": "Self-Billed DN", "14": "Self-Billed RN",
     };
     const TYPE_COLORS = {
-      "01": "#6366F1", "02": "#EC4899", "03": "#F59E0B", "04": "#3B82F6",
-      "11": "#A855F7", "12": "#14B8A6", "13": "#F97316", "14": "#64748B",
+      "01": "#2C3237", "02": "#B31919", "03": "#C98A1B", "04": "#8F959A",
+      "11": "#4F6D7A", "12": "#D98C8C", "13": "#5E7D63", "14": "#C8C7C0",
     };
     const PALETTE = [
-      "#6366F1", "#A855F7", "#EC4899", "#F59E0B",
-      "#22C55E", "#3B82F6", "#F97316",
+      "#2C3237", "#B31919", "#8F959A", "#C98A1B",
+      "#4F6D7A", "#D98C8C", "#5E7D63",
     ];
-    const AVATAR = ["#6366F1", "#8B5CF6", "#EC4899", "#F59E0B", "#22C55E"];
+    const AVATAR = ["#2C3237", "#B31919", "#4F6D7A", "#8F959A", "#5E7D63"];
 
     const typeTotal = data.types.reduce((s, x) => s + n(x.count), 0);
     const classTotal = data.classes.reduce((s, x) => s + n(x.count), 0);
@@ -1130,7 +1130,7 @@ export const getDashboard = async (req, res, next) => {
         { label: "Valid", value: valid, color: "#22C55E" },
         { label: "Pending", value: n(t.pending), color: "#EAB308" },
         { label: "Invalid", value: n(t.invalid), color: "#EF4444" },
-        { label: "Cancelled", value: n(t.cancelled), color: "#9CA3AF" },
+        { label: "Cancelled", value: n(t.cancelled), color: "#A8A59C" },
       ].filter((s) => s.value > 0),
 
       typeBreakdown: data.types.map((x) => ({

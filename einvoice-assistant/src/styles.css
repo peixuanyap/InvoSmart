@@ -7,12 +7,23 @@
 
 /* ── Design tokens shared by every page ── */
 :root {
+  /* Brand (from the logo): graphite does the work, crimson marks where you are. */
+  --ink: #2C3237;            /* primary buttons, links, headings */
+  --ink-hover: #1C2024;
+  --crimson: #B31919;        /* current page, selected option, focus, progress */
+  --crimson-hover: #941414;
+  --crimson-soft: #FDF3F3;   /* selected option fill */
+  --crimson-line: #E6B8B8;   /* selected option border */
+  --crimson-ring: rgba(179, 25, 25, 0.14);
+  --canvas: #F6F6F4;         /* page background */
+  --stone: #F1F0EC;          /* quiet fills: table heads, chips, hover */
+  --line-strong: #C8C7C0;    /* borders that need to show */
   --teal: #0d9488;
   --teal-light: #ccfbf1;
   --teal-mid: #14b8a6;
   --blue: #2563eb;
   --blue-light: #dbeafe;
-  --indigo: #4f46e5;
+  --indigo: #2C3237;
   --red: #ef4444;
   --red-light: #fef2f2;
   --red-mid: #ef4444;
@@ -20,22 +31,22 @@
   --green-light: #dcfce7;
   --slate-50: #f8fafc;
   --slate-100: #f1f5f9;
-  --slate-200: #e2e8f0;
+  --slate-200: #EAEAE8;
   --slate-300: #cbd5e1;
   --slate-400: #94a3b8;
-  --slate-500: #64748b;
-  --slate-600: #475569;
+  --slate-500: #6E7781;
+  --slate-600: #51585F;
   --slate-700: #334155;
   --slate-800: #1e293b;
   --slate-900: #0f172a;
   --white: #ffffff;
-  --purple-100: #ede9fe;
+  --purple-100: #FDF3F3;
   --green-600: #16a34a;
   --green-100: #dcfce7;
   --green-500: #22c55e;
   --orange: #ea580c;
-  --border-s: #d1d5db;
-  --text-2: #374151;
+  --border-s: #D8D7D4;
+  --text-2: #3F4449;
   --warn-txt: #92400e;
   --succ-txt: #065f46;
   --info-txt: #1e40af;
@@ -70,7 +81,7 @@ html, body {
   letter-spacing: -0.006em;   /* Inter reads best slightly tight at UI sizes */
   font-size: 14px;
   color: #111827;
-  background: #F5F5FA;
+  background: var(--canvas);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -84,8 +95,8 @@ button { font-family: inherit; }
 /* Scrollbar styling (webkit) */
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+::-webkit-scrollbar-thumb { background: #D8D7D4; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #ABA9A0; }
 
 /* ── Verify email page — shared classes used by verify-email component ── */
 .auth-bg {
@@ -94,10 +105,7 @@ button { font-family: inherit; }
   align-items: center;
   justify-content: center;
   padding: 24px 16px;
-  background:
-    radial-gradient(ellipse 80% 60% at 10% 10%, rgba(139, 92, 246, 0.12) 0%, transparent 60%),
-    radial-gradient(ellipse 60% 50% at 90% 90%, rgba(109, 40, 217, 0.10) 0%, transparent 60%),
-    linear-gradient(160deg, #f0f0ff 0%, #f8f6ff 40%, #eef1ff 100%);
+  background: var(--canvas);
 }
 
 /* ── Utility for verify email card ── */
@@ -109,9 +117,9 @@ button { font-family: inherit; }
   max-width: 420px;
   text-align: center;
   box-shadow:
-    0 0 0 1px rgba(109, 40, 217, 0.06),
+    0 0 0 1px rgba(179, 25, 25, 0.06),
     0 4px 6px rgba(0, 0, 0, 0.04),
-    0 20px 40px rgba(109, 40, 217, 0.08);
+    0 20px 40px rgba(28, 32, 36, 0.08);
   animation: cardIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -123,7 +131,7 @@ button { font-family: inherit; }
 /* ── Dashboard page padding utility ── */
 .page-header { margin-bottom: 24px; }
 .page-title  { font-size: 1.5rem; font-weight: 700; color: #111827; margin-bottom: 4px; }
-.page-sub    { font-size: 0.85rem; color: #6B7280; }
+.page-sub    { font-size: 0.85rem; color: #6C767F; }
 
 /* ══ Shared component styles ══════════════════════════════════════════════
    Declarations that several pages repeated word for word. Page stylesheets keep
@@ -261,7 +269,7 @@ button { font-family: inherit; }
 .btn-send {
   flex: 1;
   height: 46px;
-  background: linear-gradient(135deg, #7c3aed, #6d28d9);
+  background: linear-gradient(135deg, var(--ink), var(--ink));
   color: white;
   border: none;
   border-radius: 10px;
@@ -422,7 +430,7 @@ button { font-family: inherit; }
 
 .auth-logo-icon {
   width: 56px;
-  background: linear-gradient(135deg, var(--purple-500), var(--purple-400));
+  background: linear-gradient(135deg, var(--ink), var(--ink));
   border-radius: 14px;
   align-items: center;
   justify-content: center;
@@ -456,11 +464,11 @@ button { font-family: inherit; }
 }
 
 .field-input-plain:focus {
-  border-color: var(--purple-500);
+  border-color: var(--crimson);
 }
 
 .field-input-plain::placeholder {
-  color: #c4c4cc;
+  color: #CBCAC5;
 }
 
 .field-input-plain.input-error-plain {
@@ -513,7 +521,7 @@ button { font-family: inherit; }
 }
 
 .input-wrapper:focus-within {
-  border-color: var(--purple-500);
+  border-color: var(--crimson);
   background: var(--white);
 }
 
@@ -553,19 +561,19 @@ button { font-family: inherit; }
   font-size: 1.6rem;
   font-weight: 600;
   letter-spacing: 0.4em;
-  color: var(--purple-600);
+  color: var(--ink-hover);
   background: #fafafa;
   outline: none;
   transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
 }
 
 .code-input:focus {
-  border-color: var(--purple-500);
+  border-color: var(--crimson);
   background: var(--white);
 }
 
 .code-input::placeholder {
-  color: #d1d5db;
+  color: #D8D7D4;
   letter-spacing: 0.35em;
   font-weight: 400;
   font-size: 1.3rem;
@@ -582,7 +590,7 @@ button { font-family: inherit; }
 .resend-btn {
   background: none;
   border: none;
-  color: var(--purple-500);
+  color: var(--ink);
   font-weight: 700;
   font-size: 0.82rem;
   cursor: pointer;
@@ -617,7 +625,7 @@ button { font-family: inherit; }
 
 .btn-save {
   padding: 0 28px;
-  background: linear-gradient(135deg, var(--purple), var(--purple-d));
+  background: linear-gradient(135deg, var(--ink), var(--ink-hover));
   color: white;
   border: none;
   border-radius: 10px;
@@ -668,7 +676,7 @@ button { font-family: inherit; }
   left: 0;
   right: 0;
   background: var(--white);
-  border: 1.5px solid var(--purple);
+  border: 1.5px solid var(--crimson);
   border-radius: 10px;
   box-shadow: 0 8px 24px rgba(0,0,0,0.13);
   z-index: 200;
@@ -728,18 +736,18 @@ button { font-family: inherit; }
 }
 
 .msic-option:hover {
-  background: var(--purple-light);
+  background: var(--stone);
 }
 
 .msic-selected {
-  background: var(--purple-light);
-  color: var(--purple);
+  background: var(--crimson-soft);
+  color: var(--ink);
   font-weight: 600;
 }
 
 .msic-code {
   font-weight: 700;
-  color: var(--purple);
+  color: var(--ink);
   flex-shrink: 0;
   font-size: 0.78rem;
   min-width: 48px;
@@ -913,8 +921,8 @@ button { font-family: inherit; }
   padding: 0 16px;
   height: 38px;
   background: var(--white);
-  color: var(--purple);
-  border: 1.5px solid var(--purple);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
   border-radius: 8px;
   font-size: 0.82rem;
   font-weight: 600;
@@ -926,7 +934,7 @@ button { font-family: inherit; }
 .btn-submit {
   padding: 0 20px;
   height: 38px;
-  background: linear-gradient(135deg, var(--purple), #6d28d9);
+  background: linear-gradient(135deg, var(--ink), var(--ink));
   color: var(--white);
   border: none;
   border-radius: 8px;
@@ -958,8 +966,8 @@ button { font-family: inherit; }
 }
 
 .btn-regen:hover {
-  border-color: var(--purple);
-  color: var(--purple);
+  border-color: var(--ink);
+  color: var(--ink);
 }
 
 .bottom-actions {
@@ -999,7 +1007,7 @@ button { font-family: inherit; }
 }
 
 .tbl-input:focus {
-  border-color: var(--purple);
+  border-color: var(--crimson);
 }
 
 .tbl-computed {
@@ -1054,8 +1062,8 @@ button { font-family: inherit; }
 }
 
 .btn-add-line:hover {
-  border-color: var(--purple);
-  color: var(--purple);
+  border-color: var(--ink);
+  color: var(--ink);
 }
 
 .totals-box {
@@ -1281,7 +1289,7 @@ button { font-family: inherit; }
   font-size: 0.7rem;
   padding: 2px 7px;
   border-radius: 4px;
-  background: #f3f4f6;
+  background: #F5F5F4;
   color: var(--text-3);
 }
 
@@ -1413,7 +1421,7 @@ button { font-family: inherit; }
   min-width: 268px;
   padding: 6px;
   background: #fff;
-  border: 1px solid #E5E7EB;
+  border: 1px solid #E9E9E7;
   border-radius: 10px;
   box-shadow: 0 10px 24px rgba(17, 24, 39, .12);
 }
@@ -1424,13 +1432,13 @@ button { font-family: inherit; }
   font-weight: 600;
   letter-spacing: .04em;
   text-transform: uppercase;
-  color: #9CA3AF;
+  color: #ABA9A0;
 }
 
 .dl-sep {
   height: 1px;
   margin: 6px 4px;
-  background: #F3F4F6;
+  background: #F5F5F4;
 }
 
 .dl-item {
@@ -1456,7 +1464,7 @@ button { font-family: inherit; }
 
 .dl-desc {
   font-size: 11px;
-  color: #6B7280;
+  color: #6C767F;
 }
 
 .dl-err {
@@ -1507,7 +1515,7 @@ button { font-family: inherit; }
 .val-x {
   border: 0;
   background: transparent;
-  color: #9CA3AF;
+  color: #ABA9A0;
   cursor: pointer;
   padding: 2px;
   line-height: 0;
@@ -1515,7 +1523,7 @@ button { font-family: inherit; }
 }
 
 .val-x:hover {
-  color: #4B5563;
+  color: #50575E;
   background: rgba(0, 0, 0, .04);
 }
 
@@ -1535,7 +1543,7 @@ button { font-family: inherit; }
   font-weight: 600;
   letter-spacing: .04em;
   text-transform: uppercase;
-  color: #6B7280;
+  color: #6C767F;
   margin-bottom: 4px;
 }
 
@@ -1560,7 +1568,7 @@ button { font-family: inherit; }
 }
 
 .btn-lhdn:hover:not(:disabled) {
-  border-color: #4F46E5;
+  border-color: var(--ink);
 }
 
 .type-tabs {
@@ -1634,7 +1642,7 @@ button { font-family: inherit; }
 .btn-apply {
   height: 36px;
   padding: 0 16px;
-  background: linear-gradient(135deg, var(--purple), var(--purple-d));
+  background: linear-gradient(135deg, var(--ink), var(--ink-hover));
   color: white;
   border: none;
   border-radius: 8px;
@@ -1693,8 +1701,8 @@ button { font-family: inherit; }
 }
 
 .type-inv {
-  background: #ede9fe;
-  color: #5b21b6;
+  background: var(--stone);
+  color: var(--ink-hover);
 }
 
 .type-cn {
@@ -1713,14 +1721,14 @@ button { font-family: inherit; }
 }
 
 .doc-id-link {
-  color: var(--purple);
+  color: var(--ink);
   font-weight: 600;
   cursor: pointer;
   font-size: 0.8rem;
 }
 
 .doc-id-link:hover {
-  color: var(--purple-d);
+  color: var(--ink-hover);
   text-decoration: underline;
 }
 

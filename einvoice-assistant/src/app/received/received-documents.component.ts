@@ -20,8 +20,8 @@ import { TourService } from '../core/tour/tour.service';
   styleUrls: ['../consolidated/consolidated.css'],
   styles: [`
     .row-link { cursor: pointer; }
-    .row-link:hover td { background: var(--gray-50, #f9fafb); }
-    .doc-link { color: var(--purple, #7c3aed); font-weight: 600; text-decoration: none; }
+    .row-link:hover td { background: var(--gray-50, #FAFAFA); }
+    .doc-link { color: var(--ink); font-weight: 600; text-decoration: none; }
     .doc-link:hover { text-decoration: underline; }
   `],
 })

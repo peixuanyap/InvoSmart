@@ -24,15 +24,15 @@
 
 .tour-badge {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 40px; height: 40px; margin-bottom: 12px; border-radius: 12px; background: #f5f3ff; color: #6d28d9;
+  width: 40px; height: 40px; margin-bottom: 12px; border-radius: 12px; background: var(--stone); color: var(--ink);
 }
 .tour-badge .material-icons { font-size: 22px; }
 
 .tour-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .tour-title { margin: 0; font-size: 1rem; font-weight: 650; letter-spacing: -0.015em; }
 .tour-center .tour-title { font-size: 1.2rem; }
-.tour-count { flex-shrink: 0; font-size: .74rem; color: #6b7280; font-variant-numeric: tabular-nums; }
-.tour-body { margin: 8px 0 16px; font-size: .86rem; line-height: 1.55; color: #374151; }
+.tour-count { flex-shrink: 0; font-size: .74rem; color: #6C767F; font-variant-numeric: tabular-nums; }
+.tour-body { margin: 8px 0 16px; font-size: .86rem; line-height: 1.55; color: #3F4449; }
 
 .tour-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .tour-skip { margin-right: auto; }
@@ -40,13 +40,13 @@
   height: 34px; padding: 0 14px; border-radius: 9px; font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer;
   border: 1px solid transparent;
 }
-.tour-btn-main { background: #6d28d9; color: #fff; }
-.tour-btn-main:hover { background: #5b21b6; }
-.tour-btn-line { background: #fff; color: #374151; border-color: #e5e7eb; }
-.tour-btn-line:hover { background: #f9fafb; }
-.tour-btn-quiet { background: none; color: #6b7280; padding: 0 6px; }
+.tour-btn-main { background: var(--ink); color: #fff; }
+.tour-btn-main:hover { background: var(--ink-hover); }
+.tour-btn-line { background: #fff; color: #3F4449; border-color: #E9E9E7; }
+.tour-btn-line:hover { background: #FAFAFA; }
+.tour-btn-quiet { background: none; color: #6C767F; padding: 0 6px; }
 .tour-btn-quiet:hover { color: #111827; }
-.tour-btn:focus-visible { outline: 2px solid #6d28d9; outline-offset: 2px; }
+.tour-btn:focus-visible { outline: 2px solid var(--crimson); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   .tour-layer, .tour-spot, .tour-card { transition: none; }

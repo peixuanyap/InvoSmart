@@ -63,7 +63,7 @@
   
       <div class="removed-panel-header">
         <div class="removed-panel-title">
-          <span class="material-icons" style="font-size:18px;color:#9ca3af">archive</span>
+          <span class="material-icons" style="font-size:18px;color:#ABA9A0">archive</span>
           Removed clients
           @if (removedClients().length > 0) {
             <span class="removed-count-badge">{{ removedClients().length }}</span>
@@ -92,7 +92,7 @@
         <div class="loading-msg" style="padding:24px">Loading removed clients…</div>
       } @else if (removedClients().length === 0) {
         <div class="removed-empty">
-          <span class="material-icons" style="font-size:36px;color:#d1d5db">check_circle</span>
+          <span class="material-icons" style="font-size:36px;color:#D8D7D4">check_circle</span>
           <p>No removed clients{{ removedSearch ? ' matching your search' : '' }}.</p>
         </div>
       } @else {
@@ -433,7 +433,7 @@
         <!-- Stats footer — hidden by CSS, kept for data binding -->
         <div class="view-stats-footer">
           <div class="view-stat">
-            <span class="material-icons" style="font-size:15px;color:#7c3aed">receipt_long</span>
+            <span class="material-icons" style="font-size:15px;color:var(--ink)">receipt_long</span>
             <strong>{{ viewingClient()!.total_invoices }}</strong> total invoices
           </div>
         </div>

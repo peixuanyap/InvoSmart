@@ -708,7 +708,7 @@
           <div class="attach-dropzone" [class.is-dragging]="dragging()" (click)="attInput.click()"
                (dragover)="$event.preventDefault(); dragging.set(true)" (dragleave)="dragging.set(false)"
                (drop)="onDropFiles($event)">
-            <span class="material-icons" style="font-size:32px;color:#7c3aed">cloud_upload</span>
+            <span class="material-icons" style="font-size:32px;color:var(--ink)">cloud_upload</span>
             <div class="attach-hint">Click to attach files or drag &amp; drop</div>
             <div class="attach-hint-sub">PDF, JPG, PNG, XLSX. Up to 10 MB each, 20 MB altogether</div>
           </div>

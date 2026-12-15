@@ -42,21 +42,21 @@ import { LhdnExplanation, PrecheckFix, PrecheckService } from './precheck.servic
   `,
   styles: [`
     :host { display: block; }
-    .lh-loading { margin: 10px 0 0; font-size: 0.8rem; color: #6b7280; }
-    .lh { margin-top: 14px; padding-top: 14px; border-top: 1px solid #f3f4f6; color: #374151; }
+    .lh-loading { margin: 10px 0 0; font-size: 0.8rem; color: #6C767F; }
+    .lh { margin-top: 14px; padding-top: 14px; border-top: 1px solid #F5F5F4; color: #3F4449; }
     .lh-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
     .lh-title { margin: 0; font-size: 0.86rem; color: #111827; font-weight: 600; }
-    .lh-code { font-size: 0.75rem; color: #9ca3af; flex-shrink: 0; }
+    .lh-code { font-size: 0.75rem; color: #ABA9A0; flex-shrink: 0; }
     .lh-what { margin: 4px 0 0; font-size: 0.82rem; line-height: 1.6; }
-    .lh-from { margin: 8px 0 0; font-size: 0.74rem; color: #9ca3af; }
+    .lh-from { margin: 8px 0 0; font-size: 0.74rem; color: #ABA9A0; }
     .lh-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
     .lh-btn {
-      height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid #d1d5db; background: #ffffff; color: #1f2937;
+      height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid #D8D7D4; background: #ffffff; color: #1f2937;
       font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer;
     }
-    .lh-btn:hover:not(:disabled) { border-color: #6b7280; }
+    .lh-btn:hover:not(:disabled) { border-color: #6C767F; }
     .lh-btn:disabled { opacity: 0.55; cursor: default; }
-    .lh-btn:focus-visible { outline: 2px solid #7c3aed; outline-offset: 2px; }
+    .lh-btn:focus-visible { outline: 2px solid var(--crimson); outline-offset: 2px; }
     .lh-tin { margin: 8px 0 0; font-size: 0.78rem; }
     .lh-tin.is-ok { color: #15803d; }
     .lh-tin.is-bad { color: #b91c1c; }

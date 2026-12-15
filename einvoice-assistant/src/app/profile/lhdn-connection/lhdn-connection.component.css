@@ -2,19 +2,19 @@
 
 :host {
   --bg-page:      #ffffff;
-  --bg-subtle:    #f9fafb;
-  --bg-muted:     #f3f4f6;
-  --border:       #e5e7eb;
-  --border-dark:  #d1d5db;
+  --bg-subtle:    #FAFAFA;
+  --bg-muted:     #F5F5F4;
+  --border:       #E9E9E7;
+  --border-dark:  #D8D7D4;
 
   --text-1:       #111827;
-  --text-2:       #374151;
-  --text-3:       #6b7280;
-  --text-4:       #9ca3af;
+  --text-2:       #3F4449;
+  --text-3:       #6C767F;
+  --text-4:       #ABA9A0;
 
-  --brand:        #7c3aed;
-  --brand-dark:   #6d28d9;
-  --brand-ring:   rgba(124, 58, 237, 0.14);
+  --brand:        #2C3237;
+  --brand-dark:   #2C3237;
+  --brand-ring:   rgba(179, 25, 25, 0.14);
 
   --green:        #15803d;
   --green-bg:     #f0fdf4;
@@ -156,8 +156,8 @@
 }
 .lc-btn .material-icons { font-size: 15px; }
 .lc-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.lc-btn-pri { background: var(--brand); border: 1px solid var(--brand); color: #ffffff; }
-.lc-btn-pri:hover:not(:disabled) { background: var(--brand-dark); border-color: var(--brand-dark); }
+.lc-btn-pri { background: var(--ink); border: 1px solid var(--ink); color: #ffffff; }
+.lc-btn-pri:hover:not(:disabled) { background: var(--ink-hover); border-color: var(--ink-hover); }
 .lc-btn-sec { background: var(--bg-page); border: 1px solid var(--border-dark); color: var(--text-1); }
 .lc-btn-sec:hover:not(:disabled) { background: var(--bg-muted); }
 .lc-btn-ghost { background: transparent; border: 1px solid transparent; color: var(--text-2); }
@@ -206,8 +206,8 @@
 }
 .lc-field input:focus, .lc-field select:focus {
   outline: none;
-  border-color: var(--brand);
-  box-shadow: 0 0 0 3px var(--brand-ring);
+  border-color: var(--crimson);
+  box-shadow: 0 0 0 3px var(--crimson-ring);
 }
 .lc-env-fixed {
   height: 36px;
@@ -218,7 +218,7 @@
   border-radius: 7px;
   font-size: 0.82rem;
   color: var(--text-2);
-  background: var(--bg-muted, #f3f4f6);
+  background: var(--bg-muted, #F5F5F4);
 }
 .lc-field .lc-env-note { font-size: 0.72rem; font-weight: 400; color: var(--text-3); }
 .lc-form-actions {
@@ -355,16 +355,16 @@
   transition: border-color .2s, background .2s;
 }
 .lc-dropzone:hover, .lc-dropzone.lc-drag, .lc-dropzone:focus-visible {
-  border-color: var(--brand); background: #f5f3ff; outline: none;
+  border-color: var(--crimson); background: var(--crimson-soft); outline: none;
 }
-.lc-dropzone .material-icons { font-size: 32px; color: var(--brand); }
+.lc-dropzone .material-icons { font-size: 32px; color: var(--ink); }
 .lc-drop-hint { margin-top: 6px; font-size: 0.82rem; font-weight: 600; color: var(--text-2); }
 .lc-drop-sub  { margin-top: 2px; font-size: 0.72rem; color: var(--text-4); }
 .lc-file-item {
   display: flex; align-items: center; gap: 9px;
   padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle);
 }
-.lc-file-item > .material-icons { color: var(--brand); font-size: 20px; flex-shrink: 0; }
+.lc-file-item > .material-icons { color: var(--ink); font-size: 20px; flex-shrink: 0; }
 .lc-file-info { flex: 1; min-width: 0; }
 .lc-file-name { font-size: 0.8rem; font-weight: 600; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lc-file-size { font-size: 0.7rem; color: var(--text-4); }

@@ -1,15 +1,15 @@
 /* accept-invite.component.css */
 
 :host {
-  --purple-600: #6d28d9;
-  --purple-500: #7c3aed;
-  --purple-400: #8b5cf6;
-  --purple-50:  #f5f3ff;
+  --purple-600: #2C3237;
+  --purple-500: #2C3237;
+  --purple-400: #2C3237;
+  --purple-50:  #FDF3F3;
   --gray-900:   #111827;
-  --gray-700:   #374151;
-  --gray-500:   #6b7280;
+  --gray-700:   #3F4449;
+  --gray-500:   #6C767F;
   --gray-400:   #94a3b8;
-  --gray-300:   #d1d5db;
+  --gray-300:   #D8D7D4;
   --red-500:    #ef4444;
   --red-50:     #fef2f2;
 
@@ -23,10 +23,7 @@
   min-height: 100dvh;
   display: flex; align-items: flex-start;
   padding: 32px 16px 48px;
-  background:
-    radial-gradient(ellipse 80% 60% at 10% 10%, rgba(139, 92, 246, 0.12) 0%, transparent 60%),
-    radial-gradient(ellipse 60% 50% at 90% 90%, rgba(109, 40, 217, 0.10) 0%, transparent 60%),
-    linear-gradient(160deg, #f0f0ff 0%, #f8f6ff 40%, #eef1ff 100%);
+  background: var(--canvas);
 }
 
 .invite-wrap { width: 100%; max-width: 480px; }
@@ -38,16 +35,16 @@
   margin: 0 auto 12px;
 }
 .auth-logo-icon .material-icons { color: var(--white); font-size: 26px; }
-.auth-app-name { font-size: 1.55rem; color: var(--purple-600); }
+.auth-app-name { font-size: 1.55rem; color: var(--ink-hover); }
 .auth-app-description { font-size: 0.82rem; }
 
 /* ── Card ── */
 .auth-card {
   padding: 28px 32px;
   box-shadow:
-    0 0 0 1px rgba(109, 40, 217, 0.06),
+    0 0 0 1px rgba(179, 25, 25, 0.06),
     0 4px 6px rgba(0,0,0,0.04),
-    0 20px 40px rgba(109, 40, 217, 0.08);
+    0 20px 40px rgba(28, 32, 36, 0.08);
   animation: cardIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -59,12 +56,12 @@
 /* ── Invite info banner ── */
 .invite-info {
   display: flex; align-items: center; gap: 12px;
-  background: var(--purple-50); border-radius: 10px;
+  background: var(--stone); border-radius: 10px;
   padding: 14px 16px; margin-bottom: 18px;
 }
 .invite-avatar {
   width: 42px; height: 42px; border-radius: 50%;
-  background: var(--purple-100); color: var(--purple-600);
+  background: var(--stone); color: var(--ink-hover);
   display: flex; align-items: center; justify-content: center;
   font-size: 14px; font-weight: 700; flex-shrink: 0;
 }
@@ -75,7 +72,7 @@
   margin-top: 2px;
   width: 16px;
   height: 16px;
-  accent-color: var(--purple-500);
+  accent-color: var(--crimson);
   flex-shrink: 0;
 }
 
@@ -123,7 +120,7 @@
 
 .field-input-plain { padding: 0 44px 0 14px; font-family: inherit;
 }
-.field-input-plain:focus { box-shadow: 0 0 0 3px rgba(124,58,237,0.1); background: var(--white); }
+.field-input-plain:focus { box-shadow: 0 0 0 3px rgba(179, 25, 25, 0.1); background: var(--white); }
 .field-input-plain.input-error-plain { background: var(--red-50); box-shadow: 0 0 0 3px rgba(239,68,68,0.08); }
 
 .field-hint-err { font-size: 0.73rem; color: var(--red-500); font-weight: 500; }
@@ -132,7 +129,7 @@
 .pw-eye { display: flex;
 }
 .pw-eye .material-icons { font-size: 18px; transition: color 0.15s; }
-.pw-eye:hover .material-icons { color: var(--purple-500); }
+.pw-eye:hover .material-icons { color: var(--ink); }
 
 /* Suppress browser native eye */
 input[type="password"]::-ms-reveal,
@@ -140,7 +137,7 @@ input[type="password"]::-ms-clear { display: none !important; }
 
 /* Password strength box */
 .pw-strength-box {
-  background: var(--purple-50); border-radius: 8px;
+  background: var(--stone); border-radius: 8px;
   padding: 10px 14px; margin-bottom: 14px;
   display: grid; gap: 5px 10px;
 }
@@ -151,16 +148,16 @@ input[type="password"]::-ms-clear { display: none !important; }
 /* ── Button ── */
 .btn-primary {
   width: 100%; height: 48px;
-  background: linear-gradient(135deg, var(--purple-600), var(--purple-400));
+  background: linear-gradient(135deg, var(--ink-hover), var(--ink));
   color: var(--white); border: none; border-radius: 12px;
   font-size: 0.9rem; font-weight: 600; font-family: inherit;
   cursor: pointer;
   display: flex; align-items: center; justify-content: center; gap: 6px;
   transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
-  box-shadow: 0 4px 14px rgba(109,40,217,0.35);
+  box-shadow: 0 4px 14px rgba(28, 32, 36, 0.35);
   text-decoration: none;
 }
-.btn-primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(109,40,217,0.45); }
+.btn-primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(28, 32, 36, 0.45); }
 .btn-primary:disabled { opacity: 0.65; cursor: not-allowed; }
 
 .btn-spinner {
@@ -177,8 +174,8 @@ input[type="password"]::-ms-clear { display: none !important; }
 /* ── Result states (success / invalid) ── */
 .spinner-lg {
   width: 40px; height: 40px;
-  border: 3px solid var(--purple-100);
-  border-top-color: var(--purple-500);
+  border: 3px solid #E2E1DC;
+  border-top-color: var(--crimson);
   border-radius: 50%; animation: spin 0.8s linear infinite;
   margin: 0 auto;
 }

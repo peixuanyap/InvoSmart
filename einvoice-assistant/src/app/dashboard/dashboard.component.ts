@@ -253,10 +253,10 @@ export class DashboardComponent implements OnInit {
     const rows = this.typeBreakdown();
     if (rows.length) return rows;
     return [
-      { code: '01', label: 'Standard Invoice', count: 0, pct: 0, color: '#6366F1' },
-      { code: '02', label: 'Credit Note',      count: 0, pct: 0, color: '#EC4899' },
+      { code: '01', label: 'Standard Invoice', count: 0, pct: 0, color: '#2C3237' },
+      { code: '02', label: 'Credit Note',      count: 0, pct: 0, color: '#B31919' },
       { code: '03', label: 'Debit Note',       count: 0, pct: 0, color: '#F59E0B' },
-      { code: '04', label: 'Refund Note',      count: 0, pct: 0, color: '#3B82F6' },
+      { code: '04', label: 'Refund Note',      count: 0, pct: 0, color: '#8F959A' },
     ] as TypeSlice[];
   });
 
@@ -269,7 +269,7 @@ export class DashboardComponent implements OnInit {
     { label: 'Invalid', color: '#DC2626' }, { label: 'Cancelled', color: '#94A3B8' },
   ];
   /** Grey ring drawn by a donut that has nothing to show. */
-  private readonly ZERO_RING = '#E5E7EB';
+  private readonly ZERO_RING = '#E2E1DC';
 
   /** Resolves each LHDN classification code to its human-readable description. */
   classBreakdown = computed(() =>
@@ -306,7 +306,7 @@ export class DashboardComponent implements OnInit {
       toolbar: { show: false }, zoom: { enabled: false },
       animations: { enabled: true, speed: 400 }, parentHeightOffset: 0,
     },
-    colors: ['#7C3AED', '#16A34A'],
+    colors: ['#2C3237', '#B31919'],
     stroke: { curve: 'smooth', width: [3, 2], dashArray: [0, 6] },
     fill: {
       type: ['gradient', 'solid'],
@@ -316,21 +316,21 @@ export class DashboardComponent implements OnInit {
     dataLabels: { enabled: false },
     markers: { size: 0, strokeWidth: 2, strokeColors: '#fff', hover: { size: 6 } },
     grid: {
-      borderColor: '#EEEDF5', strokeDashArray: 4,
+      borderColor: '#E2E1DC', strokeDashArray: 4,
       xaxis: { lines: { show: false } },
       padding: { top: 0, right: 0, bottom: 0, left: 4 },
     },
     xaxis: {
       categories: this.months(),
       axisBorder: { show: false }, axisTicks: { show: false },
-      labels: { style: { colors: '#9CA3AF', fontSize: '11px' } },
+      labels: { style: { colors: '#767E86', fontSize: '11px' } },
       tooltip: { enabled: false },
     },
     yaxis: {
       min: 0,
       forceNiceScale: true,
       labels: {
-        style: { colors: '#9CA3AF', fontSize: '11px' },
+        style: { colors: '#767E86', fontSize: '11px' },
         formatter: (v: number) => `${Math.round(v)}`,
       },
     },

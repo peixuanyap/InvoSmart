@@ -1,9 +1,9 @@
 /* The Approve / Reject dialog (moved here from Pending Approvals). */
 :host {
   /* Same colours as the Pending Approvals page this dialog came from. */
-  --teal:       #7c3aed;
-  --teal-mid:   #6d28d9;
-  --teal-light: #f5f3ff;
+  --teal:       #2C3237;
+  --teal-mid:   #2C3237;
+  --teal-light: #FDF3F3;
   --red:        #dc2626;
   --red-light:  #fee2e2;
 }
