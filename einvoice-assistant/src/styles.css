@@ -18,11 +18,11 @@
   --canvas: #F6F6F4;         /* page background */
   --stone: #F1F0EC;          /* quiet fills: table heads, chips, hover */
   --line-strong: #C8C7C0;    /* borders that need to show */
-  --teal: #0d9488;
-  --teal-light: #ccfbf1;
-  --teal-mid: #14b8a6;
-  --blue: #2563eb;
-  --blue-light: #dbeafe;
+  --teal: #4A6B50;
+  --teal-light: #E5EEE6;
+  --teal-mid: #5E7D63;
+  --blue: #3E5A66;
+  --blue-light: #E6EDF0;
   --indigo: #2C3237;
   --red: #ef4444;
   --red-light: #fef2f2;
@@ -49,19 +49,19 @@
   --text-2: #3F4449;
   --warn-txt: #92400e;
   --succ-txt: #065f46;
-  --info-txt: #1e40af;
+  --info-txt: #33505C;
   --danger-txt: #991b1b;
   --bg-warn: #fffbeb;
   --bg-succ: #f0fdf4;
-  --bg-info: #eff6ff;
+  --bg-info: #EEF3F5;
   --bg-danger: #fef2f2;
   --font: inherit;
-  --pink: #db2777;
-  --pink-l: #fce7f3;
+  --pink: #8C2F2F;
+  --pink-l: #F6E3E3;
   --gray-800: #1f2937;
-  --indigo-l: #e0e7ff;
-  --cyan: #0891b2;
-  --cyan-l: #cffafe;
+  --indigo-l: #E6EDF0;
+  --cyan: #4F6D7A;
+  --cyan-l: #E6EDF0;
   --orange-l: #ffedd5;
 }
 
@@ -1358,18 +1358,18 @@ button { font-family: inherit; }
   align-items: center;
   gap: 8px;
   padding: 12px 18px;
-  background: #eff6ff;
-  border-bottom: 1px solid #bfdbfe;
+  background: #EEF3F5;
+  border-bottom: 1px solid #C9D6DC;
 }
 
 .lhdn-icon {
-  color: #1d4ed8;
+  color: #3E5A66;
 }
 
 .lhdn-title {
   font-size: 0.82rem;
   font-weight: 600;
-  color: #1d4ed8;
+  color: #3E5A66;
 }
 
 .att-list {
@@ -1711,8 +1711,8 @@ button { font-family: inherit; }
 }
 
 .type-dn {
-  background: #dbeafe;
-  color: #1e40af;
+  background: #E6EDF0;
+  color: #33505C;
 }
 
 .type-rn {

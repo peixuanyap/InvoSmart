@@ -1,5 +1,5 @@
 /* Shared by the Consolidated list and batch pages. Same palette as the
-   invoice pages (purple #7c3aed accent, gray scale). */
+   invoice pages (graphite and crimson accents, warm grey scale). */
 :host {
   --purple: #2C3237;
   --purple-d: #2C3237;
@@ -67,7 +67,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .badge-purple { background: var(--stone); color: var(--ink); }
 .badge-open { background: var(--gray-100); color: var(--gray-700); }
 .badge-ready, .badge-soon { background: var(--amber-l); color: var(--amber); }
-.badge-submitted { background: #eff6ff; color: #2563eb; }
+.badge-submitted { background: #EEF3F5; color: #3E5A66; }
 .badge-validated, .badge-done { background: var(--green-l); color: var(--green); }
 .badge-rejected, .badge-overdue { background: var(--red-l); color: var(--red); }
 .badge-cancelled { background: var(--gray-100); color: var(--gray-500); }

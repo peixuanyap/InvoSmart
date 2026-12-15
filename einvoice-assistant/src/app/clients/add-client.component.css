@@ -4,7 +4,7 @@
   --purple:  #2C3237;
   --purple-d:#2C3237;
   --purple-l:#FDF3F3;
-  --blue-l:  #eff6ff;
+  --blue-l:  #EEF3F5;
   --gray-50: #FAFAFA;
   --gray-100:#F5F5F4;
   --gray-200:#E9E9E7;
@@ -91,7 +91,7 @@
 /* ── Info box ── */
 .info-box { align-items: center; margin-bottom: 12px;
 }
-.info-blue { background: var(--blue-l); color: var(--blue); border: 1px solid #bfdbfe; }
+.info-blue { background: var(--blue-l); color: var(--blue); border: 1px solid #C9D6DC; }
 
 /* ── Fields ── */
 .field-group   { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; }

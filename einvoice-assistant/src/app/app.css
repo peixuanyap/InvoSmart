@@ -593,7 +593,7 @@ a.nav-item {
 .sr-type {
   font-size: 10px; font-weight: 600; letter-spacing: .03em;
   text-transform: uppercase; color: var(--ink);
-  background: #EEF2FF; padding: 1px 6px; border-radius: 4px;
+  background: #F1F0EC; padding: 1px 6px; border-radius: 4px;
 }
 .sr-why {
   margin-left: auto;
@@ -644,7 +644,7 @@ a.nav-item {
   font-size: 12px; color: var(--ink); font-weight: 500;
   padding: 2px 4px; border-radius: 4px;
 }
-.notif-mark:hover { background: #EEF2FF; }
+.notif-mark:hover { background: #F1F0EC; }
 
 .notif-state {
   padding: 28px 16px; text-align: center;
@@ -664,7 +664,7 @@ a.nav-item {
 }
 .notif-item:hover { background: #FAFAFA; }
 .notif-item.is-unread { background: #F5F7FF; }
-.notif-item.is-unread:hover { background: #EEF2FF; }
+.notif-item.is-unread:hover { background: #F1F0EC; }
 
 .notif-ico { font-size: 20px !important; margin-top: 1px; flex-shrink: 0; }
 .sev-info    { color: var(--ink); }

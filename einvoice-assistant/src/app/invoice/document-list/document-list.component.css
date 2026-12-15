@@ -272,12 +272,12 @@
   color: #92400e;
 }
 .st-approved {
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: #E6EDF0;
+  color: #3E5A66;
 }
 .st-submitted {
-  background: #dbeafe;
-  color: #1e40af;
+  background: #E6EDF0;
+  color: #33505C;
 }
 .st-validated {
   background: #d1fae5;
@@ -424,7 +424,7 @@
 
 /* ── LHDN submit + approval-voiding edit ──────────────────────────────────── */
 .icon-btn-lhdn { color: var(--ink); }
-.icon-btn-lhdn:hover { background: #EEF2FF; }
+.icon-btn-lhdn:hover { background: #F1F0EC; }
 
 /* Editing an approved document cancels the approval — the amber tint warns
    before the click rather than after. */

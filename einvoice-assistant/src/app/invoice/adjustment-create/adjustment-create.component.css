@@ -357,8 +357,8 @@
   border-radius: 20px;
 }
 .status-approved {
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: #E6EDF0;
+  color: #3E5A66;
 } /* blue  — internal approval done */
 .status-submitted {
   background: var(--stone);

@@ -65,7 +65,7 @@ select option[value="__add__"] {
 }
 .choose-icon .material-icons { font-size: 26px; }
 .choose-icon-purple { background: var(--stone); color: var(--ink); }
-.choose-icon-pink   { background: #fce7f3; color: #be185d; }
+.choose-icon-pink   { background: #F6E3E3; color: #8C2F2F; }
 .choose-icon-gray   { background: var(--gray-100); color: var(--gray-500); }
 
 .choose-label { font-size: 0.95rem; font-weight: 700; color: var(--gray-900); margin-bottom: 4px; }
@@ -599,7 +599,7 @@ select option[value="__add__"] {
 }
 
 .scenario-note-info {
-  background: #EEF2FF;
+  background: #F1F0EC;
   color: var(--ink-hover);
   border: 1px solid #C7D2FE;
 }

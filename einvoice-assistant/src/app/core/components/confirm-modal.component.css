@@ -44,7 +44,7 @@
 .confirm-icon-danger  { background: var(--red-light, #FEE2E2);    color: var(--red, #DC2626); }
 .confirm-icon-warning { background: #FEF3C7;                       color: #D97706; }
 .confirm-icon-success { background: #DCFCE7;                       color: #16A34A; }
-.confirm-icon-info    { background: #EEF2FF;                       color: var(--ink); }
+.confirm-icon-info    { background: #F1F0EC;                       color: var(--ink); }
 
 .confirm-title {
   font-size: 1.2rem;
