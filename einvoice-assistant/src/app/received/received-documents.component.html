@@ -56,6 +56,8 @@
                     <button type="button" class="btn-danger" data-tour="recv-reject" (click)="openReject(d)">
                       <span class="material-icons">block</span> Reject · {{ hoursLeft(d) }}h left
                     </button>
+                  } @else if (d.can_reject) {
+                    <span class="muted" style="font-size:0.72rem">{{ hoursLeft(d) }}h left to reject (approvers only)</span>
                   } @else if (d.status === 'Valid' && !d.reject_requested_at) {
                     <span class="muted" style="font-size:0.72rem">72-hour window closed</span>
                   }

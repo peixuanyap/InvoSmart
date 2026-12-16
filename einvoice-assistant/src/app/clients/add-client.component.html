@@ -109,16 +109,16 @@
               </select>
               <span class="field-hint">
                 @if (f('registrationType')?.value === 'BRN') { Business Registration No. (SSM) }
-                @else if (f('registrationType')?.value === 'NRIC') { MyKad / IC Number }
+                @else if (f('registrationType')?.value === 'NRIC') { MyKad number, 12 digits (dashes are removed) }
                 @else if (f('registrationType')?.value === 'PASSPORT') { Passport Number }
                 @else if (f('registrationType')?.value === 'ARMY') { Army / Police Number }
               </span>
             </div>
             <div class="field-group">
               <label class="field-label">ID Number @if (regRequired()) { <span class="req">*</span> }</label>
-              <input formControlName="registrationNo" type="text" (blur)="checkDuplicate()"
+              <input formControlName="registrationNo" type="text" (blur)="tidyIdNumber(); checkDuplicate()"
                      [placeholder]="f('registrationType')?.value === 'BRN' ? 'e.g. 202201034567'
-                                  : f('registrationType')?.value === 'NRIC' ? 'e.g. 901231-14-5678'
+                                  : f('registrationType')?.value === 'NRIC' ? 'e.g. 901231145678'
                                   : f('registrationType')?.value === 'PASSPORT' ? 'e.g. A12345678'
                                   : 'Enter ID number'"
                      class="field-input" [class.field-input-err]="inv('registrationNo')" [class.field-input-ok]="ok('registrationNo')">
@@ -205,7 +205,7 @@
             @if (inv('phone')) { <span class="field-hint-err">{{ err('phone') }}</span> }
           </div>
           <div class="field-group">
-            <label class="field-label">Email Address</label>
+            <label class="field-label">Email Address <span class="req">*</span></label>
             <input formControlName="email" type="email"
                    placeholder="contact@company.com"
                    class="field-input" [class.field-input-err]="inv('email')" [class.field-input-ok]="ok('email')">

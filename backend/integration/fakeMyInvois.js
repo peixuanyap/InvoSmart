@@ -47,8 +47,11 @@ export const startFakeMyInvois = async () => {
   app.use("/api", (req, res, next) => (TAXPAYERS[who(req)] ? next() : res.status(401).json({ error: "unauthorized" })));
 
   // Every TIN is "registered" except UNKNOWN_TIN, which MyInvois cannot find (ERR406's cause).
-  app.get("/api/v1.0/taxpayer/validate/:tin", (req, res) =>
-    res.status(req.params.tin.toUpperCase() === UNKNOWN_TIN ? 404 : 200).end());
+  // Like the real API, an NRIC is only matched as 12 plain digits (no dashes).
+  app.get("/api/v1.0/taxpayer/validate/:tin", (req, res) => {
+    const nricWithDashes = String(req.query.idType).toUpperCase() === "NRIC" && /\D/.test(String(req.query.idValue));
+    res.status(req.params.tin.toUpperCase() === UNKNOWN_TIN || nricWithDashes ? 404 : 200).end();
+  });
 
   app.post("/api/v1.0/documentsubmissions/", (req, res) => {
     const accepted = [];

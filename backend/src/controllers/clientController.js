@@ -9,7 +9,7 @@ import {
     restoreClientService,
 } from '../models/clientModel.js';
 import pool from '../config/db.js';
-import { generalTinFor, RESERVED_TINS } from '../services/lhdnValidation.js';
+import { generalTinFor, RESERVED_TINS, normalizeIdNumber, validateRegistration } from '../services/lhdnValidation.js';
 import { checkPostcode, POSTCODE_REQUIRED } from '../services/postcodes.js';
 import { validateTaxpayer } from '../services/lhdnService.js';
 import { askLhdnNow, tinRefusal, tinQuestion } from '../services/tinCheck.js';
@@ -154,6 +154,19 @@ export const createClient = async (req, res, next) => {
                 return handleResponse(res, 400, 'Registration type and number are required');
             }
         }
+
+        // An email is needed to send the buyer their e-Invoice; General
+        // Public has no one to send it to.
+        if (!isGeneralPublic && !String(email || '').trim()) {
+            return handleResponse(res, 400, 'Email address is required');
+        }
+
+        // 040821-10-0604 is saved and sent to LHDN as 040821100604.
+        if (registrationNo && registrationNo !== 'NA') {
+            registrationNo = normalizeIdNumber(registrationType, registrationNo);
+            const idCheck = validateRegistration(registrationType, registrationNo);
+            if (!idCheck.valid) return handleResponse(res, 400, idCheck.message);
+        }
  
         // Auto-set the general TIN that matches the category. The four codes
         // are NOT interchangeable — 010 general public, 020 foreign buyer,
@@ -203,6 +216,17 @@ export const updateClient = async (req, res, next) => {
         }
 
         if (!before) return handleResponse(res, 404, 'Client not found');
+
+        const category = req.body.category ?? before.category;
+        if (category !== 'general_public' && req.body.email !== undefined && !String(req.body.email || '').trim()) {
+            return handleResponse(res, 400, 'Email address is required');
+        }
+        if (req.body.registrationNo && req.body.registrationNo !== 'NA') {
+            const type = req.body.registrationType ?? before.registration_type;
+            req.body.registrationNo = normalizeIdNumber(type, req.body.registrationNo);
+            const idCheck = validateRegistration(type, req.body.registrationNo);
+            if (!idCheck.valid) return handleResponse(res, 400, idCheck.message);
+        }
 
         // Re-validate only when an identity field actually changed, so editing
         // a phone number does not spend an LHDN call.

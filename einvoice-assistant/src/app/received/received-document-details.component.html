@@ -227,6 +227,8 @@
 
                 @if (!showReject() && perms.canApproveInvoices()) {
                   <button type="button" class="btn btn-reject-solid full" (click)="showReject.set(true)">Reject</button>
+                } @else if (!perms.canApproveInvoices()) {
+                  <p class="window-sub">Only someone who can approve documents can reject it. Ask your admin or an approver.</p>
                 }
 
                 @if (showReject()) {

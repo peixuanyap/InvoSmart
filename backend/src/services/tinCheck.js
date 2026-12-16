@@ -10,7 +10,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { validateTaxpayer } from "./lhdnService.js";
-import { RESERVED_TINS } from "./lhdnValidation.js";
+import { RESERVED_TINS, normalizeIdNumber } from "./lhdnValidation.js";
 
 /** What LHDN is asked about: null when there is nothing to ask. */
 export const tinQuestion = ({ tin, registrationType, registrationNo }) => {
@@ -19,7 +19,7 @@ export const tinQuestion = ({ tin, registrationType, registrationNo }) => {
   return {
     tin: value,
     idType: String(registrationType || "BRN").toUpperCase(),
-    idValue: String(registrationNo).trim(),
+    idValue: normalizeIdNumber(registrationType || "BRN", registrationNo),
   };
 };
 

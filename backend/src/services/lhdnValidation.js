@@ -180,6 +180,19 @@ const BRN_OLD_RE = /^\d{4,10}-?[A-Z]$/i;
 /** Placeholder ID for an individual who provides only a TIN. */
 export const NO_ID_NUMBER = "000000000000";
 
+/**
+ * The ID number as LHDN expects it. A MyKad is often written 040821-10-0604,
+ * but LHDN's taxpayer search and the e-Invoice only match the 12 digits, so
+ * dashes and spaces are taken out of NRIC and army numbers. Other schemes
+ * are only trimmed (a legacy BRN keeps its dash, e.g. 1234567-A).
+ */
+export const normalizeIdNumber = (type, value) => {
+  const v = String(value ?? "").trim();
+  return ["NRIC", "ARMY"].includes(String(type ?? "").trim().toUpperCase())
+    ? v.replace(/[\s-]/g, "")
+    : v;
+};
+
 /** NRIC (MyKad): exactly 12 digits, YYMMDD-PB-###G. */
 const NRIC_RE = /^\d{12}$/;
 

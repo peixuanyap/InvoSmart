@@ -260,13 +260,13 @@
 .btn-view:hover { border-color: var(--slate-400); color: var(--slate-800); }
 
 /* ── COMPACT cards (standard priority) ────────────────────── */
-.approval-list-compact { gap: 1px; }
+.approval-list-compact { gap: 10px; }
 
 .approval-card-compact {
   display: flex; align-items: center; gap: 16px;
-  padding: 14px 18px;
+  padding: 18px 22px;
   background: var(--white);
-  border: 1px solid var(--slate-100);
+  border: 1px solid var(--slate-200);
   border-radius: 10px;
   transition: background 0.15s;
 }
@@ -287,9 +287,9 @@
   display: flex; align-items: center; gap: 6px; flex-shrink: 0;
 }
 
-.btn-approve-sm { padding: 5px 12px; font-size: 0.75rem; border-radius: 7px; }
-.btn-reject-sm  { padding: 4px 10px; font-size: 0.75rem; border-radius: 7px; }
-.btn-view-sm    { padding: 4px 10px; font-size: 0.75rem; border-radius: 7px; }
+.btn-approve-sm { padding: 6px 14px; font-size: 0.75rem; border-radius: 7px; }
+.btn-reject-sm  { padding: 6px 14px; font-size: 0.75rem; border-radius: 7px; }
+.btn-view-sm    { padding: 6px 14px; font-size: 0.75rem; border-radius: 7px; }
 
 /* ── Empty state ───────────────────────────────────────────── */
 .empty-state { padding: 72px 24px; gap: 10px;

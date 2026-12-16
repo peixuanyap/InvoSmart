@@ -51,7 +51,6 @@
 .auth-logo-icon { height: 56px;
   display: flex;
   margin: 0 auto 12px;
-  box-shadow: 0 8px 20px rgba(28, 32, 36, 0.28);
 }
 .auth-logo-icon .material-icons { color: var(--white); font-size: 26px; }
 
@@ -144,8 +143,7 @@
 .field-label {
   font-size: 0.78rem;
   color: var(--gray-700);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+   
 }
 
 .req { color: var(--red-500); }
@@ -275,7 +273,7 @@ input[type="password"]::-webkit-strong-password-auto-fill-button {
   justify-content: center;
   gap: 6px;
   transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
-  box-shadow: 0 4px 14px rgba(28, 32, 36, 0.35);
+  box-shadow: none;
   letter-spacing: 0.01em;
 }
 .btn-primary:hover:not(:disabled) {

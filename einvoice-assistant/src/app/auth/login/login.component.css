@@ -56,7 +56,6 @@
   height: 56px;
   display: flex;
   margin: 0 auto 14px;
-  box-shadow: 0 8px 20px rgba(28, 32, 36, 0.30);
 }
 
 .auth-logo-icon .material-icons {
@@ -136,8 +135,7 @@ form {
 .field-label {
   font-size: 0.78rem;
   color: var(--gray-700);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+   
 }
 
 /* Input wrapper with icon */
@@ -223,7 +221,7 @@ form {
   justify-content: center;
   gap: 4px;
   transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
-  box-shadow: 0 4px 14px rgba(28, 32, 36, 0.35);
+  box-shadow: none;
   letter-spacing: 0.01em;
 }
 

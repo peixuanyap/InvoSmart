@@ -430,8 +430,7 @@ button { font-family: inherit; }
 
 .auth-logo-icon {
   width: 56px;
-  background: linear-gradient(135deg, var(--ink), var(--ink));
-  border-radius: 14px;
+  background: transparent;
   align-items: center;
   justify-content: center;
 }

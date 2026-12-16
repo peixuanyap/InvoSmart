@@ -21,6 +21,7 @@
 
 // ── Scenario constants ───────────────────────────────────────────────────────
 import { malaysiaDay, lhdnIssueDateTime } from './malaysiaTime.js';
+import { normalizeIdNumber } from './lhdnValidation.js';
 
 const ADJUSTMENT_TYPES = ['02', '03', '04', '12', '13', '14'];
 const SELF_BILLED_TYPES = ['11', '12', '13', '14'];
@@ -197,7 +198,7 @@ const buildParty = (party, { includeMsic = false } = {}) => ({
     : {}),
   PartyIdentification: [
     { ID: leaf(str(party.tin) || 'NA', { schemeID: 'TIN' }) },
-    { ID: leaf(str(party.regNo) || 'NA', { schemeID: str(party.regType) || 'BRN' }) },
+    { ID: leaf(normalizeIdNumber(party.regType, str(party.regNo)) || 'NA', { schemeID: str(party.regType) || 'BRN' }) },
     { ID: leaf(str(party.sst) || 'NA', { schemeID: 'SST' }) },
     { ID: leaf(str(party.ttx) || 'NA', { schemeID: 'TTX' }) },
   ],

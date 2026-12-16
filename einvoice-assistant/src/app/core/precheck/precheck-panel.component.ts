@@ -37,6 +37,9 @@ export class PrecheckPanelComponent {
   readonly proceed = output<void>();
   readonly show = output<PrecheckFinding>();
   readonly recheck = output<void>();
+  /** The page opens the client in its own side panel (no leaving the form). */
+  readonly clientInPanel = input(false);
+  readonly editClient = output<number>();
 
   /** Findings applied or dismissed on this page since the last check. */
   private readonly applied = signal<Set<string>>(new Set());
@@ -120,7 +123,8 @@ export class PrecheckPanelComponent {
       this.applied.update((s) => new Set(s).add(f.id));
       this.record(f, 'applied');
     } else if (fix.type === 'client') {
-      this.openRoute(`/clients/${fix.clientId}/edit`);
+      if (this.clientInPanel()) this.editClient.emit(Number(fix.clientId));
+      else this.openRoute(`/clients/${fix.clientId}/edit`);
       this.record(f, 'applied');
     } else if (fix.type === 'open') {
       this.openRoute(fix.route);

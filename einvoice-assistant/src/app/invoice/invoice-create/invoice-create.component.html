@@ -1326,6 +1326,7 @@
                 [result]="precheck()" [loading]="checking()" [error]="precheckError()" [editable]="true"
                 [proceedLabel]="awaitingConfirm() ? (editMode() && !createdHere() ? 'Submit anyway' : 'Create anyway') : null"
                 (applyFix)="applyFinding($event)" (show)="showFinding($event)" (recheck)="checkInvoice()"
+                [clientInPanel]="true" (editClient)="openClientEdit($event)"
                 (proceed)="proceedAnyway()" />
             </div>
           }

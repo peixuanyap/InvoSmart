@@ -224,9 +224,9 @@ export class AddClientComponent implements OnInit {
             // LHDN rejects spaces and hyphens in phone numbers (CF401/CF403/CF410).
             // The previous pattern allowed both, so bad numbers reached submission.
             phone: ['', [Validators.required, phoneValidator]],
-            // Optional (the form shows no asterisk, and LHDN does not require it);
-            // when given it must be a valid address.
-            email: ['', emailValidator],
+            // Required: the buyer's e-Invoice is sent to it, and the
+            // pre-submission check asks for it (not for General Public).
+            email: ['', [Validators.required, emailValidator]],
             notes: [''],
             addLine1: ['', Validators.required],
             addLine2: [''],
@@ -274,6 +274,7 @@ export class AddClientComponent implements OnInit {
         // When category changes update id type default
         // Changing the ID scheme changes which format the number must match.
         this.form.get('registrationType')?.valueChanges.subscribe(() => {
+            this.tidyIdNumber();
             this.form.get('registrationNo')?.updateValueAndValidity();
         });
 
@@ -325,6 +326,7 @@ export class AddClientComponent implements OnInit {
             else if (nameCtrl?.value === 'General Public') nameCtrl?.setValue('');
             const req: Record<string, any[]> = {
                 phone: [Validators.required, phoneValidator],
+                email: [Validators.required, emailValidator],
                 addLine1: [Validators.required], city: [Validators.required],
                 state: [Validators.required], country: [Validators.required],
                 postcode: [postcodeForCountry('country')],
@@ -337,6 +339,18 @@ export class AddClientComponent implements OnInit {
         });
 
         if (this.prefill) this.applyPrefill(this.prefill);
+    }
+
+    /**
+     * LHDN matches a MyKad or army number only as plain digits, so
+     * 040821-10-0604 becomes 040821100604 when the field is left.
+     */
+    tidyIdNumber(): void {
+        const type = String(this.form.get('registrationType')?.value || '').toUpperCase();
+        const ctrl = this.form.get('registrationNo');
+        if (!ctrl || !['NRIC', 'ARMY'].includes(type)) return;
+        const tidy = String(ctrl.value ?? '').replace(/[\s-]/g, '');
+        if (tidy !== ctrl.value) ctrl.setValue(tidy);
     }
 
     /**
@@ -359,6 +373,7 @@ export class AddClientComponent implements OnInit {
     }
 
     submit() {
+        this.tidyIdNumber();
         this.form.markAllAsTouched();
         if (this.form.invalid) {
             // Say why nothing happened, and bring the first problem into view.

@@ -826,3 +826,13 @@
 .reject-tech p { margin: 8px 0 0; font-size: 0.78rem; color: #50575E; word-break: break-word; }
 /* An item cell left empty or wrong after Create is pressed */
 .items-table .tbl-input.ng-invalid.ng-touched { border-color: #dc2626; }
+
+/* Edit client side panel (same as on the invoice form) */
+.cl-backdrop { position: fixed; inset: 0; z-index: 1000; background: rgba(17, 24, 39, 0.4); }
+.cl-panel {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 1001;
+  width: min(760px, 100vw); overflow-y: auto;
+  background: #FAFAFA; box-shadow: -16px 0 40px rgba(17, 24, 39, 0.18);
+  animation: cl-in 0.18s ease-out;
+}
+@keyframes cl-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }

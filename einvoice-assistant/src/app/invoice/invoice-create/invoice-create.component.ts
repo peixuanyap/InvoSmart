@@ -891,8 +891,8 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   clientPanelEditId = signal<number | null>(null);
 
   /** "Edit client": the same panel, on this invoice, so nothing typed here is lost. */
-  openClientEdit() {
-    const id = Number(this.form.get('clientId')?.value);
+  openClientEdit(clientId?: number) {
+    const id = Number(clientId || this.form.get('clientId')?.value);
     if (!id) return;
     this.clientPrefill.set(null);
     this.clientPanelEditId.set(id);
@@ -914,6 +914,8 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     this.unmatchedName.set('');
     // Reload the list and link the new client to this invoice.
     this.loadClients(c.id);
+    // Fixed from the pre-submission check: check again with the new details.
+    if (this.precheck()) setTimeout(() => this.checkInvoice(), 300);
   }
 
   /** What the receipt says about the counterparty, in the Add Client form's terms. */

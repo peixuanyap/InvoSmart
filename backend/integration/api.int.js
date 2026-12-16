@@ -543,6 +543,22 @@ describe("14. A buyer TIN LHDN cannot find", () => {
     assert.equal(bad.status, 400);
     assert.equal((await q(`SELECT tin FROM clients WHERE id = $1`, [ids.badClient]))[0].tin, "C44444444440");
   });
+  it("an NRIC typed with dashes is checked and saved as 12 digits; an email is required", async () => {
+    const body = {
+      ...clientBody("Ali Bin Abu", "IG51795819080", "040821-10-0604"),
+      category: "individual", registrationType: "NRIC",
+    };
+    const noEmail = await call("POST", "/clients", tok.ownerA, { ...body, email: "" });
+    assert.equal(noEmail.status, 400);
+    assert.match(noEmail.body.message, /Email address is required/);
+    const r = await call("POST", "/clients", tok.ownerA, body);
+    assert.equal(r.status, 201);
+    assert.equal((await q(`SELECT registration_no FROM clients WHERE id = $1`, [idOf(r)]))[0].registration_no, "040821100604");
+    const bad = await call("POST", "/clients", tok.ownerA, { ...body, registrationNo: "0408211006" });
+    assert.equal(bad.status, 400);
+    assert.match(bad.body.message, /NRIC must be exactly 12 digits/);
+    await q(`DELETE FROM clients WHERE id = $1`, [idOf(r)]);
+  });
   it("the pre-submission check stops the invoice, and nothing is sent to LHDN", async () => {
     // A TIN that LHDN stopped recognising after the client was saved.
     await q(`UPDATE clients SET tin = $1, tin_validated = false, tin_validation_message = 'TIN not found' WHERE id = $2`, [UNKNOWN_TIN, ids.badClient]);

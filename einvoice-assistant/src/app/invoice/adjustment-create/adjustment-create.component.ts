@@ -20,6 +20,7 @@ import { InvoiceService, LhdnWindow } from '../../core/services/invoice.service'
 import { ItemSuggestion, SuggestionsService } from '../../core/services/suggestions.service';
 import { AiService, ClassificationSuggestion } from '../../core/services/ai.service';
 import { PrecheckPanelComponent } from '../../core/precheck/precheck-panel.component';
+import { AddClientComponent } from '../../clients/add-client.component';
 import { PrecheckFinding, PrecheckResult, PrecheckService } from '../../core/precheck/precheck.service';
 import { AuthService } from '../../core/services/auth.service';
 import { calcInvoice, calcLine, rateForType } from '../../core/einvoice/invoice-calc';
@@ -154,7 +155,7 @@ interface InvoiceSearchResult {
 @Component({
   selector: 'app-adjustment-create',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterModule, PrecheckPanelComponent, LhdnHelpComponent],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterModule, PrecheckPanelComponent, LhdnHelpComponent, AddClientComponent],
   templateUrl: './adjustment-create.component.html',
   styleUrls: ['./adjustment-create.component.css'],
 })
@@ -1027,6 +1028,16 @@ export class AdjustmentCreateComponent implements OnInit {
   readonly precheckSections = { billing: 'Original invoice', general: 'Document info', items: 'Items', payment: 'Refund payment' };
 
   /** Saves the note as a draft, then runs the check on it (and sends it when clean, if asked). */
+  // ── Edit the buyer from the pre-submission check ──────────────
+  // Opens the same side panel as Clients, so the note being written stays here.
+  clientPanelEditId = signal<number | null>(null);
+  openClientEdit(id: number) { if (id) this.clientPanelEditId.set(id); }
+  closeClientPanel() { this.clientPanelEditId.set(null); }
+  onClientSaved() {
+    this.closeClientPanel();
+    if (this.precheck()) setTimeout(() => this.checkNote(), 300);
+  }
+
   checkNote(andSend = false) {
     if (!this.form.get('origInvoiceId')?.value && !this.editMode()) {
       this.error.set('Choose the invoice this document adjusts, under Original invoice, then check again.');

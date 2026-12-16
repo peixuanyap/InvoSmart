@@ -745,6 +745,7 @@
               [sectionNames]="precheckSections"
               [proceedLabel]="awaitingConfirm() ? 'Submit anyway' : null"
               (applyFix)="applyFinding($event)" (show)="showFinding($event)" (recheck)="checkNote()"
+              [clientInPanel]="true" (editClient)="openClientEdit($event)"
               (proceed)="proceedAnyway()" />
           </div>
         }
@@ -817,4 +818,16 @@
       </div>
     }
   </div>
+}
+
+<!-- ══ EDIT CLIENT — side panel over the note ═════════════════ -->
+@if (clientPanelEditId()) {
+  <div class="cl-backdrop" (click)="closeClientPanel()"></div>
+  <aside class="cl-panel" role="dialog" aria-modal="true" aria-label="Edit client">
+    <app-add-client
+      [embedded]="true"
+      [editClientId]="clientPanelEditId()"
+      (saved)="onClientSaved()"
+      (cancelled)="closeClientPanel()" />
+  </aside>
 }
