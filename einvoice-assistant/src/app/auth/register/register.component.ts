@@ -7,19 +7,12 @@ import { PermissionsService } from '../../core/services/permissions.service';
 import { PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { LhdnLookupService } from '../../core/services/lhdn-lookup.service';
+import { passwordChecks, passwordStrength } from '../../core/validators/password-rules';
 import {
     notBlank, tinValidator, registrationValidator, sstValidator, phoneValidator,
     emailValidator, msicValidator, postcodeValidator, errorMessageOf,
 } from '../../core/validators/lhdn.validators';
 
-function passwordStrength(control: AbstractControl): ValidationErrors | null {
-    const v = control.value as string;
-    if (!v) return null;
-
-    const regex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).{8,}$/;
-
-    return regex.test(v) ? null : { weakPassword: true};
-}
 
 function passwordMatch(group: AbstractControl): ValidationErrors | null {
     const pw = group.get('password')?.value;
@@ -366,11 +359,11 @@ export class RegisterComponent implements OnInit {
     
     // Password strength hints
     get pwValue() { return this.f1('password')?.value || ''; }
-    get pwHasUpper() { return /[A-Z]/.test(this.pwValue); }
-    get pwHasLower() { return /[a-z]/.test(this.pwValue); }
-    get pwHasNumber() { return /\d/.test(this.pwValue); }
-    get pwHasSpecial() { return /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(this.pwValue); }
-    get pwLongEnough() { return this.pwValue.length >= 8; }
+    get pwHasUpper() { return passwordChecks(this.pwValue).upper; }
+    get pwHasLower() { return passwordChecks(this.pwValue).lower; }
+    get pwHasNumber() { return passwordChecks(this.pwValue).number; }
+    get pwHasSpecial() { return passwordChecks(this.pwValue).special; }
+    get pwLongEnough() { return passwordChecks(this.pwValue).longEnough; }
 
     // Called when user clicks "Verify email" link from the not-verified banner.
     // Resends the OTP automatically so the user lands on a fresh OTP page.

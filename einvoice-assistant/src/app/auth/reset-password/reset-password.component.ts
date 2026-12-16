@@ -6,15 +6,8 @@ import {
 } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { passwordChecks, passwordStrength } from '../../core/validators/password-rules';
 
-function passwordStrength(control: AbstractControl): ValidationErrors | null {
-    const v = control.value as string;
-    if (!v) return null;
-
-    const regex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).{8,}$/;
-
-    return regex.test(v) ? null : { weakPassword: true}; 
-}
 
 function passwordMatch(group: AbstractControl): ValidationErrors | null {
     const pw = group.get('newPassword')?.value;
@@ -98,11 +91,11 @@ export class ResetPasswordComponent implements OnInit {
     }
 
     get pwVal() { return this.form.get('newPassword')?.value || ''; }
-    get pwHasUpper() { return /[A-Z]/.test(this.pwVal); }
-    get pwHasLower() { return /[a-z]/.test(this.pwVal); }
-    get pwHasNumber() { return /\d/.test(this.pwVal); }
-    get pwHasSpecial() { return /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(this.pwVal); }
-    get pwLongEnough() { return this.pwVal.length >= 8; }
+    get pwHasUpper() { return passwordChecks(this.pwVal).upper; }
+    get pwHasLower() { return passwordChecks(this.pwVal).lower; }
+    get pwHasNumber() { return passwordChecks(this.pwVal).number; }
+    get pwHasSpecial() { return passwordChecks(this.pwVal).special; }
+    get pwLongEnough() { return passwordChecks(this.pwVal).longEnough; }
     
     f(n: string) { 
         return this.form.get(n); 

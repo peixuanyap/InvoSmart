@@ -757,12 +757,9 @@ export class AdjustmentCreateComponent implements OnInit {
   }
 
   private codeHint(res: ClassificationSuggestion): string {
-    if (res.source === 'llm') {
-      const was = res.classifier && res.classifier.code !== res.code ? ` The classifier said ${res.classifier.code}.` : '';
-      return `AI (LLM) chose ${res.code}: ${res.reason.replace(/^LLM:\s*/, '')}.${was}`;
-    }
-    const why = res.reason ? ` (${res.reason})` : '';
-    return `Suggested ${res.code}, ${Math.round(res.confidence)}% confident${why}`;
+    // Just the code and how sure it is; the matching rule or model detail is not for the user.
+    const pct = Math.round(Number(res.confidence) || 0);
+    return pct > 0 ? `Suggested ${res.code}, ${pct}% confident` : `Suggested ${res.code} by AI`;
   }
 
   // ── Attachments (as on the invoice form) ──────────────────────────

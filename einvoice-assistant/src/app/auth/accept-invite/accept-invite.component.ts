@@ -4,15 +4,8 @@ import { ReactiveFormsModule, FormBuilder, Validators, AbstractControl, Validati
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { PermissionsService } from '../../core/services/permissions.service';
+import { passwordChecks, passwordStrength } from '../../core/validators/password-rules';
  
-function passwordStrength(control: AbstractControl): ValidationErrors | null {
-    const v = control.value as string;
-    if (!v) return null;
-
-    const regex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).{8,}$/;
-
-    return regex.test(v) ? null : { weakPassword: true};
-}
 
 function passwordMatch(group: AbstractControl): ValidationErrors | null {
     const pw = group.get('password')?.value;
@@ -126,11 +119,11 @@ export class AcceptInviteComponent implements OnInit {
     }
     
     get pwValue() { return this.form.get('password')?.value || ''; }
-    get pwHasUpper() { return /[A-Z]/.test(this.pwValue); }
-    get pwHasLower() { return /[a-z]/.test(this.pwValue); }
-    get pwHasNumber() { return /\d/.test(this.pwValue); }
-    get pwHasSpecial() { return /[!@#$%^&*()\-_=+]/.test(this.pwValue); }
-    get pwLongEnough() { return this.pwValue.length >= 8; }
+    get pwHasUpper() { return passwordChecks(this.pwValue).upper; }
+    get pwHasLower() { return passwordChecks(this.pwValue).lower; }
+    get pwHasNumber() { return passwordChecks(this.pwValue).number; }
+    get pwHasSpecial() { return passwordChecks(this.pwValue).special; }
+    get pwLongEnough() { return passwordChecks(this.pwValue).longEnough; }
     
     f(n: string) { 
         return this.form.get(n); 

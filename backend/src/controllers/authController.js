@@ -48,7 +48,9 @@ const handleResponse = (res, statusCode, message, data = null) => {
   });
 };
 
-const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).{8,}$/;
+// Any symbol counts as special (not a letter, digit or space), the same rule
+// the sign-up, invite and reset pages tick against.
+const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,}$/;
 const validatePassword = (password) => {
   if (!password || password.length < 8) {
     return 'Password must be at least 8 characters long';
