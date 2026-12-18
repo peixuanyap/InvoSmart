@@ -79,6 +79,13 @@
           </ol>
           <div class="qr-code">
             @if (qrImage()) { <img [src]="qrImage()" alt="QR code linking your phone to this page" width="240" height="240"> }
+            @else if (qrDrawFailed()) {
+              <div class="qr-fallback">
+                <p>The code could not be shown. Open this link on your phone instead:</p>
+                <a [href]="qrLink()" target="_blank" rel="noopener">{{ qrLink() }}</a>
+                <button type="button" class="btn-back" (click)="drawQr()">Try again</button>
+              </div>
+            }
           </div>
           <div class="qr-live"><span class="qr-dot"></span> Waiting for the photo…</div>
           @if (qrLocalOnly()) {
@@ -609,7 +616,6 @@
             @if (isSelfBilled()) {
               <div class="sb-box">
                 <div class="sb-head">
-                  <span class="material-icons">swap_horiz</span>
                   <span><strong>Self-billed invoice.</strong> The seller below is the supplier; your company is the buyer and submits it to MyInvois.</span>
                 </div>
                 <div class="field-group" style="margin:0">

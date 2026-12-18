@@ -757,6 +757,9 @@ select option[value="__add__"] {
   display: flex; align-items: center; justify-content: center;
   border: 1px solid #E2E1DC; border-radius: 14px; background: #fff;
 }
+.qr-fallback { padding: 16px; text-align: center; font-size: 13px; color: #3F4449; line-height: 1.5; }
+.qr-fallback p { margin: 0 0 8px; }
+.qr-fallback a { display: block; word-break: break-all; color: var(--ink); font-weight: 600; margin-bottom: 12px; }
 .qr-code img { display: block; width: 240px; height: 240px; image-rendering: pixelated; }
 .qr-live { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 14px 0 4px; font-size: 14px; color: var(--ink-hover); font-weight: 600; }
 .qr-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); animation: qr-pulse 1.4s ease-in-out infinite; }

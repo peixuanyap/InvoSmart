@@ -27,6 +27,7 @@ import { PrecheckFinding, PrecheckResult, PrecheckService } from '../../core/pre
 import { TourService } from '../../core/tour/tour.service';
 import { AddClientComponent, ClientPrefill } from '../../clients/add-client.component';
 import SELF_BILLED_REASONS from '../../core/lhdn/self-billed-reasons.json';
+import { toDataURL as qrDataUrl } from 'qrcode';
 
 // ── Types ──────────────────────────────────────────────────────────
 interface Client {
@@ -153,6 +154,8 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   qrOpen = signal(false);
   qrState = signal<'creating' | 'waiting' | 'receiving' | 'expired' | 'error'>('creating');
   qrImage = signal('');
+  /** True when the code could not be drawn; the phone link is shown instead. */
+  qrDrawFailed = signal(false);
   qrLink = signal('');
   qrError = signal('');
   /** A phone cannot open "localhost", so the code only works through a tunnel or a real address. */
@@ -1327,6 +1330,7 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     this.qrOpen.set(true);
     this.qrState.set('creating');
     this.qrImage.set('');
+    this.qrDrawFailed.set(false);
     this.qrError.set('');
     this.qrLocalOnly.set(['localhost', '127.0.0.1', '::1', '[::1]'].includes(window.location.hostname));
     this.captureSvc.createSession().subscribe({
@@ -1334,10 +1338,7 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
         this.qrToken = s.token;
         const link = this.captureSvc.phoneUrl(s.token);
         this.qrLink.set(link);
-        try {
-          const { toDataURL } = await import('qrcode');
-          this.qrImage.set(await toDataURL(link, { margin: 1, width: 240, errorCorrectionLevel: 'M' }));
-        } catch { /* the link below the code still works */ }
+        await this.drawQr();
         this.qrState.set('waiting');
         this.qrTimer = setInterval(() => this.pollQr(), 2000);
       },
@@ -1346,6 +1347,18 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
         this.qrError.set(e?.error?.message || 'Could not create a phone link. Is the backend running?');
       },
     });
+  }
+
+  /** Draws the QR code for the phone link; on failure the dialog shows the link itself. */
+  async drawQr() {
+    this.qrDrawFailed.set(false);
+    try {
+      this.qrImage.set(await qrDataUrl(this.qrLink(), { margin: 1, width: 240, errorCorrectionLevel: 'M' }));
+    } catch (e) {
+      console.error('QR code could not be drawn', e);
+      this.qrImage.set('');
+      this.qrDrawFailed.set(true);
+    }
   }
 
   private pollQr() {
