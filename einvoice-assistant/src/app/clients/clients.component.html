@@ -238,8 +238,8 @@
      VIEW CLIENT MODAL — read-only, full detail
 ════════════════════════════════════════════════════════════ -->
 @if (showView() && viewingClient()) {
-  <div class="modal-backdrop" (click)="closeView()" style="align-items: anchor-center;">
-    <div class="modal modal-wide" (click)="$event.stopPropagation()">
+  <div class="ui-backdrop" (click)="closeView()">
+    <div class="ui-dialog ui-dialog-xl" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
  
       <!-- Header -->
       <div class="view-modal-hero">
@@ -248,33 +248,28 @@
             {{ initials(viewingClient()!.name) }}
           </div>
           <div>
-            <h2 class="modal-title">{{ viewingClient()!.name }}</h2>
+            <h2 class="ui-dialog-title">{{ viewingClient()!.name }}</h2>
             <div class="view-hero-meta">
               <span class="category-badge cat-{{ viewingClient()!.category }}">
                 {{ categoryLabel(viewingClient()!.category) }}
               </span>
               <span class="view-invoice-count">
-                <span class="material-icons" style="font-size:13px">receipt_long</span>
                 {{ viewingClient()!.total_invoices }} invoices
               </span>
             </div>
           </div>
         </div>
         <div class="view-header-actions">
-          <button type="button" class="btn-edit-inline" (click)="openEditFromView()">
-            <span class="material-icons" style="font-size:14px">edit</span> Edit
+          <button type="button" class="ui-btn ui-btn-secondary" (click)="openEditFromView()"> Edit
           </button>
-          <button type="button" class="btn-remove-inline"
-                  (click)="openRemove(viewingClient()!, $event)">
-            <span class="material-icons" style="font-size:14px">person_remove</span> Remove
+          <button type="button" class="ui-btn ui-btn-secondary"
+                  (click)="openRemove(viewingClient()!, $event)"> Remove
           </button>
-          <button class="modal-close" (click)="closeView()">
-            <span class="material-icons">close</span>
-          </button>
+          <button type="button" class="ui-btn ui-btn-secondary" (click)="closeView()">Close</button>
         </div>
       </div>
  
-      <div class="modal-body">
+      <div class="ui-dialog-body">
 
         @if (viewLoading()) {
           <div class="view-loading">Loading full details…</div>
@@ -295,9 +290,6 @@
             @let ts = tinStatus(viewingClient());
             @if (ts !== 'none') {
               <div class="tin-check" [class.tin-check-ok]="ts === 'ok'" [class.tin-check-bad]="ts === 'bad'">
-                <span class="material-icons tin-check-icon">
-                  {{ ts === 'ok' ? 'verified' : ts === 'bad' ? 'error' : ts === 'general' ? 'public' : 'help_outline' }}
-                </span>
                 <div class="tin-check-body">
                   <div class="tin-check-title">
                     @switch (ts) {
@@ -323,8 +315,7 @@
                   </div>
                   @if (tinCheckError()) { <div class="tin-check-err">{{ tinCheckError() }}</div> }
                   @if (ts !== 'general') {
-                    <button type="button" class="tin-check-btn" (click)="checkTin(viewingClient()!)" [disabled]="checkingTin()">
-                      <span class="material-icons">sync</span>{{ checkingTin() ? 'Checking…' : 'Check now' }}
+                    <button type="button" class="tin-check-btn" (click)="checkTin(viewingClient()!)" [disabled]="checkingTin()">{{ checkingTin() ? 'Checking…' : 'Check now' }}
                     </button>
                   }
                 </div>
@@ -397,24 +388,20 @@
 
             @if (viewingClient()!.phone) {
               <div class="view-contact-row">
-                <span class="material-icons view-contact-icon">phone</span>
                 <a [href]="'tel:' + viewingClient()!.phone" class="view-link">{{ viewingClient()!.phone }}</a>
               </div>
             } @else {
               <div class="view-contact-row">
-                <span class="material-icons view-contact-icon">phone</span>
                 <span class="view-value-empty">—</span>
               </div>
             }
 
             @if (viewingClient()!.email) {
               <div class="view-contact-row">
-                <span class="material-icons view-contact-icon">mail_outline</span>
                 <a [href]="'mailto:' + viewingClient()!.email" class="view-link">{{ viewingClient()!.email }}</a>
               </div>
             } @else {
               <div class="view-contact-row">
-                <span class="material-icons view-contact-icon">mail_outline</span>
                 <span class="view-value-empty">—</span>
               </div>
             }
@@ -433,7 +420,6 @@
         <!-- Stats footer — hidden by CSS, kept for data binding -->
         <div class="view-stats-footer">
           <div class="view-stat">
-            <span class="material-icons" style="font-size:15px;color:var(--ink)">receipt_long</span>
             <strong>{{ viewingClient()!.total_invoices }}</strong> total invoices
           </div>
         </div>
@@ -459,34 +445,18 @@
 
 <!-- ══ CONFIRM REMOVE MODAL ════════════════════════════════════-->
 @if (confirmState(); as state) {
-  <div class="modal-backdrop confirm-backdrop" (click)="closeConfirm()">
-    <div class="confirm-modal" (click)="$event.stopPropagation()">
- 
-      <div class="confirm-icon-wrap"
-          [class.confirm-icon-danger]="state.confirmLabel === 'Remove'"
-          [class.confirm-icon-restore]="state.confirmLabel === 'Restore'">
-        <span class="material-icons">
-          {{ state.confirmLabel === 'Restore' ? 'restore' : 'person_remove' }}
-        </span>
-      </div>
- 
-      <h3 class="confirm-title">{{ state.title }}</h3>
-      <p class="confirm-message">{{ state.message }}</p>
-      <p class="confirm-detail">{{ state.detail }}</p>
- 
-      <div class="confirm-actions">
-        <button class="btn-confirm-cancel" (click)="closeConfirm()" [disabled]="confirmBusy()">
-          Cancel
-        </button>
-        <button class="btn-confirm-action"
-          [class.btn-confirm-danger]="state.confirmLabel === 'Remove'"
-          [class.btn-confirm-restore]="state.confirmLabel === 'Restore'"
-          [disabled]="confirmBusy()" (click)="runConfirm()">
-          @if (confirmBusy()) { <span class="btn-spinner-sm"></span> }
+  <div class="ui-backdrop" (click)="closeConfirm()">
+    <div class="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="cl-confirm-title" (click)="$event.stopPropagation()">
+      <h2 class="ui-dialog-title" id="cl-confirm-title">{{ state.title }}</h2>
+      <p class="ui-dialog-text">{{ state.message }}</p>
+      @if (state.detail) { <p class="ui-dialog-text">{{ state.detail }}</p> }
+      <div class="ui-dialog-actions">
+        <button type="button" class="ui-btn ui-btn-secondary" (click)="closeConfirm()" [disabled]="confirmBusy()">Cancel</button>
+        <button type="button" class="ui-btn ui-btn-primary" [disabled]="confirmBusy()" (click)="runConfirm()">
+          @if (confirmBusy()) { <span class="ui-spinner"></span> }
           {{ state.confirmLabel }}
         </button>
       </div>
- 
     </div>
   </div>
 }

@@ -60,16 +60,13 @@
 
 <!-- ══ CAMERA CAPTURE — QR code for the phone (computers only) ═══ -->
 @if (qrOpen()) {
-  <div class="qr-backdrop" (click)="closeQr()">
-    <div class="qr-dialog" role="dialog" aria-modal="true" aria-labelledby="qr-title" (click)="$event.stopPropagation()">
-      <button type="button" class="qr-close" aria-label="Close" (click)="closeQr()">
-        <span class="material-icons">close</span>
-      </button>
-      <h2 id="qr-title" class="qr-title">Take the photo with your phone</h2>
+  <div class="ui-backdrop" (click)="closeQr()">
+    <div class="ui-dialog qr-dialog" role="dialog" aria-modal="true" aria-labelledby="qr-title" (click)="$event.stopPropagation()">
+      <h2 id="qr-title" class="ui-dialog-title">Take the photo with your phone</h2>
 
       @switch (qrState()) {
         @case ('creating') {
-          <div class="qr-wait"><span class="material-icons spin">autorenew</span> Creating a code…</div>
+          <div class="qr-wait"><span class="ui-spinner"></span> Creating a code…</div>
         }
         @case ('waiting') {
           <ol class="qr-steps">
@@ -83,14 +80,13 @@
               <div class="qr-fallback">
                 <p>The code could not be shown. Open this link on your phone instead:</p>
                 <a [href]="qrLink()" target="_blank" rel="noopener">{{ qrLink() }}</a>
-                <button type="button" class="btn-back" (click)="drawQr()">Try again</button>
+                <button type="button" class="ui-btn ui-btn-secondary" (click)="drawQr()">Try again</button>
               </div>
             }
           </div>
           <div class="qr-live"><span class="qr-dot"></span> Waiting for the photo…</div>
           @if (qrLocalOnly()) {
             <div class="qr-note">
-              <span class="material-icons">info</span>
               <div>
                 This page is open on <strong>localhost</strong>, which your phone can't reach. To test with a phone,
                 open the app through a tunnel address (e.g. cloudflared) and scan again.
@@ -101,26 +97,25 @@
           <p class="qr-small">The code works once and expires after 10 minutes.</p>
         }
         @case ('receiving') {
-          <div class="qr-wait"><span class="material-icons spin">autorenew</span> Photo received — opening it…</div>
+          <div class="qr-wait"><span class="ui-spinner"></span> Photo received — opening it…</div>
         }
         @case ('expired') {
           <div class="qr-wait qr-wait-col">
-            <span class="material-icons" style="color:#d97706;font-size:32px">timer_off</span>
             This code has expired.
-            <button type="button" class="btn-choose-file" (click)="openQr()">Show a new code</button>
+            <button type="button" class="ui-btn ui-btn-secondary" (click)="openQr()">Show a new code</button>
           </div>
         }
         @default {
           <div class="qr-wait qr-wait-col">
-            <span class="material-icons" style="color:#dc2626;font-size:32px">error_outline</span>
             {{ qrError() }}
-            <button type="button" class="btn-choose-file" (click)="openQr()">Try again</button>
+            <button type="button" class="ui-btn ui-btn-secondary" (click)="openQr()">Try again</button>
           </div>
         }
       }
 
-      <div class="qr-actions">
-        <button type="button" class="btn-back" (click)="qrUseFile()">Upload a file from this computer instead</button>
+      <div class="ui-dialog-actions">
+        <button type="button" class="ui-btn ui-btn-secondary" (click)="closeQr()">Cancel</button>
+        <button type="button" class="ui-btn ui-btn-secondary" (click)="qrUseFile()">Upload a file instead</button>
       </div>
     </div>
   </div>
@@ -230,7 +225,7 @@
           </div>
         } @else if (extractError()) {
           <div class="extract-waiting">
-            <span class="material-icons" style="font-size:28px;color:#dc2626">error_outline</span>
+            <span class="material-icons" style="font-size:28px;color:#B31919">error_outline</span>
             <div class="extract-wait-title">Couldn't read this document</div>
             <div class="extract-wait-sub">{{ extractError() }}</div>
             <button type="button" class="btn-choose-file" (click)="chooseMethod('manual')">Enter details manually</button>

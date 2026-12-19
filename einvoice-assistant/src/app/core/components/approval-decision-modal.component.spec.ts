@@ -18,7 +18,7 @@ describe('ApprovalDecisionModalComponent', () => {
   it('a rejection needs a reason, and sends it', () => {
     const fixture = setup('reject');
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.textContent).toContain('Reject invoice?');
+    expect(el.textContent).toContain('Reject invoice INV-202612-0003?');
     expect(el.textContent).toContain('INV-202612-0003');
     expect(el.textContent).toContain('RM 3,024.00');
     const btn = el.querySelector('.btn-confirm-reject') as HTMLButtonElement;
@@ -37,7 +37,7 @@ describe('ApprovalDecisionModalComponent', () => {
   it('approving asks for nothing more', () => {
     const fixture = setup('approve');
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.textContent).toContain('Approve invoice?');
+    expect(el.textContent).toContain('Approve invoice INV-202612-0003?');
     expect(el.querySelector('textarea')).toBeNull();
     let sent: string | undefined;
     fixture.componentInstance.confirmed.subscribe((r) => (sent = r));

@@ -293,7 +293,7 @@ a.nav-item {
 }
 .sidebar-logout:hover {
   background: #fef2f2;
-  color: #ef4444;
+  color: #B31919;
 }
 .sidebar-logout .material-icons {
   font-size: 18px;
@@ -360,7 +360,7 @@ a.nav-item {
   border-radius: 10px;
   padding: 0 14px;
   height: 36px;
-  width: 240px;
+  width: 370px;
   transition: border-color 0.2s;
 }
 .topbar-search:focus-within {
@@ -411,7 +411,7 @@ a.nav-item {
   right: 6px;
   width: 8px;
   height: 8px;
-  background: #ef4444;
+  background: #B31919;
   border-radius: 50%;
   border: 2px solid white;
 }
@@ -496,7 +496,7 @@ a.nav-item {
   background: var(--white);
   color: var(--slate-600);
   border: 1.5px solid var(--slate-200);
-  border-radius: 22px;
+  border-radius: 6px;
   font-size: 0.875rem;
   font-weight: 600;
 }
@@ -513,15 +513,15 @@ a.nav-item {
   background: var(--red);
   color: var(--white);
   border: none;
-  border-radius: 22px;
+  border-radius: 6px;
   font-size: 0.875rem;
-  font-weight: 700;
+  font-weight: 600;
   font-family: inherit;
   cursor: pointer;
   transition: background 0.15s;
 }
 .btn-confirm-logout:hover {
-  background: #dc2626;
+  background: #B31919;
 }
 .btn-confirm-logout .material-icons {
   font-size: 16px;
@@ -615,7 +615,7 @@ a.nav-item {
   position: absolute; top: 2px; right: 2px;
   min-width: 16px; height: 16px; padding: 0 4px;
   display: flex; align-items: center; justify-content: center;
-  background: #DC2626; color: #fff;
+  background: #B31919; color: #fff;
   font-size: 10px; font-weight: 700; line-height: 1;
   border-radius: 8px;
   border: 2px solid #fff;
@@ -650,7 +650,7 @@ a.nav-item {
   padding: 28px 16px; text-align: center;
   font-size: 13px; color: #6C767F;
 }
-.notif-state.notif-err { color: #B91C1C; }
+.notif-state.notif-err { color: #991B1B; }
 .notif-empty-ico { display: block; margin: 0 auto 6px; font-size: 32px !important; color: #D8D7D4; }
 
 .notif-list { max-height: 400px; overflow-y: auto; }
@@ -670,7 +670,7 @@ a.nav-item {
 .sev-info    { color: var(--ink); }
 .sev-success { color: #16A34A; }
 .sev-warning { color: #D97706; }
-.sev-error   { color: #DC2626; }
+.sev-error   { color: #B31919; }
 
 .notif-body { flex: 1; min-width: 0; }
 .notif-item-title { font-size: 13px; font-weight: 600; color: #111827; line-height: 1.35; }
@@ -773,7 +773,7 @@ a.nav-item {
 .sidebar-user-name  { color: var(--ink); }
 .sidebar-user-email { color: #6C737A; }
 .sidebar-logout { color: #8F959A; }
-.sidebar-logout:hover { background: #FEF2F2; color: #B91C1C; }
+.sidebar-logout:hover { background: #FEF2F2; color: #991B1B; }
 
 /* Phones: the drawer casts its shadow only while open, so no grey edge
    shows at the left of the screen when it is closed. */

@@ -13,7 +13,7 @@
   --gray-500:#6C767F;
   --gray-700:#3F4449;
   --gray-900:#111827;
-  --red:     #dc2626;
+  --red:     #B31919;
   --red-l:   #fef2f2;
 }
 
@@ -29,7 +29,7 @@
 .back-link:hover { color: #111827; }
 .back-link .material-icons { font-size: 17px; }
 .back-btn {
-  background: none; border: none; border-radius: 8px;
+  background: none; border: none; border-radius: 6px;
   width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
   cursor: pointer; color: var(--gray-500); transition: all 0.15s; margin-top: 3px;
 }
@@ -40,7 +40,7 @@
 
 /* ── Error ── */
 .banner-error {
-  background: var(--red-l); border: 1px solid #fecaca;
+  background: var(--red-l); border: 1px solid #E6B8B8;
   color: var(--red); border-radius: 8px;
   padding: 10px 14px; font-size: 0.82rem; margin-bottom: 16px;
 }
@@ -133,12 +133,11 @@
 .btn-save {
   height: 44px;
   font-size: 0.9rem;
-  box-shadow: 0 4px 12px rgba(28, 32, 36, 0.3);
 }
 
 .btn-cancel {
   height: 44px; padding: 0 22px;
-  background: var(--white); border-radius: 10px;
+  background: var(--white); border-radius: 6px;
   font-size: 0.9rem; transition: background 0.15s;
 }
 .btn-cancel:hover { background: var(--gray-50); }
@@ -212,7 +211,7 @@
   margin-top: 4px;
   font-size: 11.5px;
   line-height: 1.4;
-  color: var(--red, #DC2626);
+  color: var(--red, #B31919);
 }
 /* ── Embedded in Create Invoice (side panel) ── */
 .page-wrap.embedded { padding: 0; }
@@ -266,4 +265,4 @@
 .page-wrap.embedded .form-card:first-child { border-top: none; padding-top: 6px; }
 .page-wrap.embedded .card-title { font-size: 0.95rem; font-weight: 600; margin-bottom: 6px; }
 .page-wrap.embedded .action-row { background: rgba(255, 255, 255, 0.97); flex-wrap: wrap; }
-.action-error { flex-basis: 100%; margin: 0 0 4px; font-size: 0.82rem; line-height: 1.5; color: var(--red, #dc2626); }
+.action-error { flex-basis: 100%; margin: 0 0 4px; font-size: 0.82rem; line-height: 1.5; color: var(--red, #B31919); }

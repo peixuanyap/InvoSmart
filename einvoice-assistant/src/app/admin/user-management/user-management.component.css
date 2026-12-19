@@ -4,7 +4,7 @@
   --purple: #2C3237;
   --amber: #d97706;
   --green: #16a34a;
-  --red: #dc2626;
+  --red: #B31919;
   --gray-50: #FAFAFA;
   --gray-100: #F5F5F4;
   --gray-200: #E9E9E7;
@@ -51,7 +51,7 @@
 }
 .banner-error {
   background: #fef2f2;
-  border: 1px solid #fecaca;
+  border: 1px solid #E6B8B8;
   color: var(--red);
 }
 
@@ -130,10 +130,10 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  background: linear-gradient(135deg, var(--ink), var(--ink));
+  background: var(--ink);
   color: var(--white);
   border: none;
-  border-radius: 8px;
+  border-radius: 6px;
   padding: 9px 18px;
   font-size: 0.875rem;
   font-weight: 600;
@@ -271,7 +271,7 @@
   color: #92400e;
 }
 .badge-expired {
-  background: #fee2e2;
+  background: #FDF3F3;
   color: #991b1b;
 }
 
@@ -494,7 +494,7 @@
   padding: 0 24px;
   height: 46px;
   background: white;
-  border-radius: 10px;
+  border-radius: 6px;
   font-size: 0.9rem;
   transition: background 0.15s;
 }
@@ -545,12 +545,12 @@
   background: #E6EDF0;
 }
 .btn-remove {
-  background: #fee2e2;
-  color: #dc2626;
-  border: 1px solid #fecaca;
+  background: #FDF3F3;
+  color: #B31919;
+  border: 1px solid #E6B8B8;
 }
 .btn-remove:hover {
-  background: #fee2e2;
+  background: #FDF3F3;
   opacity: 0.85;
 }
 
@@ -626,7 +626,7 @@
   background: var(--white);
   color: var(--gray-700);
   border: 1.5px solid var(--gray-200);
-  border-radius: 10px;
+  border-radius: 6px;
   font-size: 0.875rem;
   font-weight: 600;
   font-family: inherit;
@@ -648,9 +648,9 @@
   padding: 0 26px;
   height: 42px;
   border: none;
-  border-radius: 10px;
+  border-radius: 6px;
   font-size: 0.875rem;
-  font-weight: 700;
+  font-weight: 600;
   font-family: inherit;
   color: var(--white);
   cursor: pointer;
@@ -745,7 +745,7 @@
 .btn-clear-filter {
   padding: 0 14px;
   border: 1.5px solid var(--gray-200);
-  border-radius: 8px;
+  border-radius: 6px;
   transition: background 0.15s;
   white-space: nowrap;
 }
@@ -895,7 +895,7 @@
 .btn-transfer {
   display: flex; align-items: center; gap: 5px;
   background: #fff; color: #3F4449;
-  border: 1px solid #D8D7D4; border-radius: 8px;
+  border: 1px solid #D8D7D4; border-radius: 6px;
   padding: 8px 14px; font-size: 0.875rem; font-weight: 600;
   cursor: pointer; font-family: inherit;
 }
@@ -905,10 +905,10 @@
 .transfer-note ul { margin: 6px 0 0; padding-left: 18px; }
 .transfer-warn { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; }
 .transfer-err { background: #fef2f2; color: #991b1b; margin-top: 12px; margin-bottom: 0; }
-.transfer-check { display: flex; align-items: flex-start; gap: 8px; font-size: 0.84rem; color: #3F4449; margin-top: 4px; cursor: pointer; }
+.transfer-check { display: flex; align-items: flex-start; gap: 8px; font-size: 0.84rem; color: #3F4449; margin-top: 4px; margin-bottom: 20px; cursor: pointer; }
 .transfer-check input { margin-top: 3px; }
-.btn-send-danger { background: #dc2626 !important; }
-.btn-send-danger:hover:not(:disabled) { background: #b91c1c !important; }
+.btn-send-danger { background: #B31919 !important; }
+.btn-send-danger:hover:not(:disabled) { background: #991B1B !important; }
 
 /* ── Phones: one card per account ───────────────────────────────────────────
    Name and email, then role and status, then the last login, then the

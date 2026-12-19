@@ -59,7 +59,7 @@ import { LhdnExplanation, PrecheckFix, PrecheckService } from './precheck.servic
     .lh-btn:focus-visible { outline: 2px solid var(--crimson); outline-offset: 2px; }
     .lh-tin { margin: 8px 0 0; font-size: 0.78rem; }
     .lh-tin.is-ok { color: #15803d; }
-    .lh-tin.is-bad { color: #b91c1c; }
+    .lh-tin.is-bad { color: #991B1B; }
   `],
 })
 export class LhdnHelpComponent {

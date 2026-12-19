@@ -286,11 +286,11 @@ export class MyInvoicesComponent implements OnInit {
 
   primaryNewLabel = computed(() => {
     const labels: Record<TypeFilter, string> = {
-      all: 'New Invoice',
-      '01': 'New Invoice',
-      '02': 'New Credit Note',
-      '03': 'New Debit Note',
-      '04': 'New Refund Note',
+      all: 'New invoice',
+      '01': 'New invoice',
+      '02': 'New credit note',
+      '03': 'New debit note',
+      '04': 'New refund note',
     };
     return labels[this.typeFilter()];
   });

@@ -12,7 +12,7 @@
   --gray-500: #6C767F;
   --gray-700: #3F4449;
   --gray-900: #111827;
-  --red: #dc2626;
+  --red: #B31919;
   --red-l: #fef2f2;
   --amber: #d97706;
   --amber-l: #fffbeb;
@@ -33,7 +33,7 @@
 /* ── Buttons ── */
 .btn-primary, .btn-secondary, .btn-ghost, .btn-danger {
   display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px;
-  border-radius: 8px; font-size: 0.82rem; font-weight: 600; cursor: pointer;
+  border-radius: 6px; font-size: 0.82rem; font-weight: 600; cursor: pointer;
   font-family: inherit; border: 1.5px solid transparent; transition: background 0.15s, border-color 0.15s;
   white-space: nowrap;
 }
@@ -43,7 +43,7 @@
 .btn-secondary:hover:not(:disabled) { border-color: var(--ink); color: var(--ink); }
 .btn-ghost { background: transparent; color: var(--ink); padding: 6px 8px; }
 .btn-ghost:hover:not(:disabled) { background: var(--stone); }
-.btn-danger { background: var(--white); color: var(--red); border-color: #fecaca; }
+.btn-danger { background: var(--white); color: var(--red); border-color: #E6B8B8; }
 .btn-danger:hover:not(:disabled) { background: var(--red-l); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-primary .material-icons, .btn-secondary .material-icons, .btn-ghost .material-icons, .btn-danger .material-icons { font-size: 17px; }
@@ -155,14 +155,14 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 /* Same as the help button on Settings > LHDN connection (.lc-help-btn) */
 .info-btn {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
-  width: 20px; height: 20px; padding: 0; border: none; border-radius: 5px;
+  width: 20px; height: 20px; padding: 0; border: none; border-radius: 6px;
   background: transparent; color: var(--text-3, #ABA9A0); cursor: pointer;
 }
 .info-btn .material-icons { font-size: 15px; }
 .info-btn:hover, .info-btn.on { background: var(--bg-muted, #F5F5F4); color: var(--text-1, #111827); }
 .info-btn::after {
   content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%);
-  padding: 4px 8px; border-radius: 5px; background: var(--text-1, #111827); color: #ffffff;
+  padding: 4px 8px; border-radius: 6px; background: var(--text-1, #111827); color: #ffffff;
   font-size: 0.7rem; font-weight: 400; white-space: nowrap; opacity: 0; pointer-events: none;
   transition: opacity 0.14s ease; z-index: 20;
 }

@@ -305,19 +305,16 @@
 
 <!-- ══ INVITE MODAL ══════════════════════════════════════════ -->
 @if (showModal()) {
-  <div class="modal-backdrop" (click)="closeModal()">
-    <div class="modal" (click)="$event.stopPropagation()">
-      <div class="modal-header">
+  <div class="ui-backdrop" (click)="closeModal()">
+    <div class="ui-dialog ui-dialog-wide" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <div class="ui-dialog-head">
         <div>
-          <h2 class="modal-title">Invite new staff officer</h2>
-          <p class="modal-sub">Send a secure invitation to join your organization</p>
+          <h2 class="ui-dialog-title">Invite new staff officer</h2>
+          <p class="ui-dialog-text">Send a secure invitation to join your organization</p>
         </div>
-        <button class="modal-close" (click)="closeModal()">
-          <span class="material-icons">close</span>
-        </button>
       </div>
 
-      <div class="modal-body">
+      <div class="ui-dialog-body">
         @if (errorMsg()) {
           <div class="banner banner-error" style="margin-bottom: 16px">{{ errorMsg() }}</div>
         }
@@ -459,14 +456,14 @@
             ></textarea>
           </div>
 
-          <div class="modal-footer">
-            <button type="submit" class="btn-send" [disabled]="saving()">
+          <div class="ui-dialog-actions">
+            <button type="button" class="ui-btn ui-btn-secondary" (click)="closeModal()">Cancel</button>
+            <button type="submit" class="ui-btn ui-btn-primary" [disabled]="saving()">
               @if (saving()) {
-                <span class="btn-spinner"></span>
+                <span class="ui-spinner"></span>
               }
               Send Invitation
             </button>
-            <button type="button" class="btn-cancel" (click)="closeModal()">Cancel</button>
           </div>
         </form>
       </div>
@@ -476,25 +473,22 @@
 
 <!-- ══ TRANSFER OWNERSHIP MODAL (owner only) ═════════════════ -->
 @if (showTransfer() && isSuperAdmin()) {
-  <div class="modal-backdrop" (click)="closeTransfer()">
-    <div class="modal" (click)="$event.stopPropagation()">
-      <div class="modal-header">
+  <div class="ui-backdrop" (click)="closeTransfer()">
+    <div class="ui-dialog ui-dialog-wide" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <div class="ui-dialog-head">
         <div>
-          <h2 class="modal-title">Transfer ownership</h2>
-          <p class="modal-sub">Hand this company to another admin</p>
+          <h2 class="ui-dialog-title">Transfer ownership</h2>
+          <p class="ui-dialog-text">Hand this company to another admin</p>
         </div>
-        <button class="modal-close" (click)="closeTransfer()">
-          <span class="material-icons">close</span>
-        </button>
       </div>
 
-      <div class="modal-body">
+      <div class="ui-dialog-body">
         @if (transferCandidates().length === 0) {
           <div class="transfer-note">
             There is no active admin to transfer to. Invite an admin, or change a staff member's role to Admin, then come back.
           </div>
-          <div class="modal-footer">
-            <button type="button" class="btn-cancel" (click)="closeTransfer()">Close</button>
+          <div class="ui-dialog-actions">
+            <button type="button" class="ui-btn ui-btn-secondary" (click)="closeTransfer()">Close</button>
           </div>
         } @else {
           <form (ngSubmit)="confirmTransfer()" autocomplete="off">
@@ -533,12 +527,12 @@
               <div class="transfer-note transfer-err">{{ transferError() }}</div>
             }
 
-            <div class="modal-footer">
-              <button type="submit" class="btn-send btn-send-danger" [disabled]="transferBusy()">
-                @if (transferBusy()) { <span class="btn-spinner"></span> }
+            <div class="ui-dialog-actions">
+              <button type="button" class="ui-btn ui-btn-secondary" (click)="closeTransfer()" [disabled]="transferBusy()">Cancel</button>
+              <button type="submit" class="ui-btn ui-btn-primary" [disabled]="transferBusy()">
+                @if (transferBusy()) { <span class="ui-spinner"></span> }
                 Transfer ownership
               </button>
-              <button type="button" class="btn-cancel" (click)="closeTransfer()" [disabled]="transferBusy()">Cancel</button>
             </div>
           </form>
         }
@@ -549,19 +543,16 @@
 
 <!-- ══ EDIT USER MODAL ════════════════════════════════════════ -->
 @if (showEdit() && canManageUsers()) {
-  <div class="modal-backdrop" (click)="closeEdit()">
-    <div class="modal" (click)="$event.stopPropagation()">
-      <div class="modal-header">
+  <div class="ui-backdrop" (click)="closeEdit()">
+    <div class="ui-dialog ui-dialog-wide" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <div class="ui-dialog-head">
         <div>
-          <h2 class="modal-title">Edit User</h2>
-          <p class="modal-sub">Update role and access permissions</p>
+          <h2 class="ui-dialog-title">Edit User</h2>
+          <p class="ui-dialog-text">Update role and access permissions</p>
         </div>
-        <button class="modal-close" (click)="closeEdit()">
-          <span class="material-icons">close</span>
-        </button>
       </div>
 
-      <div class="modal-body">
+      <div class="ui-dialog-body">
         @if (editingUser()) {
           <div class="edit-user-info">
             <div class="avatar" [class]="avatarColor(editingUser().role)">
@@ -676,14 +667,14 @@
             </div>
           </div>
 
-          <div class="modal-footer">
-            <button type="submit" class="btn-send" [disabled]="saving()">
+          <div class="ui-dialog-actions">
+            <button type="button" class="ui-btn ui-btn-secondary" (click)="closeEdit()">Cancel</button>
+            <button type="submit" class="ui-btn ui-btn-primary" [disabled]="saving()">
               @if (saving()) {
-                <span class="btn-spinner"></span>
+                <span class="ui-spinner"></span>
               }
               Save Changes
             </button>
-            <button type="button" class="btn-cancel" (click)="closeEdit()">Cancel</button>
           </div>
         </form>
       </div>
@@ -693,42 +684,21 @@
 
 <!-- ══ CONFIRM ACTION MODAL ════════════════════════════════════  -->
 @if (confirmState(); as state) {
-  <div class="modal-backdrop confirm-backdrop" (click)="closeConfirm()">
-    <div class="confirm-modal" (click)="$event.stopPropagation()">
-      <!-- Icon -->
-      <div
-        class="confirm-icon-wrap"
-        [class.confirm-icon-danger]="state.variant === 'danger'"
-        [class.confirm-icon-warning]="state.variant === 'warning'"
-      >
-        <span class="material-icons">{{ state.icon }}</span>
-      </div>
-
-      <!-- Text -->
-      <h3 class="confirm-title">{{ state.title }}</h3>
-      <p class="confirm-message">{{ state.message }}</p>
+  <div class="ui-backdrop" (click)="closeConfirm()">
+    <div class="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="um-confirm-title" (click)="$event.stopPropagation()">
+      <h2 class="ui-dialog-title" id="um-confirm-title">{{ state.title }}</h2>
+      <p class="ui-dialog-text">{{ state.message }}</p>
       @if (state.detail) {
-        <p class="confirm-detail">{{ state.detail }}</p>
+        <p class="ui-dialog-text">{{ state.detail }}</p>
       }
-
-      <!-- Actions -->
-      <div class="confirm-actions">
-        <button class="btn-confirm-cancel" (click)="closeConfirm()" [disabled]="confirmBusy()">
-          Cancel
-        </button>
-        <button
-          class="btn-confirm-action"
-          [class.btn-confirm-danger]="state.variant === 'danger'"
-          [class.btn-confirm-warning]="state.variant === 'warning'"
-          [disabled]="confirmBusy()"
-          (click)="runConfirm()"
-        >
-          @if (confirmBusy()) {
-            <span class="btn-spinner"></span>
-          }
+      <div class="ui-dialog-actions">
+        <button type="button" class="ui-btn ui-btn-secondary" (click)="closeConfirm()" [disabled]="confirmBusy()">Cancel</button>
+        <button type="button" class="ui-btn ui-btn-primary" [disabled]="confirmBusy()" (click)="runConfirm()">
+          @if (confirmBusy()) { <span class="ui-spinner"></span> }
           {{ state.confirmLabel }}
         </button>
       </div>
     </div>
   </div>
 }
+

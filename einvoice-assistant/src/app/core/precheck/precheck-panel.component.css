@@ -15,7 +15,7 @@
 .pc-title { margin: 0; font-size: 0.9rem; font-weight: 700; color: var(--gray-900, #111827); }
 .pc-sub { margin: 3px 0 0; line-height: 1.5; }
 .pc-muted { color: var(--gray-500, #6C767F); }
-.pc-error { margin: 0 0 10px; color: #b91c1c; }
+.pc-error { margin: 0 0 10px; color: #991B1B; }
 .pc-clear { margin: 0; padding: 10px 0; border-top: 1px solid var(--gray-100, #F5F5F4); color: #166534; }
 
 .pc-list { list-style: none; margin: 0; padding: 0; }
@@ -26,7 +26,7 @@
 .pc-row.is-done { color: var(--gray-500, #6C767F); }
 
 .pc-sev { font-size: 0.75rem; font-weight: 700; color: var(--gray-500, #6C767F); padding-top: 1px; }
-.pc-sev.sev-error { color: #b91c1c; }
+.pc-sev.sev-error { color: #991B1B; }
 .pc-sev.sev-warning { color: #b45309; }
 .is-done .pc-sev { color: #15803d; }
 
@@ -37,7 +37,7 @@
 .pc-from { margin: 2px 0 0; font-size: 0.74rem; color: var(--gray-400, #ABA9A0); }
 .pc-tin { margin: 6px 0 0; font-size: 0.78rem; }
 .pc-tin.is-ok { color: #15803d; }
-.pc-tin.is-bad { color: #b91c1c; }
+.pc-tin.is-bad { color: #991B1B; }
 .pc-done { margin: 6px 0 0; font-size: 0.78rem; color: #15803d; }
 
 .pc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; }

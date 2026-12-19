@@ -15,7 +15,7 @@
   --faint: #A8A59C;
   --ok: #16A34A;  --ok-50: #ECFDF3;
   --warn: #D97706; --warn-50: #FFF7E8;
-  --bad: #DC2626; --bad-50: #FEF1F1;
+  --bad: #B31919; --bad-50: #FEF1F1;
   --void: #94A3B8; --void-50: #F1F5F9;
   display: block;
 }
@@ -39,7 +39,7 @@
 
 .period-seg { display: inline-flex; padding: 3px; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
 .period-seg button {
-  height: 100%; border: 0; background: transparent; padding: 0 14px; border-radius: 8px;
+  height: 100%; border: 0; background: transparent; padding: 0 14px; border-radius: 6px;
   font: inherit; font-size: 0.82rem; font-weight: 600; color: var(--muted); cursor: pointer;
 }
 .period-seg button.active { background: var(--crimson-soft); color: var(--ink); }
@@ -69,7 +69,7 @@
 .card-sub   { margin: 0; font-size: 0.76rem; color: var(--faint); }
 
 .btn-ghost {
-  flex-shrink: 0; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px;
+  flex-shrink: 0; padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px;
   background: #fff; font: inherit; font-size: 0.76rem; font-weight: 600; color: var(--text); cursor: pointer;
 }
 .btn-ghost:hover { background: var(--canvas); }
@@ -166,7 +166,7 @@
 .ring-verdict .material-icons { font-size: 17px; }
 .rv-good { background: var(--ok-50);   color: #15803D; }
 .rv-warn { background: var(--warn-50); color: #B45309; }
-.rv-bad  { background: var(--bad-50);  color: #B91C1C; }
+.rv-bad  { background: var(--bad-50);  color: #991B1B; }
 .rv-none { background: var(--canvas);  color: var(--muted); }
 
 /* ── Row 2: trend ───────────────────────────────────────────────── */
@@ -200,7 +200,7 @@
   display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
 }
 .attn-badge { flex-shrink: 0; padding: 1px 8px; border-radius: 999px; font-size: 0.68rem; font-weight: 700; }
-.attn-badge.at-invalid, .attn-badge.at-rejected { background: var(--bad-50); color: #B91C1C; }
+.attn-badge.at-invalid, .attn-badge.at-rejected { background: var(--bad-50); color: #991B1B; }
 .attn-badge.at-pending { background: var(--warn-50); color: #B45309; }
 .attn-go { flex-shrink: 0; font-size: 20px; color: var(--faint); }
 .zero-ok {
@@ -273,34 +273,12 @@
 .sb-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .st-valid     { background: var(--ok-50);   color: #15803D; }
 .st-pending   { background: var(--warn-50); color: #B45309; }
-.st-invalid, .st-rejected { background: var(--bad-50); color: #B91C1C; }
+.st-invalid, .st-rejected { background: var(--bad-50); color: #991B1B; }
 .st-cancelled { background: var(--void-50); color: #6E7781; }
 
 /* ── Empty values ───────────────────────────────────────────────── */
 .zero-row { list-style: none; padding: 18px 8px; text-align: center; font-size: 0.8rem; color: var(--faint); }
 td.zero-row { padding: 26px 22px; }
-
-/* ── New invoice split button ───────────────────────────────────── */
-.split-btn-container { position: relative; display: flex; align-items: center; height: var(--ctl-h); border-radius: 10px; overflow: visible; }
-.btn-primary-trigger {
-  height: var(--ctl-h); box-sizing: border-box; padding: 0 16px; gap: 7px; background: var(--ink); font-size: 0.84rem;
-  border-top-left-radius: 10px; border-bottom-left-radius: 10px; transition: background 0.15s ease;
-}
-.btn-dropdown-toggle {
-  width: 38px; height: var(--ctl-h); box-sizing: border-box; background: var(--ink); border-left: 1px solid rgba(255, 255, 255, 0.18);
-  border-top-right-radius: 10px; border-bottom-right-radius: 10px; transition: background 0.15s ease;
-}
-.btn-primary-trigger:hover, .btn-dropdown-toggle:hover { background: var(--ink-hover); }
-.dropdown-menu {
-  top: calc(100% + 8px); right: 0; min-width: 210px; padding: 6px; z-index: 100;
-  border: 1px solid #E9E9E7; border-radius: 14px; box-shadow: 0 10px 30px rgba(30, 27, 75, 0.12);
-}
-.dropdown-menu.show { display: flex; flex-direction: column; gap: 2px; }
-.dropdown-item {
-  height: 42px; padding: 0 12px; border-radius: 10px; background: transparent;
-  font-size: 0.82rem; font-weight: 500; color: #3F4449; transition: background 0.12s ease, color 0.12s ease;
-}
-.dropdown-item:hover { background: var(--stone); color: var(--ink); }
 
 /* ── Load / error / empty-period states ─────────────────────────── */
 .dash-state {
@@ -309,9 +287,9 @@ td.zero-row { padding: 26px 22px; }
 }
 .dash-state .ds-msg { flex: 1; min-width: 0; }
 .dash-state .material-icons { font-size: 22px; }
-.dash-error { background: var(--bad-50); border-color: #FBD5D5; color: #B91C1C; }
+.dash-error { background: var(--bad-50); border-color: #FBD5D5; color: #991B1B; }
 .btn-retry {
-  padding: 7px 14px; border: 1px solid #D8D7D4; border-radius: 8px; background: #fff;
+  padding: 7px 14px; border: 1px solid #D8D7D4; border-radius: 6px; background: #fff;
   color: #3F4449; font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; white-space: nowrap;
 }
 .btn-retry:hover { background: #F5F5F4; }

@@ -266,7 +266,7 @@ export class DashboardComponent implements OnInit {
   /** The four LHDN statuses, always listed (0 when there are none), in the dashboard's colours. */
   private readonly STATUSES = [
     { label: 'Valid', color: '#16A34A' }, { label: 'Pending', color: '#D97706' },
-    { label: 'Invalid', color: '#DC2626' }, { label: 'Cancelled', color: '#94A3B8' },
+    { label: 'Invalid', color: '#B31919' }, { label: 'Cancelled', color: '#94A3B8' },
   ];
   /** Grey ring drawn by a donut that has nothing to show. */
   private readonly ZERO_RING = '#E2E1DC';

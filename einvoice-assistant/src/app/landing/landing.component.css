@@ -60,14 +60,14 @@
 .nav-link:hover { color: var(--gray-900); }
 .nav-actions { display: flex; gap: 8px; }
 .btn-signin {
-  padding: 8px 18px; border-radius: 8px; font-size: 14px; font-weight: 600;
+  padding: 8px 18px; border-radius: 6px; font-size: 14px; font-weight: 600;
   background: transparent; color: var(--gray-700);
   border: 1.5px solid var(--gray-200); cursor: pointer;
   font-family: var(--font); transition: all 0.15s;
 }
 .btn-signin:hover { border-color: var(--gray-400); }
 .btn-getstarted {
-  padding: 8px 18px; border-radius: 8px; font-size: 14px; font-weight: 600;
+  padding: 8px 18px; border-radius: 6px; font-size: 14px; font-weight: 600;
   background: var(--ink); color: var(--white);
   border: none; cursor: pointer;
   font-family: var(--font); transition: background 0.15s;
@@ -104,14 +104,14 @@
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .btn-hero-primary {
   display: inline-flex; align-items: center; justify-content: center;
-  padding: 13px 26px; border-radius: 10px; font-size: 15px; font-weight: 700;
+  padding: 13px 26px; border-radius: 6px; font-size: 15px; font-weight: 600;
   background: var(--ink); color: var(--white);
   border: none; cursor: pointer; font-family: var(--font);
   transition: background 0.15s;
 }
 .btn-hero-primary:hover { background: var(--ink-hover); }
 .btn-hero-secondary {
-  padding: 13px 26px; border-radius: 10px; font-size: 15px; font-weight: 600;
+  padding: 13px 26px; border-radius: 6px; font-size: 15px; font-weight: 600;
   background: var(--white); color: var(--gray-700);
   border: 1.5px solid var(--gray-200); cursor: pointer;
   font-family: var(--font); transition: border-color 0.15s;
@@ -343,7 +343,7 @@
   padding: 12px 16px; background: var(--gray-800);
 }
 .xml-dot { width: 10px; height: 10px; border-radius: 50%; }
-.xml-dot-r { background: #ef4444; }
+.xml-dot-r { background: #B31919; }
 .xml-dot-y { background: #eab308; }
 .xml-dot-g { background: #22c55e; }
 .xml-title { margin-left: 8px; font-size: 12px; color: var(--gray-400); }

@@ -10,7 +10,7 @@
   --gray-700: #3F4449;
   --gray-900: #111827;
   --green:    #16a34a;
-  --red:      #dc2626;
+  --red:      #B31919;
   --amber:    #d97706;
 
   /* Make host fill its container — prevents inner overflow */
@@ -192,7 +192,7 @@ select option[value="__add__"] {
 
 .btn-choose-file {
   background: var(--ink); color: var(--white);
-  border: none; border-radius: 8px;
+  border: none; border-radius: 6px;
   padding: 9px 20px; font-size: 0.875rem; font-weight: 600;
   cursor: pointer; font-family: inherit;
 }
@@ -228,7 +228,7 @@ select option[value="__add__"] {
 .conf-low  { color: var(--red);   background: #fef2f2; }
 .conf-high-border { border-color: #86efac !important; }
 .conf-mid-border  { border-color: #fcd34d !important; }
-.conf-low-border  { border-color: #fca5a5 !important; }
+.conf-low-border  { border-color: #E6B8B8 !important; }
 
 .extract-select { margin-bottom: 5px; }
 .extract-input  { font-size: 0.78rem; color: var(--gray-500); }
@@ -237,15 +237,15 @@ select option[value="__add__"] {
 
 .btn-change {
   background: var(--white); color: var(--gray-700);
-  border: 1px solid var(--gray-200); border-radius: 8px;
+  border: 1px solid var(--gray-200); border-radius: 6px;
   padding: 6px 14px; font-size: 0.78rem; font-weight: 600;
   cursor: pointer; font-family: inherit;
 }
 
 .btn-continue {
   flex: 1; height: 42px;
-  background: linear-gradient(135deg, var(--ink), var(--ink));
-  color: var(--white); border: none; border-radius: 10px;
+  background: var(--ink);
+  color: var(--white); border: none; border-radius: 6px;
   font-size: 0.875rem; font-weight: 600; font-family: inherit;
   cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;
 }
@@ -396,7 +396,7 @@ select option[value="__add__"] {
 .btn-del-row {
   display: flex;
 }
-.btn-del-row:hover:not(:disabled) { color: var(--red); background: #fee2e2; }
+.btn-del-row:hover:not(:disabled) { color: var(--red); background: #FDF3F3; }
 
 .btn-add-line {
   display: flex;
@@ -435,14 +435,14 @@ select option[value="__add__"] {
 .btn-del-term {
   background: none; border: none; cursor: pointer;
   color: var(--gray-400); padding: 4px; margin-top: 20px;
-  border-radius: 5px; display: flex; align-items: center;
+  border-radius: 6px; display: flex; align-items: center;
   transition: color 0.15s; flex-shrink: 0;
 }
 .btn-del-term:hover { color: var(--red); }
 .btn-add-term {
   display: flex; align-items: center; gap: 5px;
   background: none; border: 1.5px dashed var(--gray-300);
-  border-radius: 8px; padding: 7px 14px; margin-top: 10px;
+  border-radius: 6px; padding: 7px 14px; margin-top: 10px;
   font-size: 0.78rem; font-weight: 600;
   color: var(--gray-500); cursor: pointer; font-family: inherit;
   transition: border-color 0.2s, color 0.2s;
@@ -475,7 +475,7 @@ select option[value="__add__"] {
 .attach-size      { font-size: 0.68rem; color: var(--gray-400); }
 .btn-del-attach {
   background: none; border: none; cursor: pointer;
-  color: var(--gray-400); padding: 2px; border-radius: 4px;
+  color: var(--gray-400); padding: 2px; border-radius: 6px;
   display: flex; align-items: center; transition: color 0.15s; flex-shrink: 0;
 }
 .btn-del-attach:hover { color: var(--red); }
@@ -484,13 +484,13 @@ select option[value="__add__"] {
 .btn-back {
   padding: 0 18px; height: 40px;
   background: var(--white); color: var(--gray-700);
-  border: 1.5px solid var(--gray-200); border-radius: 9px;
+  border: 1.5px solid var(--gray-200); border-radius: 6px;
   font-size: 0.82rem; font-weight: 600; font-family: inherit; transition: background 0.15s; white-space: nowrap;
 }
 .btn-back:hover { background: var(--gray-50); }
 .btn-cancel {
   padding: 0 16px; height: 38px;
-  background: var(--white); border-radius: 8px;
+  background: var(--white); border-radius: 6px;
   font-size: 0.82rem; white-space: nowrap;
 }
 .btn-submit { display: flex;
@@ -552,8 +552,8 @@ select option[value="__add__"] {
 .field-opt { font-weight: 400; color: var(--gray-400, #ABA9A0); font-size: 0.68rem; }
 
 /* ── Invoice number conflict highlight ── */
-.field-conflict { border-color: #dc2626 !important; background: #fef2f2 !important; }
-.field-error { color: #dc2626; margin-top: 2px; }
+.field-conflict { border-color: #B31919 !important; background: #fef2f2 !important; }
+.field-error { color: #B31919; margin-top: 2px; }
 /* ── Rejection banner ── */
 /* ── Document scenario selector ───────────────────────────────────────────── */
 /* Self-billed and consolidated are independent axes, so they sit together in
@@ -616,7 +616,6 @@ select option[value="__add__"] {
   background: var(--gray-200, #E9E9E7);
 }
 .toggle-btn::after {
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 .toggle-btn.on { background: var(--ink); }
 .toggle-btn.on::after { left: 20px; }
@@ -644,7 +643,7 @@ select option[value="__add__"] {
 .ai-banner-sub { font-size: 12px; opacity: 0.85; }
 .conf-high-banner { color: var(--green); background: #f0fdf4; border: 1px solid #86efac; }
 .conf-mid-banner  { color: var(--amber); background: #fefce8; border: 1px solid #fcd34d; }
-.conf-low-banner  { color: var(--red);   background: #fef2f2; border: 1px solid #fca5a5; }
+.conf-low-banner  { color: var(--red);   background: #fef2f2; border: 1px solid #E6B8B8; }
 
 .preview-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
 .preview-tab {
@@ -668,21 +667,21 @@ select option[value="__add__"] {
 .new-supplier { border: 1px solid #E2E1DC; }
 .new-supplier-hdr { display: flex; gap: 10px; align-items: baseline; margin-bottom: 10px; color: #1f2937; }
 .radio-row { display: flex; flex-wrap: wrap; gap: 8px 18px; }
-.field-invalid { border-color: #dc2626 !important; }
+.field-invalid { border-color: #B31919 !important; }
 .extracted-ignored { opacity: 0.55; }
 
 /* Exchange rate with a "fetch today's rate" button */
 .rate-row { display: flex; gap: 6px; }
 .rate-row .field-input { flex: 1; min-width: 0; }
 .rate-btn {
-  flex-shrink: 0; width: 38px; border: 1.5px solid var(--gray-200, #E9E9E7); border-radius: 8px;
+  flex-shrink: 0; width: 38px; border: 1.5px solid var(--gray-200, #E9E9E7); border-radius: 6px;
   background: #fff; color: var(--gray-500, #6C767F); cursor: pointer; display: flex; align-items: center; justify-content: center;
 }
 .rate-btn:hover:not(:disabled) { color: var(--ink); border-color: var(--line-strong); }
 .rate-btn .material-icons { font-size: 18px; }
 .rate-btn .spin { animation: rate-spin 0.8s linear infinite; }
 @keyframes rate-spin { to { transform: rotate(360deg); } }
-.rate-err { color: #dc2626; }
+.rate-err { color: #B31919; }
 
 /* ── Review step: the receipt with every value boxed ─────────────────────── */
 /* The receipt stays in view while the (long) field list scrolls beside it. */
@@ -692,7 +691,7 @@ select option[value="__add__"] {
 .rx-legend-tip { color: #6C767F; }
 .rx-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; border: 2px solid; }
 .rx-dot.rx-high { border-color: #16a34a; } .rx-dot.rx-mid { border-color: #d97706; }
-.rx-dot.rx-low { border-color: #dc2626; } .rx-dot.rx-pointed { border-color: var(--crimson); }
+.rx-dot.rx-low { border-color: #B31919; } .rx-dot.rx-pointed { border-color: var(--crimson); }
 .rx-point-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; margin: 4px 0 8px;
   border-radius: 8px; background: var(--stone); border: 1px solid #E2E1DC; color: var(--ink-hover); font-size: 13px; }
 .rx-point-text { flex: 1 1 200px; }
@@ -704,7 +703,7 @@ select option[value="__add__"] {
 .rx-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
 .rx-field { fill: transparent; stroke-width: 2; cursor: pointer; transition: fill .12s, stroke-width .12s; }
 .rx-field.rx-high { stroke: #16a34a; } .rx-field.rx-mid { stroke: #d97706; }
-.rx-field.rx-low { stroke: #dc2626; stroke-dasharray: 5 3; } .rx-field.rx-pointed { stroke: var(--ink); }
+.rx-field.rx-low { stroke: #B31919; stroke-dasharray: 5 3; } .rx-field.rx-pointed { stroke: var(--ink); }
 .rx-field.rx-ignored { stroke: #ABA9A0; stroke-dasharray: 2 3; }
 .rx-field:hover, .rx-field.rx-active { stroke-width: 3.5; fill: rgba(179, 25, 25, 0.12); }
 .rx-item { fill: transparent; stroke: #2563eb; stroke-width: 1; stroke-opacity: .45; cursor: pointer; pointer-events: all; }
@@ -737,12 +736,7 @@ select option[value="__add__"] {
   display: flex; align-items: center; justify-content: center;
   padding: 16px;
 }
-.qr-dialog {
-  position: relative;
-  width: 100%; max-width: 420px; max-height: calc(100dvh - 32px); overflow-y: auto;
-  background: #fff; border-radius: 18px; padding: 28px 24px 20px;
-  box-shadow: 0 24px 60px rgba(17, 24, 39, 0.25);
-}
+.qr-dialog { max-width: 440px; }
 .qr-close {
   position: absolute; top: 12px; right: 12px;
   width: 36px; height: 36px; border-radius: 50%; border: 0;
@@ -751,11 +745,11 @@ select option[value="__add__"] {
 }
 .qr-close:hover { background: #F5F5F4; }
 .qr-title { margin: 0 32px 14px 0; font-size: 18px; font-weight: 700; color: #111827; }
-.qr-steps { margin: 0 0 16px; padding-left: 20px; color: #3F4449; font-size: 14px; line-height: 1.7; }
+.qr-steps { margin: 0; padding-left: 20px; color: #3F4449; font-size: 14px; line-height: 1.7; }
 .qr-code {
   width: 256px; height: 256px; margin: 0 auto;
   display: flex; align-items: center; justify-content: center;
-  border: 1px solid #E2E1DC; border-radius: 14px; background: #fff;
+  border: 1px solid #D8D7D4; border-radius: 8px; background: #fff;
 }
 .qr-fallback { padding: 16px; text-align: center; font-size: 13px; color: #3F4449; line-height: 1.5; }
 .qr-fallback p { margin: 0 0 8px; }
@@ -766,7 +760,7 @@ select option[value="__add__"] {
 @keyframes qr-pulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
 .qr-note {
   display: flex; gap: 8px; margin-top: 12px; padding: 10px 12px;
-  background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px;
+  background: #FFFBEB; border: 1px solid #F3E3B5; border-radius: 6px;
   font-size: 13px; line-height: 1.5; color: #78350f;
 }
 .qr-note .material-icons { font-size: 18px; color: #d97706; }
@@ -794,7 +788,7 @@ select option[value="__add__"] {
 .cp-banner-text { flex: 1; font-size: 13.5px; color: #78350f; line-height: 1.45; }
 .cp-banner-sub { display: block; font-size: 12.5px; color: #92400e; opacity: 0.85; }
 .cp-banner-btn {
-  flex-shrink: 0; height: 38px; padding: 0 16px; border: 0; border-radius: 10px;
+  flex-shrink: 0; height: 38px; padding: 0 16px; border: 0; border-radius: 6px;
   background: var(--ink); color: #fff; font-weight: 600; font-size: 13.5px; cursor: pointer;
 }
 .cp-banner-btn:hover { background: var(--ink-hover); }
@@ -853,7 +847,7 @@ select option[value="__add__"] {
 .ri-pt .material-icons, .ri-del .material-icons { font-size: 16px; }
 .ri-pt:hover, .ri-pt.ri-pt-on { background: var(--ink); color: #fff; }
 .ri-del { color: #ABA9A0; }
-.ri-del:hover { background: #fee2e2; color: #dc2626; }
+.ri-del:hover { background: #FDF3F3; color: #B31919; }
 .ri-tbl tr.ri-removed .ri-del:hover { background: var(--stone); color: var(--ink); }
 .ri-foot { margin: 6px 0 0; font-size: 12px; color: #ABA9A0; }
 .ri-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
@@ -893,7 +887,7 @@ select option[value="__add__"] {
 .rf-control:focus-within { border-color: var(--crimson-line); box-shadow: 0 0 0 3px var(--crimson-line); }
 .rf-control.conf-high-ring { border-color: #bbf7d0; }
 .rf-control.conf-mid-ring  { border-color: #fde68a; }
-.rf-control.conf-low-ring  { border-color: #fecaca; }
+.rf-control.conf-low-ring  { border-color: #E6B8B8; }
 .rf-control.rf-control-active { box-shadow: 0 0 0 3px rgba(179, 25, 25, .14); border-color: var(--crimson-line); }
 .rf-control.rf-control-pointed { border-color: #E2E1DC; }
 .rf-control.rf-control-pointing { border-color: var(--crimson); box-shadow: 0 0 0 3px var(--crimson-line); background: var(--stone); }
@@ -941,7 +935,7 @@ select option[value="__add__"] {
 .llm-switch-hint { font-size: 0.72rem; color: #6C767F; }
 .llm-seg { display: inline-flex; padding: 3px; gap: 3px; border-radius: 10px; background: var(--stone); }
 .llm-seg-btn {
-  min-width: 78px; height: 32px; padding: 0 14px; border: none; border-radius: 8px;
+  min-width: 78px; height: 32px; padding: 0 14px; border: none; border-radius: 6px;
   background: transparent; color: var(--ink-hover); font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer;
   transition: background 0.15s, color 0.15s, box-shadow 0.15s;
 }
@@ -965,7 +959,7 @@ select option[value="__add__"] {
 .llm-model, .llm-ms { margin-left: 6px; font-size: 0.7rem; color: #6C767F; }
 .llm-again { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 7px; font-size: 0.74rem; color: #6C767F; }
 .llm-again-btn {
-  height: 26px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line-strong); background: #fff;
+  height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line-strong); background: #fff;
   color: var(--ink); font: inherit; font-size: 0.74rem; font-weight: 600; cursor: pointer;
 }
 .llm-again-btn:hover:not(:disabled) { background: var(--stone); }
@@ -979,16 +973,16 @@ select option[value="__add__"] {
 /* Why a save did not happen (shown under the top and bottom buttons) */
 .form-error {
   display: flex; align-items: flex-start; gap: 10px; margin: 0 0 16px; padding: 12px 14px;
-  border: 1px solid #FECACA; border-radius: 12px; background: #FEF2F2; color: #991B1B;
+  border: 1px solid #E6B8B8; border-radius: 12px; background: #FEF2F2; color: #991B1B;
   font-size: 0.86rem; line-height: 1.45;
 }
-.form-error > .material-icons { font-size: 20px; color: #DC2626; flex-shrink: 0; }
+.form-error > .material-icons { font-size: 20px; color: #B31919; flex-shrink: 0; }
 .fe-text { flex: 1; min-width: 0; }
 .fe-close {
   flex-shrink: 0; display: flex; padding: 2px; border: none; border-radius: 6px;
   background: transparent; color: #991B1B; cursor: pointer;
 }
-.fe-close:hover { background: #FEE2E2; }
+.fe-close:hover { background: #FDF3F3; }
 .fe-close .material-icons { font-size: 18px; }
 
 /* ── Phones: section links scroll sideways; the actions share one width ── */
@@ -1030,7 +1024,7 @@ select option[value="__add__"] {
   background: #fffbeb; color: #92400e; font-size: 0.82rem; line-height: 1.45;
 }
 .amount-note .material-icons { font-size: 18px; flex-shrink: 0; }
-.amount-note-error { background: #fef2f2; color: #b91c1c; }
+.amount-note-error { background: #fef2f2; color: #991B1B; }
 
 /* ── Info icon with a hover/focus explanation (beside a field label) ── */
 .hint-tip {
@@ -1121,7 +1115,7 @@ select option[value="__add__"] {
 
 /* Attachments: a file being dragged over the box, and files refused. */
 .attach-dropzone.is-dragging { border-color: var(--crimson); background: var(--stone); }
-.attach-error { margin: 8px 0 0; font-size: 0.8rem; color: #b91c1c; }
+.attach-error { margin: 8px 0 0; font-size: 0.8rem; color: #991B1B; }
 
 /* The files sit in an inner form-array box: space them there. */
 .attach-list > div { display: flex; flex-direction: column; gap: 8px; }
@@ -1135,10 +1129,10 @@ select option[value="__add__"] {
 
 /* ── Rejected: one plain panel; LHDN's own text folded away (as on the details page) ── */
 .reject-panel {
-  background: #ffffff; border: 1px solid #fecaca; border-radius: 8px;
+  background: #ffffff; border: 1px solid #E6B8B8; border-radius: 8px;
   padding: 16px 18px; margin-bottom: 18px; font-size: 0.83rem; color: #3F4449;
 }
-.reject-title { margin: 0; font-size: 0.9rem; font-weight: 600; color: #b91c1c; }
+.reject-title { margin: 0; font-size: 0.9rem; font-weight: 600; color: #991B1B; }
 .reject-sub { margin: 3px 0 0; color: #6C767F; }
 .reject-text { margin: 12px 0 0; }
 .reject-tech { margin-top: 14px; padding-top: 12px; border-top: 1px solid #F5F5F4; }
@@ -1146,4 +1140,4 @@ select option[value="__add__"] {
 .reject-tech summary:hover { color: #111827; }
 .reject-tech p { margin: 8px 0 0; font-size: 0.78rem; color: #50575E; word-break: break-word; }
 /* An item cell left empty or wrong after Create is pressed */
-.items-table .tbl-input.ng-invalid.ng-touched { border-color: #dc2626; }
+.items-table .tbl-input.ng-invalid.ng-touched { border-color: #B31919; }

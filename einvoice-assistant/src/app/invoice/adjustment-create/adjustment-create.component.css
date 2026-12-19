@@ -10,7 +10,7 @@
   --gray-700: #3F4449;
   --gray-900: #111827;
   --green: #16a34a;
-  --red: #dc2626;
+  --red: #B31919;
   --amber: #d97706;
 
   display: block;
@@ -57,7 +57,7 @@
   align-items: center;
   gap: 8px;
   background: #fef2f2;
-  border: 1px solid #fca5a5;
+  border: 1px solid #E6B8B8;
   color: #991b1b;
   border-radius: 8px;
   padding: 10px 14px;
@@ -72,7 +72,7 @@
   padding: 2px 7px;
   border-radius: 4px;
   background: #fef2f2;
-  color: #b91c1c;
+  color: #991B1B;
   margin-left: 6px;
   vertical-align: middle;
 }
@@ -215,7 +215,7 @@
   padding: 0 16px;
   height: 38px;
   background: var(--white);
-  border-radius: 8px;
+  border-radius: 6px;
   font-size: 0.82rem;
   white-space: nowrap;
 }
@@ -284,7 +284,6 @@
   position: absolute;
   right: 8px;
   top: 50%;
-  transform: translateY(-50%);
   background: var(--gray-100);
   border: none;
   border-radius: 50%;
@@ -553,7 +552,7 @@
 }
 .btn-del-row:hover:not(:disabled) {
   color: var(--red);
-  background: #fee2e2;
+  background: #FDF3F3;
 }
 
 .btn-add-line {
@@ -674,7 +673,7 @@
 
 /* ── Number conflict ── */
 .field-conflict {
-  border-color: #dc2626 !important;
+  border-color: #B31919 !important;
   background: #fef2f2 !important;
 }
 
@@ -733,14 +732,14 @@
   background: #fffbeb; color: #92400e; font-size: 0.82rem; line-height: 1.45;
 }
 .amount-note .material-icons { font-size: 18px; flex-shrink: 0; }
-.amount-note-error { background: #fef2f2; color: #b91c1c; }
+.amount-note-error { background: #fef2f2; color: #991B1B; }
 
 /* The exemption reason, on its own row under an exempt (E) line. */
 .items-table tr.exempt-row td { padding-top: 0; }
 .exempt-field { display: flex; align-items: center; gap: 10px; max-width: 760px; }
 .exempt-label { flex: none; font-size: 0.76rem; font-weight: 600; color: var(--gray-700, #3F4449); }
 .exempt-field .tbl-input { flex: 1; min-width: 0; }
-.field-invalid { border-color: #dc2626 !important; }
+.field-invalid { border-color: #B31919 !important; }
 
 /* A plain note under the original invoice (e.g. still inside LHDN's 72 hours). */
 .orig-note { margin: 12px 0 0; font-size: 0.82rem; line-height: 1.5; color: #50575E; }
@@ -790,7 +789,7 @@
 .attach-dropzone:hover, .attach-dropzone.is-dragging { border-color: var(--crimson); background: var(--stone); }
 .attach-hint     { font-size: 0.82rem; font-weight: 600; color: var(--gray-700); margin-top: 7px; }
 .attach-hint-sub { font-size: 0.72rem; color: var(--gray-400); margin-top: 2px; }
-.attach-error    { margin: 8px 0 0; font-size: 0.8rem; color: #b91c1c; }
+.attach-error    { margin: 8px 0 0; font-size: 0.8rem; color: #991B1B; }
 .attach-list     { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .attach-item {
   display: flex; align-items: center; gap: 9px; padding: 9px 12px;
@@ -804,7 +803,7 @@
   display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
   border: none; background: none; color: var(--gray-400); cursor: pointer; border-radius: 6px;
 }
-.btn-del-attach:hover { color: #b91c1c; }
+.btn-del-attach:hover { color: #991B1B; }
 .attach-open {
   display: block; max-width: 100%; padding: 0 0 3px; border: none; background: none; font-family: inherit;
   text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: #ABA9A0; text-underline-offset: 3px;
@@ -814,10 +813,10 @@
 
 /* ── Rejected: one plain panel; LHDN's own text folded away (as on the details page) ── */
 .reject-panel {
-  background: #ffffff; border: 1px solid #fecaca; border-radius: 8px;
+  background: #ffffff; border: 1px solid #E6B8B8; border-radius: 8px;
   padding: 16px 18px; margin-bottom: 18px; font-size: 0.83rem; color: #3F4449;
 }
-.reject-title { margin: 0; font-size: 0.9rem; font-weight: 600; color: #b91c1c; }
+.reject-title { margin: 0; font-size: 0.9rem; font-weight: 600; color: #991B1B; }
 .reject-sub { margin: 3px 0 0; color: #6C767F; }
 .reject-text { margin: 12px 0 0; }
 .reject-tech { margin-top: 14px; padding-top: 12px; border-top: 1px solid #F5F5F4; }
@@ -825,7 +824,7 @@
 .reject-tech summary:hover { color: #111827; }
 .reject-tech p { margin: 8px 0 0; font-size: 0.78rem; color: #50575E; word-break: break-word; }
 /* An item cell left empty or wrong after Create is pressed */
-.items-table .tbl-input.ng-invalid.ng-touched { border-color: #dc2626; }
+.items-table .tbl-input.ng-invalid.ng-touched { border-color: #B31919; }
 
 /* Edit client side panel (same as on the invoice form) */
 .cl-backdrop { position: fixed; inset: 0; z-index: 1000; background: rgba(17, 24, 39, 0.4); }

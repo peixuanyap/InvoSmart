@@ -1129,7 +1129,7 @@ export const getDashboard = async (req, res, next) => {
       statusBreakdown: [
         { label: "Valid", value: valid, color: "#22C55E" },
         { label: "Pending", value: n(t.pending), color: "#EAB308" },
-        { label: "Invalid", value: n(t.invalid), color: "#EF4444" },
+        { label: "Invalid", value: n(t.invalid), color: "#B31919" },
         { label: "Cancelled", value: n(t.cancelled), color: "#A8A59C" },
       ].filter((s) => s.value > 0),
 

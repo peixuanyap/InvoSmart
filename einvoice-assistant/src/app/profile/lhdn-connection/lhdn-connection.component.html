@@ -232,7 +232,6 @@
           @if (c.canEdit) {
             <div class="lc-bar">
               <button type="button" class="lc-btn lc-btn-pri" (click)="startCert()">
-                <span class="material-icons">upload_file</span>
                 {{ c.signing.certificate.source === 'company' ? 'Replace Certificate' : 'Upload Certificate' }}
               </button>
               @if (c.signing.certificate.source === 'company') {
@@ -334,15 +333,10 @@
 
 <!-- Setup Guide Modal -->
 @if (help(); as which) {
-  <div class="lc-modal-backdrop" (click)="closeHelp()">
-    <div class="lc-modal" role="dialog" aria-modal="true" aria-labelledby="lc-help-title" (click)="$event.stopPropagation()">
-      <div class="lc-modal-head">
-        <h3 id="lc-help-title">{{ which === 'credentials' ? 'How to obtain MyInvois ERP credentials' : 'How to configure an X.509 certificate' }}</h3>
-        <button type="button" class="lc-modal-x" aria-label="Close" (click)="closeHelp()">
-          <span class="material-icons">close</span>
-        </button>
-      </div>
-      <div class="lc-modal-body">
+  <div class="ui-backdrop" (click)="closeHelp()">
+    <div class="ui-dialog ui-dialog-wide" role="dialog" aria-modal="true" aria-labelledby="lc-help-title" (click)="$event.stopPropagation()">
+      <h2 class="ui-dialog-title" id="lc-help-title">{{ which === 'credentials' ? 'How to obtain MyInvois ERP credentials' : 'How to configure an X.509 certificate' }}</h2>
+      <div class="ui-dialog-text lc-help-body">
         @if (which === 'credentials') {
           <ol class="lc-steps">
             <li>Sign in to the MyInvois Portal (<code class="lc-code">preprod.myinvois.hasil.gov.my</code> for sandbox, <code class="lc-code">myinvois.hasil.gov.my</code> for live).</li>
@@ -361,8 +355,8 @@
           </ol>
         }
       </div>
-      <div class="lc-modal-foot">
-        <button type="button" class="lc-btn lc-btn-pri" (click)="closeHelp()">Done</button>
+      <div class="ui-dialog-actions">
+        <button type="button" class="ui-btn ui-btn-primary" (click)="closeHelp()">Done</button>
       </div>
     </div>
   </div>

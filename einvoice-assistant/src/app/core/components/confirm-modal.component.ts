@@ -23,7 +23,7 @@ import { CommonModule } from '@angular/common';
 export type ModalVariant = 'danger' | 'warning' | 'success' | 'info';
 
 export interface ModalConfig {
-  /** Material icon name shown in the circle. */
+  /** No longer shown: dialogs carry no icons. Kept so existing callers compile. */
   icon?: string;
   variant?: ModalVariant;
   title: string;
@@ -45,42 +45,29 @@ export interface ModalConfig {
   imports: [CommonModule],
   template: `
     @if (open) {
-      <div class="modal-backdrop" (click)="onCancel()">
-        <div class="confirm-modal" (click)="$event.stopPropagation()">
-          <div class="confirm-icon" [class]="'confirm-icon-' + (config.variant || 'info')">
-            <span class="material-icons">{{ config.icon || defaultIcon() }}</span>
-          </div>
-
-          <div class="confirm-title">{{ config.title }}</div>
+      <div class="ui-backdrop" (click)="onCancel()">
+        <div class="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="cm-title" (click)="$event.stopPropagation()">
+          <h2 class="ui-dialog-title" id="cm-title">{{ config.title }}</h2>
 
           @if (config.message) {
-            <div class="confirm-sub">{{ leadIn(config) }}</div>
+            <p class="ui-dialog-text">{{ leadIn(config) }}</p>
           }
 
           @if (config.details?.length) {
-            <div class="confirm-details">
-              @for (d of config.details; track d) {
-                <div class="confirm-detail-row">
-                  <span class="material-icons">chevron_right</span>
-                  <span>{{ d }}</span>
-                </div>
-              }
-            </div>
+            <ul class="ui-dialog-list">
+              @for (d of config.details; track d) { <li>{{ d }}</li> }
+            </ul>
           }
 
-          <div class="confirm-footer">
+          <div class="ui-dialog-actions">
             @if (!config.acknowledgeOnly) {
-              <button class="btn-cancel-modal" (click)="onCancel()">
+              <button type="button" class="ui-btn ui-btn-secondary btn-cancel-modal" (click)="onCancel()">
                 {{ config.cancelLabel || 'Cancel' }}
               </button>
             }
-            <button
-              class="btn-confirm-modal"
-              [class]="'btn-confirm-' + (config.variant || 'info')"
-              [disabled]="config.busy"
-              (click)="onConfirm()"
-            >
-              @if (config.busy) { <span class="btn-spinner"></span> }
+            <button type="button" class="ui-btn btn-confirm-modal" [class]="confirmClass()"
+                    [disabled]="config.busy" (click)="onConfirm()">
+              @if (config.busy) { <span class="ui-spinner"></span> }
               {{ config.confirmLabel || (config.acknowledgeOnly ? 'OK' : 'Confirm') }}
             </button>
           </div>
@@ -100,6 +87,12 @@ export class ConfirmModalComponent {
 
   @Output() confirmed = new EventEmitter<void>();
   @Output() dismissed = new EventEmitter<void>();
+
+  /** Crimson only for an action that moves a document forward (approving); graphite otherwise. */
+  confirmClass(): string {
+    const forward = this.config.variant === 'success' && !this.config.acknowledgeOnly;
+    return 'ui-btn btn-confirm-modal ' + (forward ? 'ui-btn-accent' : 'ui-btn-primary');
+  }
 
   defaultIcon(): string {
     return (

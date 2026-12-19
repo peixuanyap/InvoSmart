@@ -339,7 +339,7 @@
                 }
                 <strong class="scan-name">{{ s.file.name }}</strong>
                 @switch (s.state) {
-                  @case ('reading') { <span class="material-icons spin muted">autorenew</span> }
+                  @case ('reading') {<span class="ui-spinner"></span> }
                   @case ('rejected') {
                     <span class="txt-warn">{{ s.message }}</span>
                     <button type="button" class="btn-ghost" (click)="scanOne(i, true)">Read anyway</button>
@@ -387,7 +387,6 @@
       </div>
       <div class="drawer-body">
         <div class="note note-info">
-          <span class="material-icons">call_split</span>
           <span>
             {{ isPayments() ? 'Voucher' : 'Receipt' }} <strong>{{ e.ref_from }}{{ e.ref_to && e.ref_to !== e.ref_from ? ' – ' + e.ref_to : '' }}</strong>,
             RM {{ (+e.amount_excl + +e.tax_amount) | number:'1.2-2' }}, leaves this batch and becomes a draft
@@ -396,7 +395,6 @@
         </div>
         @if (mustMoveOut(e)) {
           <div class="note note-warn">
-            <span class="material-icons">gavel</span>
             <span>A single transaction above RM10,000 cannot be consolidated (Specific Guideline Table 3.6, from 1 January 2026).</span>
           </div>
         }
@@ -411,7 +409,7 @@
             <a href="javascript:void(0)" (click)="addClient()">Add a new one</a>
           </span>
         </div>
-        @if (moveError()) { <div class="note note-error" style="margin-top:12px"><span class="material-icons">error_outline</span>{{ moveError() }}</div> }
+        @if (moveError()) { <div class="note note-error" style="margin-top:12px">{{ moveError() }}</div> }
       </div>
       <div class="drawer-ftr">
         <button type="button" class="btn-secondary" (click)="drawer.set('none')">Cancel</button>
@@ -449,7 +447,7 @@
         <p class="party-note">Every line is classified 004, Consolidated e-Invoice.</p>
 
         @if (previewLoading()) {
-          <div class="empty"><span class="material-icons spin">autorenew</span></div>
+          <div class="empty"><span class="ui-spinner"></span></div>
         } @else if (preview(); as p) {
           <div class="preview-hdr">
             <strong>{{ p.invoiceNumber }}</strong>
@@ -479,22 +477,22 @@
 
           <div style="margin-top:14px">
             @if (p.errorCount) {
-              <div class="note note-error"><span class="material-icons">error_outline</span>Fix {{ p.errorCount }} row{{ p.errorCount === 1 ? '' : 's' }} with errors first.</div>
+              <div class="note note-error">Fix {{ p.errorCount }} row{{ p.errorCount === 1 ? '' : 's' }} with errors first.</div>
             }
             @if (!p.phase.canSubmit && p.phase.phase === 'open') {
-              <div class="note note-warn"><span class="material-icons">lock_clock</span>The month is still open. You can submit from {{ dayMonthLabel(submitOpensOn()) }}.</div>
+              <div class="note note-warn">The month is still open. You can submit from {{ dayMonthLabel(submitOpensOn()) }}.</div>
             }
             @for (er of p.validation.errors; track $index) {
-              <div class="note note-error"><span class="material-icons">rule</span>{{ er.message }}</div>
+              <div class="note note-error">{{ er.message }}</div>
             }
             @for (w of p.validation.warnings; track $index) {
-              <div class="note note-warn"><span class="material-icons">info</span>{{ w.message }}</div>
+              <div class="note note-warn">{{ w.message }}</div>
             }
             @if (!perms.canApproveInvoices()) {
-              <div class="note note-info"><span class="material-icons">lock</span>Only users who can approve invoices can submit to MyInvois.</div>
+              <div class="note note-info">Only users who can approve invoices can submit to MyInvois.</div>
             }
             @if (canSubmitNow()) {
-              <div class="note note-ok"><span class="material-icons">check_circle</span>Passes the LHDN pre-checks.</div>
+              <div class="note note-ok">Passes the LHDN pre-checks.</div>
             }
           </div>
 
@@ -502,7 +500,6 @@
 
         @if (submitError()) {
           <div class="note note-error" style="margin-top:12px">
-            <span class="material-icons">error_outline</span>
             <span>
               {{ submitError() }}
               @for (m of submitErrors(); track $index) { <br>• {{ m }} }
@@ -515,7 +512,7 @@
           <div class="tpl-wrap">
             <button type="button" class="btn-secondary" (click)="dlOpen.set(!dlOpen())" [disabled]="!!downloading()"
                     [attr.aria-expanded]="dlOpen()" aria-haspopup="menu">
-              @if (downloading()) { <span class="material-icons spin">autorenew</span> }
+              @if (downloading()) {<span class="ui-spinner"></span> }
               Download
               <span class="material-icons tpl-caret">expand_less</span>
             </button>
@@ -538,7 +535,7 @@
         <span class="ftr-gap"></span>
         <button type="button" class="btn-secondary" (click)="drawer.set('none')">Cancel</button>
         <button type="button" class="btn-primary" [disabled]="!canSubmitNow() || busy()" (click)="submit()">
-          @if (busy()) { <span class="material-icons spin">autorenew</span> }
+          @if (busy()) {<span class="ui-spinner"></span> }
           Submit to MyInvois
         </button>
       </div>

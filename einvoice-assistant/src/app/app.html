@@ -244,21 +244,15 @@
 
 <!-- ══ LOGOUT MODAL — outside app-shell so position:fixed works ══ -->
 @if (logoutConfirm()) {
-  <div class="modal-backdrop" (click)="closeConfirm()">
-    <div class="confirm-modal" (click)="$event.stopPropagation()">
-      <div class="confirm-icon confirm-icon-logout">
-        <span class="material-icons">logout</span>
-      </div>
-      <div class="confirm-title">Confirm Logout</div>
-      <div class="confirm-sub">Are you sure you want to sign out?</div>
-
-      <div class="confirm-footer">
-        <button class="btn-cancel-modal" (click)="closeConfirm()">Cancel</button>
-        <button class="btn-confirm-logout" (click)="confirmLogout()">
-          @if (processingLogout()) {
-            <span class="btn-spinner"></span>
-          }
-          Logout
+  <div class="ui-backdrop" (click)="closeConfirm()">
+    <div class="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="logout-title" (click)="$event.stopPropagation()">
+      <h2 class="ui-dialog-title" id="logout-title">Sign out?</h2>
+      <p class="ui-dialog-text">You will need to sign in again to continue.</p>
+      <div class="ui-dialog-actions">
+        <button type="button" class="ui-btn ui-btn-secondary" (click)="closeConfirm()">Cancel</button>
+        <button type="button" class="ui-btn ui-btn-primary" (click)="confirmLogout()">
+          @if (processingLogout()) { <span class="ui-spinner"></span> }
+          Sign out
         </button>
       </div>
     </div>
@@ -266,21 +260,13 @@
 }
 <!-- ══ INACTIVITY WARNING ══ -->
 @if (idle.secondsLeft() !== null) {
-  <div class="modal-backdrop">
-    <div class="confirm-modal" role="alertdialog" aria-labelledby="idle-title" aria-describedby="idle-sub">
-      <div class="confirm-icon confirm-icon-idle">
-        <span class="material-icons">schedule</span>
-      </div>
-      <div class="confirm-title" id="idle-title">Are you still there?</div>
-      <div class="confirm-sub" id="idle-sub">
-        You'll be signed out in <strong class="idle-count">{{ idleTime(idle.secondsLeft()!) }}</strong>
-        because there's been no activity for a while. Anything you haven't saved will be lost.
-      </div>
-      <div class="confirm-footer">
-        <button class="btn-cancel-modal" (click)="auth.logout()">Sign out now</button>
-        <button class="btn-confirm-logout btn-stay" (click)="idle.staySignedIn()" autofocus>
-          Stay signed in
-        </button>
+  <div class="ui-backdrop">
+    <div class="ui-dialog" role="alertdialog" aria-labelledby="idle-title" aria-describedby="idle-sub">
+      <h2 class="ui-dialog-title" id="idle-title">Are you still there?</h2>
+      <p class="ui-dialog-text" id="idle-sub">You'll be signed out in <strong class="idle-count">{{ idleTime(idle.secondsLeft()!) }}</strong> because there's been no activity for a while. Anything you haven't saved will be lost.</p>
+      <div class="ui-dialog-actions">
+        <button type="button" class="ui-btn ui-btn-secondary" (click)="auth.logout()">Sign out now</button>
+        <button type="button" class="ui-btn ui-btn-primary btn-stay" (click)="idle.staySignedIn()" autofocus>Stay signed in</button>
       </div>
     </div>
   </div>

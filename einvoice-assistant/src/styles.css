@@ -24,9 +24,9 @@
   --blue: #3E5A66;
   --blue-light: #E6EDF0;
   --indigo: #2C3237;
-  --red: #ef4444;
+  --red: #B31919;
   --red-light: #fef2f2;
-  --red-mid: #ef4444;
+  --red-mid: #B31919;
   --amber-light: #fef3c7;
   --green-light: #dcfce7;
   --slate-50: #f8fafc;
@@ -269,10 +269,10 @@ button { font-family: inherit; }
 .btn-send {
   flex: 1;
   height: 46px;
-  background: linear-gradient(135deg, var(--ink), var(--ink));
+  background: var(--ink);
   color: white;
   border: none;
-  border-radius: 10px;
+  border-radius: 6px;
   font-size: 0.9rem;
   font-weight: 600;
   font-family: inherit;
@@ -504,7 +504,7 @@ button { font-family: inherit; }
 
 .error-message {
   background: var(--red-50);
-  border: 1px solid #fecaca;
+  border: 1px solid #E6B8B8;
   color: var(--red-500);
   border-radius: 10px;
   font-size: 0.8rem;
@@ -590,7 +590,7 @@ button { font-family: inherit; }
   background: none;
   border: none;
   color: var(--ink);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.82rem;
   cursor: pointer;
   padding: 0;
@@ -624,10 +624,10 @@ button { font-family: inherit; }
 
 .btn-save {
   padding: 0 28px;
-  background: linear-gradient(135deg, var(--ink), var(--ink-hover));
+  background: var(--ink);
   color: white;
   border: none;
-  border-radius: 10px;
+  border-radius: 6px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
@@ -783,24 +783,29 @@ button { font-family: inherit; }
   color: var(--gray-400);
 }
 
+/* New-document split button (Dashboard, My Documents) — Figma primary button, radius 6 */
+.split-btn-container {
+  position: relative; display: inline-flex; align-items: stretch;
+  height: var(--ctl-h, 40px); flex-shrink: 0;
+}
 .btn-primary-trigger {
-  color: white;
-  border: none;
-  display: flex;
-  align-items: center;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 0 16px; border: none; border-radius: 6px 0 0 6px;
+  background: #2C3237; color: #fff;
+  font-family: inherit; font-size: 14px; font-weight: 500; white-space: nowrap;
+  cursor: pointer; transition: background 0.15s;
 }
-
+.btn-primary-trigger .material-icons { font-size: 18px; }
+.dropdown-wrapper { position: relative; display: flex; }
 .btn-dropdown-toggle {
-  color: white;
-  border: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; padding: 0; border: none; border-left: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 0 6px 6px 0; background: #2C3237; color: #fff;
+  cursor: pointer; transition: background 0.15s;
 }
+.btn-dropdown-toggle .material-icons { font-size: 20px; }
+.btn-primary-trigger:hover, .btn-dropdown-toggle:hover { background: #1C2024; }
+.btn-primary-trigger:focus-visible, .btn-dropdown-toggle:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(179, 25, 25, 0.14); }
 
 .dropdown-menu {
   display: none;
@@ -816,6 +821,21 @@ button { font-family: inherit; }
   width: 100%;
   cursor: pointer;
 }
+
+.split-btn-container .dropdown-menu {
+  display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 300;
+  min-width: 200px; padding: 4px; background: #fff;
+  border: 1px solid #D8D7D4; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+.split-btn-container .dropdown-menu.show { display: flex; flex-direction: column; }
+.split-btn-container .dropdown-item {
+  display: flex; align-items: center; width: 100%; height: 38px; padding: 0 12px;
+  border: none; border-radius: 4px; background: transparent; color: #3F4449;
+  font-family: inherit; font-size: 14px; font-weight: 400; text-align: left;
+  cursor: pointer; transition: background 0.12s;
+}
+.split-btn-container .dropdown-item:hover { background: #F1F0EC; color: #2C3237; }
+.split-btn-container .dropdown-divider { height: 1px; margin: 4px 0; background: #D8D7D4; }
 
 .form-page-header {
   align-items: flex-start;
@@ -922,7 +942,7 @@ button { font-family: inherit; }
   background: var(--white);
   color: var(--ink);
   border: 1.5px solid var(--ink);
-  border-radius: 8px;
+  border-radius: 6px;
   font-size: 0.82rem;
   font-weight: 600;
   font-family: inherit;
@@ -933,10 +953,10 @@ button { font-family: inherit; }
 .btn-submit {
   padding: 0 20px;
   height: 38px;
-  background: linear-gradient(135deg, var(--ink), var(--ink));
+  background: var(--ink);
   color: var(--white);
   border: none;
-  border-radius: 8px;
+  border-radius: 6px;
   font-size: 0.82rem;
   font-weight: 600;
   font-family: inherit;
@@ -955,7 +975,7 @@ button { font-family: inherit; }
 .btn-regen {
   background: var(--white);
   border: 1.5px solid var(--gray-200);
-  border-radius: 8px;
+  border-radius: 6px;
   padding: 0 10px;
   cursor: pointer;
   color: var(--gray-500);
@@ -1049,7 +1069,7 @@ button { font-family: inherit; }
   gap: 5px;
   background: none;
   border: 1.5px dashed var(--gray-300);
-  border-radius: 8px;
+  border-radius: 6px;
   padding: 7px 14px;
   font-size: 0.78rem;
   font-weight: 600;
@@ -1129,7 +1149,7 @@ button { font-family: inherit; }
 }
 
 .error-state {
-  color: #dc2626;
+  color: #B31919;
 }
 
 .top-bar {
@@ -1471,7 +1491,7 @@ button { font-family: inherit; }
   padding: 6px 8px;
   border-radius: 6px;
   background: #FEF2F2;
-  color: #B91C1C;
+  color: #991B1B;
   font-size: 11px;
 }
 
@@ -1490,7 +1510,7 @@ button { font-family: inherit; }
 
 .val-panel.val-bad {
   background: #FEF2F2;
-  border-color: #FECACA;
+  border-color: #E6B8B8;
 }
 
 .val-head {
@@ -1563,7 +1583,7 @@ button { font-family: inherit; }
 .val-dot {
   margin-top: 1px;
   flex-shrink: 0;
-  color: #DC2626;
+  color: #B31919;
 }
 
 .btn-lhdn:hover:not(:disabled) {
@@ -1641,10 +1661,10 @@ button { font-family: inherit; }
 .btn-apply {
   height: 36px;
   padding: 0 16px;
-  background: linear-gradient(135deg, var(--ink), var(--ink-hover));
+  background: var(--ink);
   color: white;
   border: none;
-  border-radius: 8px;
+  border-radius: 6px;
   font-size: 0.82rem;
   font-weight: 600;
   font-family: inherit;
@@ -1783,7 +1803,7 @@ button { font-family: inherit; }
 }
 
 .icon-btn-cancel {
-  color: #dc2626;
+  color: #B31919;
 }
 
 .download-wrap {
@@ -1857,7 +1877,7 @@ button { font-family: inherit; }
 
 .toggle-btn {
   height: 24px;
-  border-radius: 12px;
+  border-radius: 6px;
   border: none;
   cursor: pointer;
   position: relative;
@@ -1949,3 +1969,73 @@ button { font-family: inherit; }
   .field-input[type="date"], .field-input[type="month"] { min-height: 2.6em; line-height: 1.3; }
   input::-webkit-date-and-time-value { text-align: left; margin: 0; }
 }
+
+/* ══ Dialogs and buttons ═══════════════════════════════════════════════════
+   One look for every pop-up and button, from the Figma style guide
+   (InvoSmart Interface Design, Figure 4.40): graphite primary, white
+   secondary, crimson only for the action that moves a document forward. */
+.ui-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 9px 16px; border-radius: 6px; border: 1px solid transparent;
+  font-family: inherit; font-size: 14px; line-height: 21px; font-weight: 500;
+  cursor: pointer; white-space: nowrap; transition: background 0.15s, border-color 0.15s;
+}
+.ui-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.ui-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(179, 25, 25, 0.14); }
+.ui-btn-primary { background: #2C3237; color: #fff; }
+.ui-btn-primary:hover:not(:disabled) { background: #1C2024; }
+.ui-btn-secondary { background: #fff; color: #2C3237; border-color: #C8C7C0; }
+.ui-btn-secondary:hover:not(:disabled) { background: #F6F6F4; }
+.ui-btn-accent { background: #B31919; color: #fff; }
+.ui-btn-accent:hover:not(:disabled) { background: #941414; }
+.ui-spinner {
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent;
+  animation: ui-spin 0.7s linear infinite;
+}
+@keyframes ui-spin { to { transform: rotate(360deg); } }
+
+.ui-backdrop {
+  position: fixed; inset: 0; z-index: 1000;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(28, 33, 36, 0.35);
+}
+.ui-dialog {
+  width: 100%; max-width: 520px; max-height: calc(100vh - 32px); overflow-y: auto;
+  box-sizing: border-box; display: flex; flex-direction: column; gap: 14px;
+  padding: 20px; text-align: left;
+  background: #fff; border: 1px solid #D8D7D4; border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+.ui-dialog-head { display: flex; align-items: flex-start; gap: 12px; }
+.ui-dialog-head .ui-dialog-title { flex: 1; }
+.ui-dialog-title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; color: #2C3237; }
+.ui-dialog-text { margin: 0; font-size: 14px; line-height: 21px; color: #3F4449; white-space: pre-line; }
+.ui-dialog-text strong { color: #2C3237; font-weight: 600; }
+.ui-dialog-list {
+  margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 4px;
+  font-size: 14px; line-height: 21px; color: #3F4449;
+}
+.ui-dialog-close {
+  border: none; background: none; padding: 2px; cursor: pointer; color: #6E7781;
+  font-size: 22px; line-height: 1; border-radius: 6px;
+}
+.ui-dialog-close:hover { color: #2C3237; background: #F6F6F4; }
+.ui-field { display: flex; flex-direction: column; gap: 6px; }
+.ui-label { font-size: 13px; line-height: 18px; font-weight: 500; color: #3F4449; }
+.ui-label .req { color: #B31919; }
+.ui-input {
+  width: 100%; box-sizing: border-box; padding: 9px 12px;
+  border: 1px solid #C8C7C0; border-radius: 6px; background: #fff;
+  font-family: inherit; font-size: 14px; line-height: 21px; color: #2C3237; resize: vertical;
+}
+.ui-input::placeholder { color: #6E7781; }
+.ui-input:focus { outline: none; border-color: #B31919; box-shadow: 0 0 0 3px rgba(179, 25, 25, 0.14); }
+.ui-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 2px; }
+@media (max-width: 480px) {
+  .ui-dialog-actions { flex-direction: column-reverse; }
+  .ui-dialog-actions .ui-btn { width: 100%; }
+}
+.ui-dialog-wide { max-width: 600px; }
+.ui-dialog-body { display: flex; flex-direction: column; }
+.ui-dialog-xl { max-width: 860px; }

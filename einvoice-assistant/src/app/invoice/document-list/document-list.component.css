@@ -40,10 +40,10 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  background: linear-gradient(135deg, var(--ink), var(--ink-hover));
+  background: var(--ink);
   color: white;
   border: none;
-  border-radius: 8px;
+  border-radius: 6px;
   padding: 10px 18px;
   font-size: 0.875rem;
   font-weight: 600;
@@ -155,7 +155,7 @@
 .btn-clear-filter {
   padding: 0 12px;
   border: 1px solid var(--gray-200);
-  border-radius: 8px;
+  border-radius: 6px;
 }
 
 .chips-row {
@@ -288,7 +288,7 @@
   color: var(--gray-400);
 }
 .st-rejected {
-  background: #fee2e2;
+  background: #FDF3F3;
   color: #991b1b;
 }
 
@@ -318,7 +318,7 @@
 }
 .icon-btn-cancel:hover {
   background: #fef2f2;
-  color: #b91c1c;
+  color: #991B1B;
 }
 
 /* Download dropdown */

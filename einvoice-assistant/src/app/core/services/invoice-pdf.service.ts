@@ -429,7 +429,7 @@ export class InvoicePdfService {
         ? { watermark: { text: inv.status === 'pending' ? 'PENDING APPROVAL' : inv.status.toUpperCase(), color: INK, opacity: 0.04, bold: true, fontSize: 72 } }
         // No longer valid: stamped clearly so the copy is not paid or claimed.
         : ['cancelled', 'invalid'].includes(inv.status as string)
-          ? { watermark: { text: (inv.status as string).toUpperCase(), color: '#b91c1c', opacity: 0.14, bold: true, fontSize: 80 } }
+          ? { watermark: { text: (inv.status as string).toUpperCase(), color: '#991B1B', opacity: 0.14, bold: true, fontSize: 80 } }
           : {}),
       content: [header, factsRow, parties, headline, itemsTable, totals, ...notes, lhdnBlock],
       footer: (page: number, pages: number) => ({

@@ -23,9 +23,9 @@
   --amber:        #b45309;
   --amber-bg:     #fffbeb;
   --amber-border: #fde68a;
-  --red:          #b91c1c;
+  --red:          #991B1B;
   --red-bg:       #fef2f2;
-  --red-border:   #fecaca;
+  --red-border:   #E6B8B8;
 
   /* Numbers use the same font as everything else (Inter / Apple's system font). */
   --mono:         inherit;
@@ -514,7 +514,7 @@
   height: 36px;
   padding: 0 16px;
   border: 1px solid var(--ink);
-  border-radius: 7px;
+  border-radius: 6px;
   background: var(--ink);
   color: #ffffff;
   font-family: inherit;

@@ -101,7 +101,7 @@
   box-shadow: 0 8px 24px rgba(17, 12, 46, 0.12);
 }
 .tpl-menu button {
-  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px;
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px;
   background: none; font-family: inherit; text-align: left; cursor: pointer; color: var(--gray-700);
 }
 .tpl-menu button:hover, .tpl-menu button:focus-visible { background: var(--crimson-soft); outline: none; }

@@ -5,8 +5,8 @@
   --teal-light:   #FDF3F3;
   --blue:         #3E5A66;
   --indigo:       #2C3237;
-  --red:          #dc2626;
-  --red-light:    #fee2e2;
+  --red:          #B31919;
+  --red-light:    #FDF3F3;
   --amber:        #d97706;
   --green:        #16a34a;
   --purple:       #2C3237;
@@ -230,29 +230,29 @@
 
 .btn-approve {
   display: flex; align-items: center; gap: 4px;
-  background: var(--teal); color: white;
-  border: none; border-radius: 8px;
-  padding: 8px 16px; font-size: 0.8rem; font-weight: 700;
+  background: #2C3237; color: #ffffff;
+  border: 1px solid #2C3237; border-radius: 6px;
+  padding: 8px 16px; font-size: 0.8rem; font-weight: 600;
   cursor: pointer; font-family: inherit;
   transition: background 0.15s, transform 0.1s;
 }
-.btn-approve:hover  { background: var(--teal-mid); }
+.btn-approve:hover  { background: #1C2024; border-color: #1C2024; }
 .btn-approve .material-icons { font-size: 15px; }
 
 .btn-reject {
   display: flex; align-items: center; gap: 4px;
-  background: #dc2626; color: #ffffff;
-  border: 1.5px solid #dc2626; border-radius: 8px;
-  padding: 7px 14px; font-size: 0.8rem; font-weight: 700;
+  background: #B31919; color: #ffffff;
+  border: 1px solid #B31919; border-radius: 6px;
+  padding: 8px 16px; font-size: 0.8rem; font-weight: 600;
   cursor: pointer; font-family: inherit;
   transition: background 0.15s, border-color 0.15s;
 }
-.btn-reject:hover  { background: #b91c1c; border-color: #b91c1c; }
+.btn-reject:hover  { background: #941414; border-color: #941414; }
 .btn-reject .material-icons { font-size: 15px; }
 
 .btn-view {
   background: var(--white); color: var(--slate-600);
-  border: 1.5px solid var(--slate-200); border-radius: 8px;
+  border: 1.5px solid var(--slate-200); border-radius: 6px;
   padding: 7px 14px; font-size: 0.8rem; font-weight: 600;
   cursor: pointer; font-family: inherit;
   transition: border-color 0.15s, color 0.15s;
@@ -287,9 +287,9 @@
   display: flex; align-items: center; gap: 6px; flex-shrink: 0;
 }
 
-.btn-approve-sm { padding: 6px 14px; font-size: 0.75rem; border-radius: 7px; }
-.btn-reject-sm  { padding: 6px 14px; font-size: 0.75rem; border-radius: 7px; }
-.btn-view-sm    { padding: 6px 14px; font-size: 0.75rem; border-radius: 7px; }
+.btn-approve-sm { padding: 6px 14px; font-size: 0.75rem; border-radius: 6px; }
+.btn-reject-sm  { padding: 6px 14px; font-size: 0.75rem; border-radius: 6px; }
+.btn-view-sm    { padding: 6px 14px; font-size: 0.75rem; border-radius: 6px; }
 
 /* ── Empty state ───────────────────────────────────────────── */
 .empty-state { padding: 72px 24px; gap: 10px;
@@ -343,7 +343,7 @@
 }
 .error-banner {
   display: flex; align-items: center; gap: 8px;
-  background: #FEF2F2; border: 1px solid #FECACA; color: #DC2626;
+  background: #FEF2F2; border: 1px solid #E6B8B8; color: #B31919;
   padding: 12px 16px; border-radius: 8px; margin-bottom: 16px;
   font-size: 0.875rem;
 }
@@ -358,7 +358,7 @@
   background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa;
 }
 .due-tag .material-icons { font-size: 13px; }
-.due-tag.due-over { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.due-tag.due-over { background: #fef2f2; color: #991B1B; border-color: #E6B8B8; }
 .amount-myr { font-size: 0.75rem; color: #6C767F; text-align: right; margin-top: -2px; }
 .list-cap-note { margin: 0 0 12px; font-size: 0.78rem; color: #6C767F; }
 

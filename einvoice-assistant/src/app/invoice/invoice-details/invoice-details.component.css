@@ -39,7 +39,7 @@
   font-size: 0.875rem;
   color: var(--text-3);
 }
-.state-msg.is-error { color: #b91c1c; }
+.state-msg.is-error { color: #991B1B; }
 
 /* ── Top Bar ── */
 .topbar {
@@ -81,7 +81,7 @@
   gap: 5px;
   height: 34px;
   padding: 0 13px;
-  border-radius: 7px;
+  border-radius: 6px;
   border: 1px solid var(--border-dark);
   background: var(--surface);
   color: var(--text-1);
@@ -104,22 +104,25 @@
 .btn-primary:hover:not(:disabled) { background: #1f2937; }
 
 .btn-brand {
-  background: var(--ink);
-  border-color: var(--ink);
+  background: #B31919;
+  border-color: #B31919;
   color: #ffffff;
 }
-.btn-brand:hover:not(:disabled) { background: var(--ink-hover); }
+.btn-brand:hover:not(:disabled) { background: #941414; border-color: #941414; }
 
 .btn-danger {
-  color: #b91c1c;
-  border-color: #fecaca;
+  color: #991B1B;
+  border-color: #E6B8B8;
   background: var(--surface);
 }
 .btn-danger:hover:not(:disabled) { background: #fef2f2; }
 
-/* Reject: solid red, so it is not mistaken for Cancel (the outlined red button) */
-.btn-reject-solid { background: #dc2626; border-color: #dc2626; color: #ffffff; }
-.btn-reject-solid:hover:not(:disabled) { background: #b91c1c; border-color: #b91c1c; }
+/* Reject: a white secondary button; crimson is kept for actions that move a document forward */
+/* Approve = ink (primary), Reject = crimson */
+.btn-approve-solid { background: #2C3237; border-color: #2C3237; color: #ffffff; }
+.btn-approve-solid:hover:not(:disabled) { background: #1C2024; border-color: #1C2024; }
+.btn-reject-solid { background: #B31919; border-color: #B31919; color: #ffffff; }
+.btn-reject-solid:hover:not(:disabled) { background: #941414; border-color: #941414; }
 
 /* Dropdown */
 .dropdown { position: relative; }
@@ -151,7 +154,7 @@
 }
 .dropdown-menu button:hover:not(:disabled) { background: var(--subtle); }
 .dropdown-sep { height: 1px; background: var(--border); margin: 4px 0; }
-.dropdown-err { padding: 6px 10px; font-size: 0.75rem; color: #b91c1c; }
+.dropdown-err { padding: 6px 10px; font-size: 0.75rem; color: #991B1B; }
 
 /* ── Notices ── */
 .notice {
@@ -162,7 +165,7 @@
   margin-bottom: 18px;
   font-size: 0.83rem;
 }
-.notice.is-danger { background: #fef2f2; border-color: #fecaca; color: #7f1d1d; }
+.notice.is-danger { background: #fef2f2; border-color: #E6B8B8; color: #7f1d1d; }
 .notice.is-warn   { background: #fffbeb; border-color: #fde68a; color: #92400e; }
 .notice.is-ok     { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
 
@@ -261,7 +264,7 @@
 .st-submitted { background: #E6EDF0; color: var(--ink-hover); }
 .st-validated { background: #dcfce7; color: #166534; }
 .st-cancelled { background: #F5F5F4; color: #6C767F; }
-.st-rejected  { background: #fee2e2; color: #991b1b; }
+.st-rejected  { background: #FDF3F3; color: #991b1b; }
 
 .doc-tag {
   display: inline-block;
@@ -640,7 +643,7 @@
 .tl-dot.is-done { background: var(--text-4); }
 .tl-dot.is-ok   { background: #16a34a; }
 .tl-dot.is-warn { background: #d97706; }
-.tl-dot.is-bad  { background: #dc2626; }
+.tl-dot.is-bad  { background: #B31919; }
 .tl-note {
   font-size: 0.76rem;
   color: var(--text-2);
@@ -683,11 +686,11 @@
 
 /* ── Rejected by LHDN: one plain panel; explanation first, LHDN's raw text folded away ── */
 .reject-panel {
-  background: var(--surface); border: 1px solid #fecaca; border-radius: 8px;
+  background: var(--surface); border: 1px solid #E6B8B8; border-radius: 8px;
   padding: 16px 18px; margin-bottom: 18px; font-size: 0.83rem; color: #3F4449;
 }
 .reject-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-.reject-title { margin: 0; font-size: 0.9rem; font-weight: 600; color: #b91c1c; }
+.reject-title { margin: 0; font-size: 0.9rem; font-weight: 600; color: #991B1B; }
 .reject-sub { margin: 3px 0 0; color: #6C767F; }
 .reject-text { margin: 12px 0 0; }
 .reject-tech { margin-top: 14px; padding-top: 12px; border-top: 1px solid #F5F5F4; }
@@ -706,7 +709,7 @@
 .note-link:hover { text-decoration: underline; }
 .note-void { text-decoration: line-through; color: var(--text-3); }
 .note-st.is-ok   { color: #15803d; }
-.note-st.is-bad  { color: #b91c1c; }
+.note-st.is-bad  { color: #991B1B; }
 .note-st.is-wait { color: #b45309; }
 .notes-foot { display: flex; justify-content: space-between; align-items: flex-start; gap: 32px; margin-top: 18px; }
 .notes-explain { max-width: 46ch; font-size: 0.78rem; line-height: 1.55; color: var(--text-3); }
@@ -731,4 +734,4 @@
 }
 .att-open:hover { text-decoration-color: currentColor; }
 .att-open:focus-visible { outline: 2px solid var(--crimson); outline-offset: 2px; border-radius: 2px; }
-.att-error { margin: 8px 0 0; font-size: 0.78rem; color: #b91c1c; }
+.att-error { margin: 8px 0 0; font-size: 0.78rem; color: #991B1B; }
