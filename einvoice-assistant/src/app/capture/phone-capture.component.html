@@ -21,11 +21,11 @@
           <li>Hold steady so the text is sharp</li>
         </ul>
         <label class="pc-btn pc-btn-primary">
-          <span class="material-icons">photo_camera</span> Open camera
+          Open camera
           <input type="file" accept="image/*" capture="environment" hidden (change)="onPhoto($event)">
         </label>
         <label class="pc-btn pc-btn-ghost">
-          <span class="material-icons">photo_library</span> Choose from gallery
+          Choose from gallery
           <input type="file" accept="image/*,application/pdf" hidden (change)="onPhoto($event)">
         </label>
       </section>
@@ -41,10 +41,10 @@
         }
         @if (error()) { <p class="pc-error">{{ error() }}</p> }
         <button type="button" class="pc-btn pc-btn-primary" (click)="send()">
-          <span class="material-icons">send</span> Send to computer
+          Send to computer
         </button>
         <button type="button" class="pc-btn pc-btn-ghost" (click)="retake()">
-          <span class="material-icons">replay</span> Retake
+          Retake
         </button>
       </section>
     }

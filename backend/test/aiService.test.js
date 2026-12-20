@@ -144,3 +144,14 @@ test('the review gets a short LLM summary: field names and reasons only', () => 
   assert.equal(toInvoiceDraft({ ...ai(), llm: { used: false, choice: 'ollama', error: 'Ollama not reachable' } }).llm.error, 'Ollama not reachable');
 });
 
+
+test('toConsolidationRow: no tax line printed — tax 0 is as sure as the totals, not 0 %', () => {
+  const r = toConsolidationRow({
+    fields: { total_tax_amount: { value: null, confidence: 0 }, total_excluding_tax: { value: '90.86', confidence: 70 } },
+    summary: { tax_lines: [], total_tax_amount: null, total_excluding_tax: 90.86, total_payable: 90.85,
+               rounding_amount: -0.01, confidence: { total_tax_amount: 70 } },
+  });
+  assert.equal(r.row.taxAmount, 0);
+  assert.equal(r.row.amountExcl, 90.86);
+  assert.equal(r.confidence.taxAmount, 70);
+});

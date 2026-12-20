@@ -440,7 +440,9 @@ export const toConsolidationRow = (ai) => {
       refFrom: conf('invoice_number'),
       entryDate: conf('issue_date'),
       amountExcl: conf('total_excluding_tax'),
-      taxAmount: conf('total_tax_amount'),
+      // No tax line printed: 0 is the reading, as sure as the totals around it
+      // (the field itself is empty, so its own score is 0).
+      taxAmount: conf('total_tax_amount') || (taxLines.length ? 0 : Math.round(num(summary.confidence?.total_tax_amount))),
     },
     supplierName: value('supplier_name'),
     totalPayable: summary.total_payable ?? null,
