@@ -114,7 +114,10 @@
 
 /* ── Header ── */
 .head-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 6px; font-size: 0.85rem; color: var(--gray-500); }
-.page-header { align-items: center; margin-bottom: 22px; }
+.page-header { margin-bottom: 22px; }
+/* Centre the title and buttons vertically on wide screens only: on a phone the
+   header stacks, and centring a column would push the title to the middle. */
+@media (min-width: 601px) { .page-header { align-items: center; } }
 .header-actions { gap: 14px; }
 .save-state { font-size: 0.75rem; color: var(--gray-400); white-space: nowrap; }
 .note-row { align-items: center; justify-content: space-between; flex-wrap: wrap; }
