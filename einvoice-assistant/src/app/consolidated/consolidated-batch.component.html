@@ -534,7 +534,8 @@
         }
         <span class="ftr-gap"></span>
         <button type="button" class="btn-secondary" (click)="drawer.set('none')">Cancel</button>
-        <button type="button" class="btn-primary" [disabled]="!canSubmitNow() || busy()" (click)="submit()">
+        <button type="button" class="btn-primary" [disabled]="!canSubmitNow() || busy() || lhdnStatus.blocked()"
+                [attr.title]="lhdnStatus.blocked() ? 'This company is not connected to MyInvois yet' : null" (click)="submit()">
           @if (busy()) {<span class="ui-spinner"></span> }
           Submit to MyInvois
         </button>

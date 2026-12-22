@@ -1,5 +1,7 @@
 // frontend/src/app/clients/add-client.component.ts
 import { Component, EventEmitter, Input, OnInit, Output, signal, computed, inject } from '@angular/core';
+import { LhdnStatusService } from '../core/lhdn-status/lhdn-status.service';
+import { DigitsOnlyDirective } from '../core/validators/digits-only.directive';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators, FormsModule } from '@angular/forms';
 import {
@@ -26,7 +28,7 @@ export interface ClientPrefill {
 @Component({
     selector: 'app-add-client',
     standalone: true,
-    imports: [CommonModule, ReactiveFormsModule, RouterModule, FormsModule],
+    imports: [CommonModule, ReactiveFormsModule, RouterModule, FormsModule, DigitsOnlyDirective],
     templateUrl: './add-client.component.html',
     styleUrls: ['./add-client.component.css'],
 })
@@ -197,6 +199,20 @@ export class AddClientComponent implements OnInit {
     showTIN = computed(() => this.selectedCat().tinRequired);
     /** General Public: LHDN fixes the whole party, so only the category is chosen. */
     isGeneralPublic = computed(() => this.selectedCat().value === 'general_public');
+
+    private readonly lhdnStatus = inject(LhdnStatusService);
+    /**
+     * A category whose client has their own TIN, which LHDN must confirm before
+     * the client is saved: without a MyInvois connection it cannot be (General
+     * Public, foreign and government clients use a general TIN and need no check).
+     */
+    needsLhdnCheck = computed(() => this.lhdnStatus.blocked() && !this.generalTinOf(this.selectedCat()));
+    /** New clients only: on an edit, a changed phone or address still saves (the server checks a changed TIN). */
+    lhdnBlocksSave(): boolean {
+        const tin = String(this.form.get('tin')?.value ?? '').trim().toUpperCase();
+        // A person saved without a TIN (sent as EI00000000010) needs no check either.
+        return this.needsLhdnCheck() && !this.editMode && !!tin && !tin.startsWith('EI0000');
+    }
     /** The ID fields are shown when required, or optional but useful (a foreign company's BRN). */
     showRegForm = computed(() => this.selectedCat().regRequired || !!(this.selectedCat() as any).showReg);
     regRequired = computed(() => this.selectedCat().regRequired);

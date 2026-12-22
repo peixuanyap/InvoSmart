@@ -424,6 +424,18 @@ a.nav-item {
   background: #F8F8F7;
 }
 
+/* MyInvois not connected: one bar between the top bar and the page. It sits outside
+   the scrolling area, so it stays in view on every page until the company is connected. */
+.lhdn-strip { flex: none; padding: 14px 28px 0; background: #F8F8F7; }
+.lhdn-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px;
+  padding: 12px 16px;
+  background: #FFFBF5; border: 1px solid #E7C9A5; border-radius: 10px;
+  color: #6B4A1F; font-size: 14px; line-height: 1.5;
+}
+.lhdn-bar-text { flex: 1 1 420px; }
+.lhdn-bar-btn { text-decoration: none; }
+
 /* ══ CONFIRM MODAL ═════════════════════════════════════════════ */
 .modal-backdrop {
   background: rgba(15, 23, 42, 0.5);
@@ -721,6 +733,7 @@ a.nav-item {
   .notif-panel { position: fixed; top: 60px; left: 12px; right: 12px; width: auto; max-width: none; }
   /* Room under the last item so Safari's bottom bar never covers it */
   .page-content { padding: 16px 12px calc(72px + env(safe-area-inset-bottom, 0px)); }
+  .lhdn-strip { padding: 10px 12px 0; }
 }
 
 /* ══ SAND SIDEBAR ═════════════════════════════════════════════════

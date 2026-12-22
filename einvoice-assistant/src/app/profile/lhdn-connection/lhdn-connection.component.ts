@@ -10,6 +10,7 @@
 //     back: this page shows their state, never their values.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import { LhdnStatusService } from '../../core/lhdn-status/lhdn-status.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { InvoiceService, LhdnConnection } from '../../core/services/invoice.service';
@@ -22,6 +23,7 @@ import { InvoiceService, LhdnConnection } from '../../core/services/invoice.serv
   styleUrls: ['./lhdn-connection.component.css'],
 })
 export class LhdnConnectionComponent implements OnInit {
+  private readonly lhdnStatus = inject(LhdnStatusService);
   private readonly invoiceSvc = inject(InvoiceService);
 
   info = signal<LhdnConnection | null>(null);
@@ -213,7 +215,11 @@ export class LhdnConnectionComponent implements OnInit {
   private load(test: boolean) {
     (test ? this.testing : this.loading).set(true);
     this.invoiceSvc.getLhdnConnection(test).subscribe({
-      next: (d) => { this.info.set(d); this.failed.set(false); this.loading.set(false); this.testing.set(false); },
+      next: (d) => {
+        this.info.set(d); this.failed.set(false); this.loading.set(false); this.testing.set(false);
+        // Saved, removed or tested: the reminder bar and form notes follow at once.
+        this.lhdnStatus.load();
+      },
       error: () => { this.failed.set(true); this.loading.set(false); this.testing.set(false); },
     });
   }

@@ -1,4 +1,5 @@
 import { tinConfirmed } from '../core/einvoice/scenario';
+import { LhdnStatusService } from '../core/lhdn-status/lhdn-status.service';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -53,6 +54,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
   styleUrls: ['./consolidated.css', './consolidated-batch.component.css'],
 })
 export class ConsolidatedBatchComponent implements OnInit {
+  readonly lhdnStatus = inject(LhdnStatusService);
   private svc = inject(ConsolidationService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);

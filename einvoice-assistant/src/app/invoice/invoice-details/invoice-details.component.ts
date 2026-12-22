@@ -1,4 +1,5 @@
 import { RejectionSource, shownStatus as shownStatusOf } from '../../core/einvoice/rejection-request';
+import { LhdnStatusService } from '../../core/lhdn-status/lhdn-status.service';
 import { canViewInBrowser, fileKind, fileSize, showFile } from '../../core/services/attachment-view';
 import { PrecheckPanelComponent } from '../../core/precheck/precheck-panel.component';
 import { LhdnHelpComponent } from '../../core/precheck/lhdn-help.component';
@@ -40,6 +41,8 @@ import { ApprovalDecisionModalComponent } from '../../core/components/approval-d
   styleUrls: ['./invoice-details.component.css'],
 })
 export class InvoiceDetailsComponent implements OnInit {
+  /** Not connected to MyInvois: Submit to LHDN is disabled (the bar above the page says who can fix it). */
+  readonly lhdnStatus = inject(LhdnStatusService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly invoiceSvc = inject(InvoiceService);

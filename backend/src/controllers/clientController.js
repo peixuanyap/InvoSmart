@@ -11,11 +11,29 @@ import {
 import pool from '../config/db.js';
 import { generalTinFor, RESERVED_TINS, normalizeIdNumber, validateRegistration } from '../services/lhdnValidation.js';
 import { checkPostcode, POSTCODE_REQUIRED } from '../services/postcodes.js';
-import { validateTaxpayer } from '../services/lhdnService.js';
+import { validateTaxpayer, connectionState, CONNECT_WHERE } from '../services/lhdnService.js';
 import { askLhdnNow, tinRefusal, tinQuestion } from '../services/tinCheck.js';
 
-const LHDN_UNREACHABLE = 'LHDN could not be reached to check this TIN with the ID number, so the client was not saved. ' +
-    'Check that MyInvois is connected under Profile, then try again in a moment.';
+const LHDN_UNREACHABLE = 'LHDN did not answer the check of this TIN with the ID number, so the client was not saved. ' +
+    'Try again in a moment.';
+
+/**
+ * The company has no MyInvois Client ID and Secret: LHDN cannot be asked about
+ * this TIN, and nobody but the owner can fix that. Told apart from LHDN being
+ * slow or down (503), so the screen can say who to ask (code LHDN_NOT_CONFIGURED).
+ */
+const notConnected = async (res, req) => {
+    const { state } = await connectionState(req.user.company_id);
+    if (state !== 'missing') return false;
+    const owner = req.user.role === 'super_admin';
+    handleResponse(res, 409,
+        'This company is not connected to MyInvois yet, so LHDN cannot check this TIN and the client was not saved. ' +
+        (owner ? `Add your MyInvois Client ID and Secret under ${CONNECT_WHERE}, then save again.`
+               : 'Ask the company owner to add the MyInvois Client ID and Secret, then save again. ' +
+                 'A client with a general TIN (for example the general public) can be saved now.'),
+        { code: 'LHDN_NOT_CONFIGURED' });
+    return true;
+};
 
 const handleResponse = (res, statusCode, message, data = null) => {
   res.status(statusCode).json({
@@ -178,6 +196,7 @@ export const createClient = async (req, res, next) => {
         // With a MyInvois connection, LHDN is asked first: a TIN it cannot
         // find with this ID number is not saved.
         const identity = { tin: resolvedTIN, registrationType, registrationNo };
+        if (tinQuestion(identity) && await notConnected(res, req)) return;
         const verdict = await askLhdnNow(identity);
         if (verdict && verdict.valid === false) return handleResponse(res, 400, tinRefusal(identity));
         // A client is saved only once LHDN has confirmed its TIN with its ID
@@ -241,6 +260,7 @@ export const updateClient = async (req, res, next) => {
             registrationNo: registrationNo ?? before.registration_no,
         };
         // A changed TIN or ID number is checked with LHDN before it is saved.
+        if (identityChanged && tinQuestion(identity) && await notConnected(res, req)) return;
         const verdict = identityChanged ? await askLhdnNow(identity) : null;
         if (verdict && verdict.valid === false) return handleResponse(res, 400, tinRefusal(identity));
         if (identityChanged && tinQuestion(identity) && !verdict) return handleResponse(res, 503, LHDN_UNREACHABLE);

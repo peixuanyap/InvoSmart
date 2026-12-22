@@ -1,5 +1,6 @@
 // frontend/src/app/app.component.ts
 import { Component, computed, inject, OnInit, OnDestroy, signal, HostListener, effect, untracked } from '@angular/core';
+import { LhdnStatusService, lhdnMessage } from './core/lhdn-status/lhdn-status.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule, NavigationEnd, NavigationStart } from '@angular/router';
@@ -357,6 +358,31 @@ export class App implements OnInit, OnDestroy {
     if (id) this.tour.start(id);
   }
 
+  // ── MyInvois connection reminder ─────────────────────────────
+  readonly lhdnStatus = inject(LhdnStatusService);
+  /** The bar above every page while the company is not connected (hidden for this visit by "Not now"). */
+  lhdnBarText = computed(() => lhdnMessage(this.lhdnStatus.status(), 'add clients with their own TIN or send e-Invoices to LHDN'));
+  showLhdnBar = computed(() => !!this.lhdnBarText());
+  isOnConnectPage = computed(() => this.currentRoute().startsWith('/profile'));
+
+  /**
+   * The owner's one-time welcome, at the first visit after registering while
+   * the company is not connected (and not over the first-time tour).
+   */
+  private welcomeKey = computed(() => `invosmart.connectWelcome.${this.currentUser()?.company_id ?? ''}`);
+  private welcomeDone = signal(false);
+  showConnectWelcome = computed(() => {
+    const s = this.lhdnStatus.status();
+    if (!s || s.state !== 'missing' || !s.isOwner || this.tour.active() || this.welcomeDone()) return false;
+    if (!this.showShell() || this.isOnConnectPage()) return false;
+    try { return typeof localStorage !== 'undefined' && localStorage.getItem(this.welcomeKey()) !== '1'; } catch { return false; }
+  });
+  closeConnectWelcome(connect: boolean) {
+    try { localStorage.setItem(this.welcomeKey(), '1'); } catch { /* private mode: shown again next visit */ }
+    this.welcomeDone.set(true);
+    if (connect) this.router.navigate(['/profile'], { queryParams: { section: 'lhdn' } });
+  }
+
   constructor(private router: Router) {
     // A document was created, changed, sent, approved or rejected: update the
     // counts now (several changes in a row are counted once).
@@ -368,6 +394,12 @@ export class App implements OnInit, OnDestroy {
       });
     });
     this.currentRoute.set(this.router.url);
+
+    // The company's MyInvois connection: loaded for whoever signs in, cleared on sign-out.
+    effect(() => {
+      const companyId = this.currentUser()?.company_id;
+      untracked(() => (companyId ? this.lhdnStatus.load() : this.lhdnStatus.clear()));
+    });
 
     // Sidebar steps of the tour: open the drawer (phones) or widen the bar,
     // and the section the step points into.

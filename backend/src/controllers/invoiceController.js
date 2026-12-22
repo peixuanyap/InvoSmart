@@ -3,7 +3,7 @@ import {
   signingMode,
   requestTokenWith,
   explainTokenError,
-  clearTokenCache,
+  clearTokenCache, connectionState, CONNECT_WHERE
 } from "../services/lhdnService.js";
 import {
   ENVIRONMENTS,
@@ -68,6 +68,7 @@ import {
 } from "../services/invoiceSubmission.js";
 import { SELF_BILLED_REASONS } from "../config/selfBilledRules.js";
 import { recalcInvoiceBody } from "../services/invoiceCalc.js";
+import { NUMBER_FORMATS, DEFAULT_FORMAT, cleanPrefix, periodStem, nextNumber } from "../services/documentNumber.js";
 import { checkPostcode } from "../services/postcodes.js";
 import {
   canSelfApprove,
@@ -156,7 +157,11 @@ export const getNextInvoiceNumber = async (req, res, next) => {
     );
     const settings = companyRes.rows[0]?.invoice_settings || {};
 												   
-    const format = settings.invoiceNumberFormat || "PREFIX-YYYY-NNNN";
+    // The settings page previews a format and prefix before they are saved:
+    // ?format=…&prefix=… (invoices only); otherwise the saved settings.
+    const preview = NUMBER_FORMATS.includes(req.query.format) ? req.query.format : null;
+    const format = preview || (NUMBER_FORMATS.includes(settings.invoiceNumberFormat)
+      ? settings.invoiceNumberFormat : DEFAULT_FORMAT);
 
     const { typeCode = "01" } = req.query;
 
@@ -166,70 +171,20 @@ export const getNextInvoiceNumber = async (req, res, next) => {
       case "02": case "12": prefix = "CN"; break;  // Credit Note
       case "03": case "13": prefix = "DN"; break;  // Debit Note
       case "04": case "14": prefix = "RN"; break;  // Refund Note
-      default:              prefix = settings.invoicePrefix || "INV"; break;
-    }
-
-    // Build the pattern to search existing invoice numbers for THIS period
-    const now = new Date();
-    const yyyy = now.getFullYear().toString();
-    const mm = String(now.getMonth() + 1).padStart(2, "0");
-    const yyyymm = `${yyyy}${mm}`;
-    const yyyymmdd = `${yyyy}${mm}${String(now.getDate()).padStart(2, "0")}`;
-
-    // Get the highest sequence number already used this period for this company
-    let likePattern;
-    switch (format) {
-      case "PREFIX-YYYY-NNNN":
-        likePattern = `${prefix}-${yyyy}-%`;
-        break;
-      case "PREFIX-YYYYMM-NNNN":
-        likePattern = `${prefix}-${yyyymm}-%`;
-        break;
-      case "PREFIX-NNNN":
-        likePattern = `${prefix}-%`;
-        break;
-      case "YYYYMMDD-NNNN":
-        likePattern = `${yyyymmdd}-%`;
-        break;
       default:
-        likePattern = `${prefix}-${yyyy}-%`;
+        prefix = (req.query.prefix !== undefined && cleanPrefix(req.query.prefix))
+          || settings.invoicePrefix || "INV";
+        break;
     }
 
+    // The highest number already used in this period (year, month or day,
+    // by the Malaysian date) for this company, plus one.
     const seqRes = await pool.query(
       `SELECT invoice_number FROM invoices
-             WHERE company_id = $1 AND invoice_number LIKE $2
-             ORDER BY created_at DESC`,
-      [companyId, likePattern],
+             WHERE company_id = $1 AND invoice_number LIKE $2`,
+      [companyId, periodStem(format, prefix).replace(/[\\%_]/g, "\\$&") + "%"],
     );
-
-    // Extract the numeric suffix from existing numbers and find the max
-    let maxSeq = 0;
-    for (const row of seqRes.rows) {
-      const parts = row.invoice_number.split("-");
-      const num = parseInt(parts[parts.length - 1], 10);
-      if (!isNaN(num) && num > maxSeq) maxSeq = num;
-    }
-    const nextSeq = maxSeq + 1;
-    const seqStr = String(nextSeq).padStart(4, "0");
-
-    // Build the formatted number
-    let invoiceNumber;
-    switch (format) {
-      case "PREFIX-YYYY-NNNN":
-        invoiceNumber = `${prefix}-${yyyy}-${seqStr}`;
-        break;
-      case "PREFIX-YYYYMM-NNNN":
-        invoiceNumber = `${prefix}-${yyyymm}-${seqStr}`;
-        break;
-      case "PREFIX-NNNN":
-        invoiceNumber = `${prefix}-${seqStr}`;
-        break;
-      case "YYYYMMDD-NNNN":
-        invoiceNumber = `${yyyymmdd}-${seqStr}`;
-        break;
-      default:
-        invoiceNumber = `${prefix}-${yyyy}-${seqStr}`;
-    }
+    const { invoiceNumber, nextSeq } = nextNumber(format, prefix, seqRes.rows.map((r) => r.invoice_number));
 
     handleResponse(res, 200, "Next invoice number generated", {
       invoiceNumber,
@@ -1382,6 +1337,31 @@ export const getLhdnConnection = async (req, res, next) => {
         documentMinutes: DOCUMENT_SYNC_MINUTES,
         ...syncState,
       },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── GET /api/invoices/lhdn-status ─────────────────────────────────────────────
+// For every signed-in user (not only admins): is the company connected to
+// MyInvois, and who can connect it. Read from the database; MyInvois is not
+// asked. Drives the reminder banner and the notes on forms that need LHDN.
+export const getLhdnStatus = async (req, res, next) => {
+  try {
+    const companyId = req.user.company_id;
+    if (!companyId) return handleResponse(res, 400, "Account not linked to a company");
+    const status = await connectionState(companyId);
+    const { rows } = await pool.query(
+      `SELECT id, name FROM users WHERE company_id = $1 AND role = 'super_admin' AND is_active = true
+        ORDER BY id LIMIT 1`,
+      [companyId],
+    );
+    handleResponse(res, 200, "LHDN connection state", {
+      ...status,
+      isOwner: rows[0]?.id === req.user.id,
+      ownerName: rows[0]?.name ?? null,
+      where: CONNECT_WHERE,
     });
   } catch (err) {
     next(err);

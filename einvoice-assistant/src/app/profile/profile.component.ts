@@ -1,5 +1,6 @@
 // frontend/src/app/profile/profile.component.ts
 import { Component, OnInit, signal, computed, inject, ElementRef, DestroyRef, afterNextRender, effect, untracked } from '@angular/core';
+import { DigitsOnlyDirective } from '../core/validators/digits-only.directive';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule, FormBuilder, Validators } from '@angular/forms';
 import {
@@ -7,7 +8,9 @@ import {
   phoneValidator, emailValidator, msicValidator, postcodeValidator,
   certexValidator, errorMessageOf,
 } from '../core/validators/lhdn.validators';
-import { RouterModule } from '@angular/router';
+import { ActivatedRoute, RouterModule } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { debounceTime, distinctUntilChanged, map, startWith } from 'rxjs';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../core/services/auth.service';
 import { PermissionsService } from '../core/services/permissions.service';
@@ -23,7 +26,7 @@ type Section = 'profile' | 'company' | 'invoice' | 'lhdn';
 @Component({
     selector: 'app-profile',
     standalone: true,
-    imports: [CommonModule, ReactiveFormsModule, RouterModule, FormsModule, LhdnCodePipe, LhdnConnectionComponent],
+    imports: [CommonModule, ReactiveFormsModule, RouterModule, FormsModule, LhdnCodePipe, LhdnConnectionComponent, DigitsOnlyDirective],
     templateUrl: './profile.component.html',
     styleUrls: ['./profile.component.css'],
 })
@@ -62,6 +65,7 @@ export class ProfileComponent implements OnInit {
     private navScrolling = false;
     private navTimer: ReturnType<typeof setTimeout> | undefined;
     private readonly fb = inject(FormBuilder);
+    private readonly route = inject(ActivatedRoute);
     private readonly api = '/api';
 
     currentUser = computed(() => this.auth.currentUser());
@@ -166,7 +170,37 @@ export class ProfileComponent implements OnInit {
         { value: 'YYYYMMDD-NNNN', label: '20240115-0001' },
     ];
 
+    /**
+     * The number the next invoice will get with the format and prefix as
+     * chosen here (before saving): asked from the server, which knows the
+     * numbers already used this period; worked out here if it cannot be asked.
+     */
+    readonly nextNumberPreview = signal('');
+
+    private refreshNextNumber() {
+        const format = String(this.invoiceForm.get('invoiceNumberFormat')?.value || 'PREFIX-YYYY-NNNN');
+        const prefix = String(this.invoiceForm.get('invoicePrefix')?.value || 'INV').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) || 'INV';
+        const d = new Date(Date.now() + 8 * 3600_000).toISOString();          // the Malaysian date
+        const yyyy = d.slice(0, 4), mm = d.slice(5, 7), dd = d.slice(8, 10);
+        const local = format === 'PREFIX-YYYYMM-NNNN' ? `${prefix}-${yyyy}${mm}-0001`
+            : format === 'PREFIX-NNNN' ? `${prefix}-0001`
+            : format === 'YYYYMMDD-NNNN' ? `${yyyy}${mm}${dd}-0001`
+            : `${prefix}-${yyyy}-0001`;
+        this.nextNumberPreview.set(local);
+        this.invoiceSvc.getNextInvoiceNumber('01', { format, prefix }).subscribe({
+            next: (r) => { if (r?.invoiceNumber) this.nextNumberPreview.set(r.invoiceNumber); },
+            error: () => { /* keep the local preview */ },
+        });
+    }
+
     constructor() {
+        // The NEXT sample follows the format and prefix as they are changed.
+        this.invoiceForm.valueChanges.pipe(
+            startWith(this.invoiceForm.value),
+            map((v: any) => `${v.invoiceNumberFormat}|${v.invoicePrefix}`),
+            distinctUntilChanged(), debounceTime(300), takeUntilDestroyed(),
+        ).subscribe(() => this.refreshNextNumber());
+
         // Each time Invoice Defaults is opened (e.g. after uploading a
         // certificate on the MyInvois API tab), check whether signing can be on.
         effect(() => {
@@ -195,6 +229,11 @@ export class ProfileComponent implements OnInit {
                 clearTimeout(this.navTimer);
             });
             this.spy();
+            // Opened from a "Connect now" button: /profile?section=lhdn.
+            const section = this.route.snapshot.queryParamMap.get('section') as Section | null;
+            if (section && ['profile', 'company', 'invoice', 'lhdn'].includes(section)) {
+                setTimeout(() => this.scrollTo(section), 300);
+            }
         });
     }
 

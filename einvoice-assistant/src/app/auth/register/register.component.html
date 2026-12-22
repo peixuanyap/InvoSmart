@@ -282,7 +282,7 @@
           <div class="field-row-2">
             <div class="field-group">
               <label class="field-label">Company Phone <span class="req">*</span></label>
-              <input formControlName="phone" type="tel" inputmode="tel" autocomplete="tel"
+              <input formControlName="phone" type="tel" inputmode="numeric" appDigitsOnly autocomplete="tel"
                      placeholder="60312345678"
                      class="field-input-plain" [class.input-error-plain]="inv2('phone')">
               @if (inv2('phone')) {

@@ -546,7 +546,7 @@ export const submitBatch = wrap(async (req, res) => {
   readyToSubmit(batch, view);
   // Connected = this company's owner saved its MyInvois credentials.
   if (!(await resolveCredentials(req.user.company_id))) {
-    throw fail(503, 'LHDN is not connected for this company yet, so nothing was submitted. The company owner can add the MyInvois Client ID and Secret under Profile, LHDN Connection. The preview shows exactly what would be sent.');
+    throw fail(503, 'LHDN is not connected for this company yet, so nothing was submitted. The company owner can add the MyInvois Client ID and Secret under Settings → Profile → MyInvois API. The preview shows exactly what would be sent.');
   }
 
   const companyId = req.user.company_id;

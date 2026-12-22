@@ -1,4 +1,5 @@
 import { Component, OnInit, signal, Inject, ViewChild, ElementRef } from "@angular/core";
+import { DigitsOnlyDirective } from '../../core/validators/digits-only.directive';
 import { CommonModule } from "@angular/common";
 import { ReactiveFormsModule, FormBuilder, Validators, AbstractControl, ValidationErrors } from "@angular/forms";
 import { Router, RouterModule } from '@angular/router'
@@ -24,7 +25,7 @@ function passwordMatch(group: AbstractControl): ValidationErrors | null {
 @Component({
     selector: 'app-register',
     standalone: true,
-    imports: [CommonModule, ReactiveFormsModule, RouterModule],
+    imports: [CommonModule, ReactiveFormsModule, RouterModule, DigitsOnlyDirective],
     templateUrl: './register.component.html',
     styleUrls: ['./register.component.css']
 })

@@ -109,6 +109,14 @@ describe("3. Each company's own LHDN credentials", () => {
     assert.equal(r.status, 200); assert.equal(r.data.canEdit, false);
     assert.equal((await call("GET", "/invoices/lhdn-connection", tok.staffA)).status, 403);
   });
+  it("everyone can see whether the company is connected, and who can connect it", async () => {
+    let r = await call("GET", "/invoices/lhdn-status", tok.staffA);
+    assert.equal(r.status, 200);
+    assert.equal(r.data.state, "missing"); assert.equal(r.data.isOwner, false); assert.ok(r.data.ownerName);
+    assert.match(r.data.where, /MyInvois API/);
+    r = await call("GET", "/invoices/lhdn-status", tok.ownerA);
+    assert.equal(r.data.isOwner, true);
+  });
   it("only the owner can save credentials", async () => {
     assert.equal((await call("PUT", "/invoices/lhdn-credentials", tok.adminA, credsA)).status, 403);
     assert.equal((await call("PUT", "/invoices/lhdn-credentials", tok.mgrA, credsA)).status, 403);
@@ -123,6 +131,7 @@ describe("3. Each company's own LHDN credentials", () => {
     assert.equal(r.status, 200); assert.equal(r.data.verified, true);
     r = await call("PUT", "/invoices/lhdn-credentials", tok.ownerB, { environment: "sandbox", clientId: "client-B", clientSecret1: "bad", clientSecret2: "secret-B" });
     assert.equal(r.status, 200);
+    assert.equal((await call("GET", "/invoices/lhdn-status", tok.staffA)).data.state, "connected");
   });
   it("the result is kept in the database: 'Connected' on the next visit without testing again", async () => {
     const [row] = await q(`SELECT last_check_ok, last_check_at FROM company_lhdn_credentials WHERE company_id = $1`, [ids.A]);
@@ -477,9 +486,12 @@ describe("11. A company with no saved credentials", () => {
   it("cannot reach LHDN, and is told how to fix it", async () => {
     let r = await call("GET", "/invoices/lhdn-connection?test=1", tok.ownerC);
     assert.equal(r.data.source, "none"); assert.equal(r.data.configured, false);
+    assert.equal((await call("GET", "/invoices/lhdn-status", tok.ownerC)).data.state, "missing");
     // A client with its own TIN cannot be saved: LHDN cannot confirm the TIN.
+    // The owner is told it is the missing connection (not LHDN being down) and where to add it.
     const refused = await call("POST", "/clients", tok.ownerC, clientBody("Customer C", "C66666666660", "201901000006"));
-    assert.equal(refused.status, 503); assert.match(refused.body?.message || "", /could not be reached/);
+    assert.equal(refused.status, 409); assert.equal(refused.data?.code, "LHDN_NOT_CONFIGURED");
+    assert.match(refused.body?.message || "", /not connected to MyInvois.*Settings → Profile → MyInvois API/);
     // General Public needs no check, and asks for nothing but the category.
     const c = await call("POST", "/clients", tok.ownerC, { category: "general_public" });
     assert.equal(c.status, 201);

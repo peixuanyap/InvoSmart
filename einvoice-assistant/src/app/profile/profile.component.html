@@ -340,7 +340,7 @@
             <div class="ws-grid-2">
               <div class="ws-field">
                 <label class="ws-label">Contact Phone</label>
-                <input formControlName="phone" type="tel" placeholder="60312345678"
+                <input formControlName="phone" type="tel" inputmode="numeric" appDigitsOnly placeholder="60312345678"
                        class="ws-input ws-mono" [attr.readonly]="!canEditCompany() || null"
                        [class.is-err]="inv2('phone')" [class.is-ok]="ok2('phone')">
                 @if (inv2('phone')) { <span class="ws-err-msg">{{ err2('phone') }}</span> }
@@ -471,7 +471,7 @@
                 </select>
                 <div class="ws-seq-sample">
                   <span>NEXT</span>
-                  <code>{{ f3('invoicePrefix')?.value || 'INV' }}-2026-0001</code>
+                  <code>{{ nextNumberPreview() }}</code>
                 </div>
               </div>
             </div>

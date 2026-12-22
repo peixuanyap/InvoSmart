@@ -7,14 +7,12 @@
         after that, ask the supplier for a credit, debit or refund note.
       </p>
     </div>
-    <button type="button" class="btn-secondary" data-tour="recv-refresh" (click)="load(true)" [disabled]="loading()">
+    <button type="button" class="btn-secondary" data-tour="recv-refresh" (click)="load(true)" [disabled]="loading() || !configured()"
+            [attr.title]="configured() ? null : 'This company is not connected to MyInvois yet'">
       <span class="material-icons" [class.spin]="loading()">refresh</span> Refresh from MyInvois
     </button>
   </div>
 
-  @if (!configured()) {
-    <div class="note note-warn"><span class="material-icons">cloud_off</span>LHDN is not connected for this company yet, so nothing new can be fetched. The company owner can add the MyInvois Client ID and Secret under Profile, LHDN Connection.</div>
-  }
   @if (message(); as m) {
     <div class="note" [class]="'note note-' + (m.tone === 'ok' ? 'ok' : m.tone === 'error' ? 'error' : 'info')">
       <span class="material-icons">{{ m.tone === 'ok' ? 'check_circle' : 'error_outline' }}</span>

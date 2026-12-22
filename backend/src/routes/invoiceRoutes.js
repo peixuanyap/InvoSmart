@@ -29,7 +29,7 @@ import {
     previewSignature,
     getLhdnWindow,
     cancelInvoiceInLhdn,
-    getLhdnConnection,
+    getLhdnConnection, getLhdnStatus,
     saveLhdnCredentials,
     removeLhdnCredentials, getInvoiceAttachment } from '../controllers/invoiceController.js';
 import { extractReceiptDraft } from '../controllers/receiptController.js';
@@ -46,6 +46,7 @@ router.get('/dashboard', can('can_view_history'), getDashboard);
 router.get('/search', can('can_view_history'), searchInvoices);
 router.get('/signing-status', can('can_view_history'), getSigningStatus);
 router.get('/lhdn-connection', requireAdmin, getLhdnConnection);
+router.get('/lhdn-status', getLhdnStatus);
 // The company's own MyInvois Client ID and Secret: owner only, never readable.
 router.put('/lhdn-credentials', requireOwner, saveLhdnCredentials);
 router.delete('/lhdn-credentials', requireOwner, removeLhdnCredentials);

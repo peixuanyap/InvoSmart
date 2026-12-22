@@ -199,7 +199,7 @@
         <div class="field-row-2">
           <div class="field-group">
             <label class="field-label">Phone Number <span class="req">*</span></label>
-            <input formControlName="phone" type="tel"
+            <input formControlName="phone" type="tel" inputmode="numeric" appDigitsOnly
                    placeholder="60312345678"
                    class="field-input" [class.field-input-err]="inv('phone')" [class.field-input-ok]="ok('phone')">
             @if (inv('phone')) { <span class="field-hint-err">{{ err('phone') }}</span> }
@@ -306,7 +306,8 @@
         <!-- Why it was not saved, next to the button (the panel scrolls; the top is out of view) -->
         @if (error() && embedded) { <p class="action-error" role="alert">{{ error() }}</p> }
         <button type="button" class="btn-cancel" (click)="cancel()">Cancel</button>
-        <button type="submit" class="btn-save" [disabled]="loading()">
+        <button type="submit" class="btn-save" [disabled]="loading() || lhdnBlocksSave()"
+                [attr.title]="lhdnBlocksSave() ? 'This company is not connected to MyInvois yet' : null">
           @if (loading()) { <span class="btn-spinner"></span> }
           {{ editMode ? 'Save Changes' : side === 'supplier' ? 'Save supplier' : context === 'clients' || !embedded ? 'Save client' : 'Save customer' }}
         </button>

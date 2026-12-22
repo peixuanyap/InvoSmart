@@ -77,7 +77,8 @@
         }
 
         @if (canSendToLhdn()) {
-          <button type="button" class="btn btn-brand" data-tour="send" [disabled]="sendingToLhdn()" (click)="sendToLhdn()">
+          <button type="button" class="btn btn-brand" data-tour="send" [disabled]="sendingToLhdn() || lhdnStatus.blocked()"
+                  [title]="lhdnStatus.blocked() ? 'This company is not connected to MyInvois yet' : ''" (click)="sendToLhdn()">
             {{ sendingToLhdn() ? 'Sending…' : 'Submit to LHDN' }}
           </button>
         }

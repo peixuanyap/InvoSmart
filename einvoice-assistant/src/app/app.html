@@ -229,6 +229,18 @@
         </div>
       </header>
 
+      <!-- MyInvois not connected: stays above every page until the Client ID and Secret are accepted -->
+      @if (showLhdnBar()) {
+        <div class="lhdn-strip">
+          <div class="lhdn-bar" role="status">
+            <span class="lhdn-bar-text">{{ lhdnBarText() }}</span>
+            @if (lhdnStatus.isOwner() && !isOnConnectPage()) {
+              <a class="ui-btn ui-btn-primary lhdn-bar-btn" routerLink="/profile" [queryParams]="{ section: 'lhdn' }">Connect now</a>
+            }
+          </div>
+        </div>
+      }
+
       <!-- Page content -->
       <main class="page-content">
         <router-outlet />
@@ -254,6 +266,27 @@
           @if (processingLogout()) { <span class="ui-spinner"></span> }
           Sign out
         </button>
+      </div>
+    </div>
+  </div>
+}
+<!-- ══ OWNER'S ONE-TIME WELCOME: connect MyInvois ══ -->
+@if (showConnectWelcome()) {
+  <div class="ui-backdrop">
+    <div class="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="connect-title">
+      <h2 class="ui-dialog-title" id="connect-title">One last step: connect MyInvois</h2>
+      <p class="ui-dialog-text">
+        InvoSmart sends your e-Invoices to LHDN with your company's own MyInvois Client ID and Secret.
+        Until they are added, clients with their own TIN cannot be saved and nothing can be submitted.
+      </p>
+      <p class="ui-dialog-text">
+        Get them on the MyInvois portal ({{ lhdnStatus.status()?.environment === 'production' ? 'myinvois.hasil.gov.my' : 'preprod.myinvois.hasil.gov.my for the sandbox' }}):
+        register an ERP system under your taxpayer profile, then copy its Client ID and Secret into
+        {{ lhdnStatus.status()?.where }}.
+      </p>
+      <div class="ui-dialog-actions">
+        <button type="button" class="ui-btn ui-btn-secondary" (click)="closeConnectWelcome(false)">Later</button>
+        <button type="button" class="ui-btn ui-btn-primary" (click)="closeConnectWelcome(true)" autofocus>Connect now</button>
       </div>
     </div>
   </div>

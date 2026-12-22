@@ -50,13 +50,28 @@ export const clearTokenCache = (companyId = undefined) => {
   for (const k of [...tokens.keys()]) if (k.startsWith(`company:${Number(companyId)}:`)) tokens.delete(k);
 };
 
+/** Where the owner adds the MyInvois Client ID and Secret, as the app names it. */
+export const CONNECT_WHERE = "Settings → Profile → MyInvois API";
+
 const notConfigured = () =>
   Object.assign(
     new Error(
-      "LHDN is not connected for this company yet. The company owner can add the MyInvois Client ID and Secret under Profile → LHDN Connection.",
+      `LHDN is not connected for this company yet. The company owner can add the MyInvois Client ID and Secret under ${CONNECT_WHERE}.`,
     ),
     { statusCode: 400, code: "LHDN_NOT_CONFIGURED" },
   );
+
+/**
+ * Is this company connected to MyInvois, without asking MyInvois?
+ *   connected  credentials saved for the server's environment (and not refused when last used)
+ *   missing    none yet, or only ones saved for the other environment
+ *   refused    saved, but MyInvois refused them the last time they were used
+ */
+export const connectionState = async (companyId) => {
+  const { lastCheck, ...info } = await describeCredentials(companyId);
+  const state = info.source === "none" ? "missing" : lastCheck && lastCheck.ok === false ? "refused" : "connected";
+  return { state, environment: info.environment, savedForEnvironment: info.savedForEnvironment ?? null };
+};
 
 /** Asks MyInvois for a token with the given credentials (secret 2 if secret 1 is refused). */
 export const requestTokenWith = async (creds) => {

@@ -276,7 +276,7 @@ export class InvoiceService {
   private readonly api = '/api/invoices';
 
   /** Get the next sequential document number based on company settings and doc type */
-  getNextInvoiceNumber(typeCode = '01'): Observable<{
+  getNextInvoiceNumber(typeCode = '01', preview?: { format: string; prefix: string }): Observable<{
     invoiceNumber: string;
     nextSeq: number;
     settings: {
@@ -290,7 +290,7 @@ export class InvoiceService {
     };
   }> {
     return this.http
-      .get<ApiResponse<any>>(`${this.api}/next-number`, { params: { typeCode } })
+      .get<ApiResponse<any>>(`${this.api}/next-number`, { params: { typeCode, ...(preview ?? {}) } })
       .pipe(map((res) => res.data));
   }
 
