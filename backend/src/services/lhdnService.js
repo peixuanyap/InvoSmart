@@ -271,6 +271,54 @@ export const validateTaxpayer = async (tin, idType, idValue, { fresh = false } =
   }
 };
 
+/**
+ * Finds a taxpayer's TIN from their ID number (BRN, NRIC, passport or army
+ * number), and optionally their name (LHDN's Search Taxpayer's TIN API).
+ * Every parameter given must match (LHDN joins them with AND).
+ * LHDN recommends caching and at most 60 calls a minute, so answers are kept
+ * like the TIN checks above: found for 24 hours, not found for 15 minutes.
+ * @returns {Promise<{ found: boolean, tin?: string, message: string, cached: boolean }>}
+ */
+export const searchTaxpayerTin = async ({ idType, idValue, name } = {}) => {
+  const token = await getAccessToken();
+  const params = {};
+  if (idType && idValue) Object.assign(params, { idType, idValue });
+  if (name) params.taxpayerName = name;
+  const key = `search|${baseUrl()}|${params.idType || ""}|${params.idValue || ""}|${params.taxpayerName || ""}`.toUpperCase();
+  const hit = tinCache.get(key);
+  if (hit && Date.now() - hit.at < TIN_CACHE_TTL_MS) return { ...hit.result, cached: true };
+  try {
+    const res = await axios.get(`${baseUrl()}/api/v1.0/taxpayer/search/tin`, {
+      params,
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      timeout: 15_000,
+    });
+    const tin = String(res.data?.tin || "").trim();
+    const result = tin
+      ? { found: true, tin, message: "LHDN found the TIN for this ID number" }
+      : { found: false, message: "LHDN did not return a TIN for this ID number" };
+    tinCache.set(key, { at: Date.now(), result });
+    return { ...result, cached: false };
+  } catch (e) {
+    const status = e.response?.status;
+    if (status === 404) {
+      const result = { found: false, message: "LHDN has no taxpayer with this ID number. Check the number and its type." };
+      tinCache.set(key, { at: Date.now() - TIN_CACHE_TTL_MS + 15 * 60 * 1000, result });
+      return { ...result, cached: false };
+    }
+    if (status === 400) {
+      const text = JSON.stringify(e.response?.data || "");
+      return {
+        found: false, cached: false,
+        message: /not conclusive/i.test(text)
+          ? "More than one taxpayer matches. Enter the ID number as well as the name."
+          : "The ID number is not in a format LHDN accepts for this ID type.",
+      };
+    }
+    throw translateLhdnError(e);
+  }
+};
+
 /** Clears the TIN cache (used by tests and the admin refresh action). */
 export const clearTinCache = () => tinCache.clear();
 

@@ -77,11 +77,27 @@
         @if (showTIN()) {
           <div class="field-group">
             <label class="field-label">TIN — Tax Identification Number <span class="req">*</span></label>
-            <input formControlName="tin" type="text" (blur)="checkDuplicate()"
-                   placeholder="e.g. C1234567890 or SG1234567890"
-                   class="field-input" [class.field-input-err]="inv('tin')" [class.field-input-ok]="ok('tin')">
-            @if (inv('tin')) { <span class="field-hint-err">{{ err('tin') }}</span> }
-            <span class="field-hint">Format: C (company), SG/OG (individual), D (partnership)</span>
+            <div class="tin-row">
+              <input formControlName="tin" type="text" (blur)="checkDuplicate()"
+                     placeholder="e.g. C1234567890 or SG1234567890"
+                     class="field-input" [class.field-input-err]="inv('tin')" [class.field-input-ok]="ok('tin')">
+              @if (canFindTin()) {
+                <button type="button" class="btn-find-tin" (click)="findTin()"
+                        [disabled]="findingTin() || lhdnStatus.blocked()"
+                        [attr.title]="lhdnStatus.blocked() ? 'This company is not connected to MyInvois yet' : null">
+                  {{ findingTin() ? 'Finding…' : 'Find TIN' }}
+                </button>
+              }
+            </div>
+            @if (inv('tin') && !tinSearch()) { <span class="field-hint-err">{{ err('tin') }}</span> }
+            @if (tinSearch(); as t) {
+              <span [class]="t.found ? 'field-hint tin-found' : 'field-hint-err'">{{ t.message }}</span>
+            } @else {
+              <span class="field-hint">
+                Format: C (company), SG/OG (individual), D (partnership).
+                @if (canFindTin()) { Don't know it? Enter the ID number below and choose Find TIN. }
+              </span>
+            }
           </div>
         } @else {
           <div class="field-group">

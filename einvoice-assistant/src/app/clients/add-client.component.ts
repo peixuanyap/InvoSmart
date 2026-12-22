@@ -200,7 +200,50 @@ export class AddClientComponent implements OnInit {
     /** General Public: LHDN fixes the whole party, so only the category is chosen. */
     isGeneralPublic = computed(() => this.selectedCat().value === 'general_public');
 
-    private readonly lhdnStatus = inject(LhdnStatusService);
+    readonly lhdnStatus = inject(LhdnStatusService);
+
+    /** Find TIN: LHDN's Search Taxpayer's TIN, from the ID type and number. */
+    canFindTin = computed(() => this.showTIN() && this.idTypes().length > 0);
+    findingTin = signal(false);
+    tinSearch = signal<{ found: boolean; message: string } | null>(null);
+    /** The TIN the last Find TIN filled in: cleared again if a later search finds nothing. */
+    private foundTin = '';
+    findTin(): void {
+        this.tidyIdNumber();
+        const idType = String(this.form.get('registrationType')?.value || '').toUpperCase();
+        const idValue = String(this.form.get('registrationNo')?.value || '').trim();
+        if (!idValue || idType === 'NA') {
+            this.form.get('registrationNo')?.markAsTouched();
+            this.tinSearch.set({ found: false, message: 'Enter the ID type and number below first; LHDN finds the TIN from them.' });
+            return;
+        }
+        this.findingTin.set(true);
+        this.tinSearch.set(null);
+        this.http.get<{ message: string; data: { found: boolean; tin: string | null } }>(
+            `${this.api}/find-tin`, { params: { idType, idValue } },
+        ).subscribe({
+            next: (res) => {
+                this.findingTin.set(false);
+                if (res.data?.found && res.data.tin) {
+                    const ctrl = this.form.get('tin');
+                    ctrl?.setValue(res.data.tin);
+                    this.foundTin = res.data.tin;
+                    ctrl?.markAsTouched();
+                    this.tinSearch.set({ found: true, message: `Found by LHDN from the ${idType === 'BRN' ? 'registration' : idType === 'NRIC' ? 'MyKad' : idType.toLowerCase()} number.` });
+                    this.checkDuplicate();
+                } else {
+                    const ctrl = this.form.get('tin');
+                    if (this.foundTin && ctrl?.value === this.foundTin) ctrl.setValue('');
+                    this.foundTin = '';
+                    this.tinSearch.set({ found: false, message: res.message });
+                }
+            },
+            error: (e) => {
+                this.findingTin.set(false);
+                this.tinSearch.set({ found: false, message: e?.error?.message || 'LHDN did not answer the TIN search. Try again in a moment, or type the TIN yourself.' });
+            },
+        });
+    }
     /**
      * A category whose client has their own TIN, which LHDN must confirm before
      * the client is saved: without a MyInvois connection it cannot be (General
@@ -253,6 +296,11 @@ export class AddClientComponent implements OnInit {
             postcode: ['', postcodeForCountry('country')],
             country: ['', Validators.required],
         });
+        // A Find TIN result belongs to the TIN and ID it was found for: typing
+        // over either clears it (setting the TIN found happens before the result).
+        for (const name of ['tin', 'registrationNo', 'registrationType']) {
+            this.form.get(name)?.valueChanges.subscribe(() => this.tinSearch.set(null));
+        }
     }
 
     selectMsic(code: string) {

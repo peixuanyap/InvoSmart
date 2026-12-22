@@ -8,7 +8,8 @@ import {
     deleteClient,
     getRemovedClients,
     restoreClient,
-    verifyClientTin
+    verifyClientTin,
+    findClientTin
 } from '../controllers/clientController.js';
 
 import { requireAdmin, requireAuth } from '../middlewares/authMiddleware.js';
@@ -17,6 +18,9 @@ import { can } from '../middlewares/permissionMiddleware.js';
 const router = express.Router();
 
 router.get( '/', requireAuth, can('can_view_history'), getClients);
+
+// Before '/:id': LHDN's Search Taxpayer's TIN, by ID number (or name).
+router.get( '/find-tin', requireAuth, can('can_upload'), findClientTin);
 
 router.get( '/removed', requireAuth, requireAdmin, getRemovedClients);
 router.patch('/:id/restore', requireAuth, requireAdmin, restoreClient);

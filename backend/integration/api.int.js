@@ -492,6 +492,10 @@ describe("11. A company with no saved credentials", () => {
     const refused = await call("POST", "/clients", tok.ownerC, clientBody("Customer C", "C66666666660", "201901000006"));
     assert.equal(refused.status, 409); assert.equal(refused.data?.code, "LHDN_NOT_CONFIGURED");
     assert.match(refused.body?.message || "", /not connected to MyInvois.*Settings → Profile → MyInvois API/);
+    // Find TIN needs LHDN too: the same answer, and a plain message without an ID number.
+    assert.equal((await call("GET", "/clients/find-tin", tok.ownerC)).status, 400);
+    const find = await call("GET", "/clients/find-tin?idType=BRN&idValue=201901000006", tok.ownerC);
+    assert.equal(find.status, 409); assert.equal(find.data?.code, "LHDN_NOT_CONFIGURED");
     // General Public needs no check, and asks for nothing but the category.
     const c = await call("POST", "/clients", tok.ownerC, { category: "general_public" });
     assert.equal(c.status, 201);

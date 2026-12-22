@@ -266,3 +266,15 @@
 .page-wrap.embedded .card-title { font-size: 0.95rem; font-weight: 600; margin-bottom: 6px; }
 .page-wrap.embedded .action-row { background: rgba(255, 255, 255, 0.97); flex-wrap: wrap; }
 .action-error { flex-basis: 100%; margin: 0 0 4px; font-size: 0.82rem; line-height: 1.5; color: var(--red, #B31919); }
+
+/* Find TIN: the button sits beside the TIN field, same height. */
+.tin-row { display: flex; gap: 8px; align-items: stretch; }
+.tin-row .field-input { flex: 1; min-width: 0; }
+.btn-find-tin {
+  flex: none; padding: 0 16px; border-radius: 6px;
+  border: 1px solid var(--gray-300, #D3D1C7); background: var(--white);
+  font-size: 0.85rem; font-weight: 500; color: inherit; cursor: pointer;
+}
+.btn-find-tin:hover:not(:disabled) { background: var(--gray-50); }
+.btn-find-tin:disabled { opacity: 0.55; cursor: not-allowed; }
+.tin-found { color: #2F6B3A; }

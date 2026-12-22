@@ -11,7 +11,7 @@ import {
 import pool from '../config/db.js';
 import { generalTinFor, RESERVED_TINS, normalizeIdNumber, validateRegistration } from '../services/lhdnValidation.js';
 import { checkPostcode, POSTCODE_REQUIRED } from '../services/postcodes.js';
-import { validateTaxpayer, connectionState, CONNECT_WHERE } from '../services/lhdnService.js';
+import { validateTaxpayer, searchTaxpayerTin, connectionState, CONNECT_WHERE } from '../services/lhdnService.js';
 import { askLhdnNow, tinRefusal, tinQuestion } from '../services/tinCheck.js';
 
 const LHDN_UNREACHABLE = 'LHDN did not answer the check of this TIN with the ID number, so the client was not saved. ' +
@@ -359,4 +359,31 @@ export const restoreClient = async (req, res, next) => {
         console.log(`✓ Client ${id} restored by user ${req.user.id}`);
         handleResponse(res, 200, 'Client restored successfully', restored);
     } catch (error) { next(error); }
+};
+
+/**
+ * GET /api/clients/find-tin?idType=BRN&idValue=202201034567[&name=...]
+ * Asks LHDN for the TIN that belongs to an ID number, so the user does not
+ * have to look it up on MyTax. The TIN found still goes through the usual
+ * check when the client is saved.
+ */
+export const findClientTin = async (req, res, next) => {
+    try {
+        const idType = String(req.query.idType || '').trim().toUpperCase();
+        const name = String(req.query.name || '').trim();
+        let idValue = String(req.query.idValue || '').trim();
+        if (['NRIC', 'ARMY'].includes(idType)) idValue = idValue.replace(/[\s-]/g, '');
+        const hasId = ['BRN', 'NRIC', 'PASSPORT', 'ARMY'].includes(idType) && !!idValue;
+        if (!hasId && !name) {
+            return handleResponse(res, 400, 'Enter the ID type and number (or the name) to find the TIN.');
+        }
+        if (await notConnected(res, req)) return;
+        const r = await searchTaxpayerTin({ idType: hasId ? idType : '', idValue: hasId ? idValue : '', name: hasId ? '' : name });
+        return handleResponse(res, 200, r.message, { found: r.found, tin: r.tin ?? null });
+    } catch (err) {
+        if (!err.statusCode || err.statusCode >= 500) {
+            return handleResponse(res, 503, 'LHDN did not answer the TIN search. Try again in a moment, or type the TIN yourself.');
+        }
+        next(err);
+    }
 };
