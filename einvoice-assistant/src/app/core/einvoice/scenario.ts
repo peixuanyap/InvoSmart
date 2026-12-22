@@ -34,6 +34,10 @@ export interface ExtractedParties {
   buyerName: string | null;
   /** Read off the document too (newer ai-service); absent when not printed. */
   buyerPhone?: string | null;
+  /** The customer's numbers, from its "Bill to" block (B2B invoices print them). */
+  buyerTin?: string | null;
+  buyerRegNo?: string | null;
+  buyerSst?: string | null;
 }
 
 export interface CounterpartyClient {
@@ -94,9 +98,9 @@ export const counterpartyOptions = <T extends CounterpartyClient>(clients: T[], 
 /**
  * Picks the saved client a receipt refers to.
  *   selling — the receipt's BUYER is our customer; its supplier is us, so the
- *             supplier name is never used to pick the customer.
- *   buying  — the receipt's SUPPLIER is the seller: match by TIN, then by
- *             registration number, then by name.
+ *             supplier's details are never used to pick the customer.
+ *   buying  — the receipt's SUPPLIER is the seller.
+ * Either way: by TIN, then by registration number, then by name.
  */
 export const matchCounterparty = <T extends CounterpartyClient>(
   clients: T[],
@@ -105,18 +109,18 @@ export const matchCounterparty = <T extends CounterpartyClient>(
 ): T | undefined => {
   if (!p) return undefined;
   const pool = counterpartyOptions(clients, s);
-  if (s === 'selling') return matchByName(pool, p.buyerName);
-  const tin = normId(p.supplierTin);
+  const selling = s === 'selling';
+  const tin = normId(selling ? p.buyerTin : p.supplierTin);
   if (tin && !tin.startsWith('EI0000')) {
     const byTin = pool.find((c) => normId(c.tin) === tin);
     if (byTin) return byTin;
   }
-  const reg = normId(p.supplierRegNo);
+  const reg = normId(selling ? p.buyerRegNo : p.supplierRegNo);
   if (reg) {
     const byReg = pool.find((c) => normId(c.registration_no) === reg);
     if (byReg) return byReg;
   }
-  return matchByName(pool, p.supplierName);
+  return matchByName(pool, selling ? p.buyerName : p.supplierName);
 };
 
 /** How a counterparty without a Malaysian TIN is identified. */
@@ -134,35 +138,33 @@ export interface PartyDraft {
 }
 
 /** A new-supplier form prefilled from what the ai-service read off the receipt. */
-export const supplierDraftFromReceipt = (p: ExtractedParties | null | undefined): PartyDraft => {
-  const tin = normId(p?.supplierTin);
-  const reg = normId(p?.supplierRegNo);
+/** A party draft from the numbers printed for it: a company, or a person (IG TIN / MyKad). */
+const partyDraft = (name: string | null | undefined, rawTin: string | null | undefined, rawReg: string | null | undefined,
+                    sst: string | null | undefined, phone: string | null | undefined): PartyDraft => {
+  const tin = normId(rawTin);
+  const reg = normId(rawReg);
   // A 12-digit number that is not a 2001+ BRN is most likely a MyKad.
   const looksLikeMyKad = /^\d{12}$/.test(reg) && !/^(19|20)\d{2}0[1-6]/.test(reg);
-  const individual = tin.startsWith('IG') || looksLikeMyKad;
+  // A company or other non-individual TIN (C…, D…, E…) settles it: a company.
+  const individual = tin.startsWith('IG') || (looksLikeMyKad && !/^[A-Z]/.test(tin));
   return {
     category: individual ? 'individual' : 'company',
-    name: String(p?.supplierName ?? '').trim(),
+    name: String(name ?? '').trim(),
     tin: tin.startsWith('EI0000') ? '' : tin,
     registrationType: individual ? 'NRIC' : 'BRN',
     registrationNo: reg,
-    sst: String(p?.supplierSst ?? '').trim() || 'NA',
-    phone: String(p?.supplierPhone ?? '').trim(),
+    sst: String(sst ?? '').trim() || 'NA',
+    phone: String(phone ?? '').trim(),
     email: '',
   };
 };
 
-/** A new-customer form prefilled with the buyer's name from the receipt. */
-export const buyerDraftFromReceipt = (p: ExtractedParties | null | undefined): PartyDraft => ({
-  category: 'company',
-  name: String(p?.buyerName ?? '').trim(),
-  tin: '',
-  registrationType: 'BRN',
-  registrationNo: '',
-  sst: 'NA',
-  phone: String(p?.buyerPhone ?? '').trim(),
-  email: '',
-});
+export const supplierDraftFromReceipt = (p: ExtractedParties | null | undefined): PartyDraft =>
+  partyDraft(p?.supplierName, p?.supplierTin, p?.supplierRegNo, p?.supplierSst, p?.supplierPhone);
+
+/** A new-customer form prefilled with what the receipt prints for the buyer (its "Bill to" block). */
+export const buyerDraftFromReceipt = (p: ExtractedParties | null | undefined): PartyDraft =>
+  partyDraft(p?.buyerName, p?.buyerTin, p?.buyerRegNo, p?.buyerSst, p?.buyerPhone);
 
 /**
  * Applies the "has no TIN" choice (Specific Guideline Table 8.2 / 8.3):

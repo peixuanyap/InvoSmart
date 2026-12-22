@@ -406,11 +406,22 @@
                        [class.rf-control-active]="activeField() === field.key"
                        [class.rf-control-pointing]="pointingField() === field.key"
                        [class.rf-control-pointed]="!!pointedWords()[field.key]">
-                    <input class="rf-input" type="text" [id]="'rfi-' + field.key" [value]="field.value"
-                           [placeholder]="field.value ? '' : 'Not found — type it or point at it'"
-                           (focus)="activeField.set(field.key)"
-                           (input)="setReviewValue(field.key, $any($event.target).value)">
-                    @if (reviewPage()) {
+                    @if (isCodeField(field.key)) {
+                      <select class="rf-input rf-select" [id]="'rfi-' + field.key"
+                              (focus)="activeField.set(field.key)"
+                              (change)="setReviewValue(field.key, $any($event.target).value)">
+                        <option value="" [selected]="!field.value">Not printed — your default is used</option>
+                        @for (m of paymentModes; track m.Code) {
+                          <option [value]="m.Code" [selected]="m.Code === field.value">{{ m.Description }}</option>
+                        }
+                      </select>
+                    } @else {
+                      <input class="rf-input" type="text" [id]="'rfi-' + field.key" [value]="field.value"
+                             [placeholder]="field.value ? '' : 'Not found — type it or point at it'"
+                             (focus)="activeField.set(field.key)"
+                             (input)="setReviewValue(field.key, $any($event.target).value)">
+                    }
+                    @if (reviewPage() && !isCodeField(field.key)) {
                       <button type="button" class="rf-pt" [class.rf-pt-on]="pointingField() === field.key"
                               (click)="togglePointing(field.key)"
                               [title]="pointingField() === field.key ? 'Done' : 'Point at ' + field.label.toLowerCase() + ' on the receipt'">
@@ -421,7 +432,7 @@
                   </div>
                   @if (pointingField() === field.key) {
                     <div class="rf-sub rf-sub-pointing">Click its words on the receipt</div>
-                  } @else if (otherReadings(field).length) {
+                  } @else if (!isCodeField(field.key) && otherReadings(field).length) {
                     <div class="rf-sub">
                       Also read:
                       @for (o of otherReadings(field); track o) {

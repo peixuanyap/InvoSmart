@@ -19,6 +19,7 @@ import {
   matchCounterparty, supplierDraftFromReceipt, buyerDraftFromReceipt, SUPPLIER_FIELD_KEYS,
 } from '../../core/einvoice/scenario';
 import { parseAddress } from '../../core/einvoice/address';
+import { wordsSpelling } from '../../core/einvoice/page-words';
 import { calcInvoice, calcLine, rateForType } from '../../core/einvoice/invoice-calc';
 import { postcodeForCountry } from '../../core/validators/postcodes';
 import { PrecheckPanelComponent } from '../../core/precheck/precheck-panel.component';
@@ -59,16 +60,24 @@ const PAYMENT_TERMS = [
 
 /** Which review fields go in which group of the review list. */
 const REVIEW_GROUP_KEYS = {
-  document: ['invoice_number', 'issue_date', 'currency', 'subtotal', 'tax_rate', 'total_tax_amount', 'total_payable'],
-  buyer: ['buyer_name', 'buyer_phone', 'buyer_address'],
+  document: ['invoice_number', 'issue_date', 'currency', 'payment_mode', 'subtotal', 'tax_rate', 'total_tax_amount', 'total_payable'],
+  buyer: ['buyer_name', 'buyer_tin', 'buyer_registration_no', 'buyer_sst', 'buyer_phone', 'buyer_address'],
   shipping: ['shipping_name', 'shipping_address'],
   seller: ['supplier_name', 'tin', 'registration_no', 'sst', 'supplier_phone', 'supplier_address'],
 };
+
+/**
+ * Values most receipts simply do not print (a shop receipt has no customer
+ * numbers): left empty, they are not counted as "to check". The payment
+ * method then stays the company's default.
+ */
+const OFTEN_NOT_PRINTED = new Set(['buyer_tin', 'buyer_registration_no', 'buyer_sst', 'payment_mode']);
 
 /** Inside a group the label needs no prefix ("Name" under Seller). */
 const SHORT_LABEL: Record<string, string> = {
   supplier_name: 'Name', tin: 'TIN', registration_no: 'Registration no.', sst: 'SST no.', supplier_phone: 'Phone',
   supplier_address: 'Address', buyer_name: 'Name', buyer_phone: 'Phone', buyer_address: 'Address',
+  buyer_tin: 'TIN', buyer_registration_no: 'Registration no.', buyer_sst: 'SST no.', payment_mode: 'Payment method',
   shipping_name: 'Name', shipping_address: 'Address',
 };
 
@@ -1590,6 +1599,11 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad };
   }
 
+  /** Page words spelling `value` (see wordsSpelling in core/einvoice/page-words). */
+  private wordsSpelling(value: string | null | undefined): number[] {
+    return wordsSpelling(this.reviewPage()?.words ?? [], value);
+  }
+
   /** One box per field: where it was read, or where the user pointed. */
   fieldBoxes = computed(() => {
     if (!this.reviewPage()) return [];
@@ -1597,7 +1611,10 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     const out: { key: string; label: string; value: string; conf: number; pointed: boolean;
                  ignored: boolean; box: { x: number; y: number; w: number; h: number } }[] = [];
     for (const f of this.extractedFields()) {
-      const box = this.boxOf(pointed[f.key] ?? f.words);
+      // A value picked from "Also read" or typed is boxed where IT is printed,
+      // not where the first reading was; printed nowhere, it gets no box.
+      const asRead = String(f.value ?? '').trim() === String(f.extracted ?? '').trim();
+      const box = this.boxOf(pointed[f.key] ?? (asRead ? f.words : this.wordsSpelling(f.value)));
       if (box) out.push({ key: f.key, label: f.label, value: f.value, conf: f.confidence, pointed: !!pointed[f.key],
                           ignored: this.isIgnoredReviewField(f.key), box });
     }
@@ -1778,8 +1795,12 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   /** How many values in a group still need a look (below 75%, not pointed at). */
   toCheck(fields: ReceiptReviewField[]): number {
     const pw = this.pointedWords();
-    return fields.filter((f) => !pw[f.key] && f.confidence < 75 && !this.isIgnoredReviewField(f.key)).length;
+    return fields.filter((f) => !pw[f.key] && f.confidence < 75 && !this.isIgnoredReviewField(f.key)
+      && !(OFTEN_NOT_PRINTED.has(f.key) && !String(f.value ?? '').trim())).length;
   }
+
+  /** Payment method: an LHDN code chosen from a list, not words pointed at on the page. */
+  isCodeField(key: string): boolean { return key === 'payment_mode'; }
 
   /** Other values the AI read for a field, offered as one-click chips. */
   otherReadings(f: ReceiptReviewField): string[] {
@@ -1914,7 +1935,11 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       discountAmount: d.discountAmount ? String(d.discountAmount) : '',
       chargeAmount:   d.chargeAmount   ? String(d.chargeAmount)   : '',
       roundingEnabled: d.roundingEnabled,
-      ...(d.paymentMode ? { paymentMode: d.paymentMode } : {}),
+      // The payment method as reviewed (a code from the list), else as read.
+      // Turning the payment section on is what sends it to LHDN; with nothing
+      // printed it stays as it was (off, or the company's default).
+      ...((get('payment_mode') || d.paymentMode)
+        ? { paymentMode: get('payment_mode') || d.paymentMode, showPaymentInfo: true } : {}),
     });
     if (this.form.get('currency')?.value !== 'MYR') this.refreshRate();
 
@@ -1983,7 +2008,8 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       // Not an exact match; the ai-service may still recognise the name
       // written differently, or the TIN / registration number.
       const buying = this.isSelfBilled();
-      this.guessClient(counterpartyName, buying ? parties?.supplierTin : null, buying ? parties?.supplierRegNo : null);
+      this.guessClient(counterpartyName, buying ? parties?.supplierTin : parties?.buyerTin,
+                       buying ? parties?.supplierRegNo : parties?.buyerRegNo);
     }
 
     this.syncFormValues();
@@ -2053,6 +2079,9 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       supplierPhone: get('supplier_phone', p?.supplierPhone ?? null),
       buyerName:     get('buyer_name', p?.buyerName ?? null),
       buyerPhone:    get('buyer_phone', p?.buyerPhone ?? null),
+      buyerTin:      get('buyer_tin', p?.buyerTin ?? null),
+      buyerRegNo:    get('buyer_registration_no', p?.buyerRegNo ?? null),
+      buyerSst:      get('buyer_sst', p?.buyerSst ?? null),
     };
   }
 

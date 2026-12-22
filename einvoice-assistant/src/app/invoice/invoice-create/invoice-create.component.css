@@ -894,6 +894,8 @@ select option[value="__add__"] {
 .rf-input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 10px 12px; font: inherit; font-size: 14px; color: #111827; border-radius: 10px; }
 .rf-input:focus { outline: none; }
 .rf-input::placeholder { color: #C9C8C3; font-size: 13px; }
+/* Payment method: a list of LHDN modes inside the same plain field. */
+.rf-select { cursor: pointer; appearance: auto; margin-right: 8px; }
 .rf-pt { flex-shrink: 0; display: inline-flex; align-items: center; gap: 3px; margin: 4px; height: 30px; padding: 0 10px;
   border: 0; border-radius: 7px; background: transparent; color: var(--ink); font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .rf-pt .material-icons { font-size: 16px; }

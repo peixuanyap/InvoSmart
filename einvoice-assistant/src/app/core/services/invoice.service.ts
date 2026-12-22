@@ -743,6 +743,9 @@ export interface ReceiptExtraction {
     supplierAddress?: ReceiptAddress | null;
     buyerName: string | null;
     buyerPhone?: string | null;
+    buyerTin?: string | null;
+    buyerRegNo?: string | null;
+    buyerSst?: string | null;
     buyerAddress?: ReceiptAddress | null;
   };
   /** Sent back with the corrections so the ai-service learns this layout. */

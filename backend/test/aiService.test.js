@@ -54,6 +54,28 @@ test('new review fields: phones, addresses and the shipping block', () => {
     assert.ok(keys.includes(k), k);
 });
 
+test("the customer's TIN, registration and SST, and the payment method, reach the review and the parties", () => {
+  const a = ai();
+  Object.assign(a.fields, {
+    buyer_tin: { value: 'C00000000611', confidence: 90, source: 'anchor', candidates: ['C00000000611'] },
+    buyer_registration_no: { value: '202600000611', confidence: 90, source: 'anchor', candidates: [] },
+    buyer_sst: { value: null, confidence: 0, source: 'anchor', candidates: [] },
+    payment_mode: { value: '03', confidence: 88, source: 'anchor', candidates: ['03'] },
+  });
+  a.page.field_words.buyer_tin = [2];
+  const d = toInvoiceDraft(a);
+  const keys = d.review.map((r) => r.key);
+  for (const k of ['buyer_tin', 'buyer_registration_no', 'buyer_sst', 'payment_mode']) assert.ok(keys.includes(k), k);
+  assert.deepEqual(d.review.find((r) => r.key === 'buyer_tin').words, [2]);
+  assert.equal(d.review.find((r) => r.key === 'payment_mode').value, '03');
+  assert.equal(d.parties.buyerTin, 'C00000000611');
+  assert.equal(d.parties.buyerRegNo, '202600000611');
+  assert.equal(d.parties.buyerSst, null);
+  assert.equal(d.draft.paymentMode, '03');
+  // An older ai-service without them: empty, not an error.
+  assert.equal(toInvoiceDraft(ai()).parties.buyerTin, null);
+});
+
 test('addresses are split into what the client and shipping forms hold', () => {
   const d = toInvoiceDraft(ai());
   assert.deepEqual(d.parties.buyerAddress,

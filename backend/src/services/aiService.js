@@ -237,11 +237,17 @@ const REVIEW_FIELDS = [
   ['buyer_name',       'Buyer name'],
   ['buyer_phone',      'Buyer phone'],
   ['buyer_address',    'Buyer address'],
+  // The customer's numbers, read from its "Bill to" block (B2B invoices print them).
+  ['buyer_tin',        'Buyer TIN'],
+  ['buyer_registration_no', 'Buyer registration no.'],
+  ['buyer_sst',        'Buyer SST no.'],
   ['shipping_name',    'Ship to'],
   ['shipping_address', 'Shipping address'],
   ['invoice_number',   'Receipt / invoice no.'],
   ['issue_date',       'Date'],
   ['currency',         'Currency'],
+  // An LHDN payment-mode code ("03" = bank transfer); the screen shows its name.
+  ['payment_mode',     'Payment method'],
   // The amounts: the ai-service boxes each where it was printed, so they can
   // be checked and pointed at like the rest. A corrected tax rate is applied
   // to the item lines at Continue.
@@ -364,6 +370,9 @@ export const toInvoiceDraft = (ai) => {
       supplierAddress: addressParts(addresses.supplier),
       buyerName:     value('buyer_name'),
       buyerPhone:    value('buyer_phone'),
+      buyerTin:      value('buyer_tin'),
+      buyerRegNo:    value('buyer_registration_no'),
+      buyerSst:      value('buyer_sst'),
       buyerAddress:  addressParts(addresses.buyer),
     },
     totals: {

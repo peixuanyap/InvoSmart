@@ -51,6 +51,13 @@ describe('matchCounterparty', () => {
     expect(matchCounterparty(clients, 'selling', parties({ buyerName: null }))).toBeUndefined();
   });
 
+  it("selling: the customer's TIN, then its registration number, win over its name", () => {
+    expect(matchCounterparty(clients, 'selling', parties({ buyerName: 'Typo Name', buyerTin: 'C11111111110' }))?.id).toBe(1);
+    expect(matchCounterparty(clients, 'selling', parties({ buyerName: 'Typo Name', buyerRegNo: '201901234567' }))?.id).toBe(4);
+    // The supplier's numbers (that is us) never pick the customer.
+    expect(matchCounterparty(clients, 'selling', parties({ buyerName: null, supplierTin: 'C11111111110' }))).toBeUndefined();
+  });
+
   it('buying: picks the seller by TIN first', () => {
     expect(matchCounterparty(clients, 'buying', parties({ supplierName: 'Typo Name' }))?.id).toBe(2);
   });
@@ -99,9 +106,18 @@ describe('buyerDraftFromReceipt', () => {
     expect(buyerDraftFromReceipt(parties()).phone).toBe('');
   });
 
-  it('prefills only the buyer name', () => {
+  it('prefills the name, and no numbers when the receipt prints none', () => {
     expect(buyerDraftFromReceipt(parties()).name).toBe('Sample Customer Sdn Bhd');
     expect(buyerDraftFromReceipt(parties()).tin).toBe('');
+    expect(buyerDraftFromReceipt(parties()).sst).toBe('NA');
+  });
+
+  it("prefills the TIN, registration and SST printed in the customer's block", () => {
+    const d = buyerDraftFromReceipt(parties({ buyerTin: 'C00000000611', buyerRegNo: '202600000611', buyerSst: 'B16-1809-32000611' }));
+    expect(d).toEqual({
+      category: 'company', name: 'Sample Customer Sdn Bhd', tin: 'C00000000611',
+      registrationType: 'BRN', registrationNo: '202600000611', sst: 'B16-1809-32000611', phone: '', email: '',
+    });
   });
 });
 

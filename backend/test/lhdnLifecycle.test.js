@@ -1,7 +1,7 @@
 // What happens after a document reaches LHDN: who is told, what is stored when
 // LHDN says Invalid / Valid, and how the background check follows changes made
 // in MyInvois. The database and the MyInvois API are replaced by fakes.
-import { afterEach, before, beforeEach, describe, it, mock } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import axios from "axios";
 
@@ -52,11 +52,14 @@ const notified = () => queries.filter((q) => /INSERT INTO notifications/.test(q.
   .map((q) => ({ type: q.params[2], users: q.params.filter((_, i) => i % 8 === 1 && i < q.params.length - 1) }));
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
-before(() => {
+beforeEach(() => {
+  // Keep the file silent for every test, not only the first: afterEach's
+  // restoreAll() puts console back, and the log lines then written in the
+  // middle of the runner's messages broke the run on Windows
+  // ("Unable to deserialize cloned data").
   mock.method(console, "log", () => {});
   mock.method(console, "warn", () => {});
-});
-beforeEach(() => {
+  mock.method(console, "error", () => {});
   fakeDb();
   clearTokenCache();
   process.env.CREDENTIALS_KEY = "lifecycle-test-key";
