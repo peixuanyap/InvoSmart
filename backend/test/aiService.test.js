@@ -76,6 +76,32 @@ test("the customer's TIN, registration and SST, and the payment method, reach th
   assert.equal(toInvoiceDraft(ai()).parties.buyerTin, null);
 });
 
+test('discount, service charge and rounding are on the review screen', () => {
+  const a = ai();
+  Object.assign(a.fields, {
+    charge_amount: { value: '7.87', confidence: 85, source: 'anchor', candidates: [] },
+    rounding_amount: { value: '-0.02', confidence: 90, source: 'anchor', candidates: [] },
+  });
+  const review = toInvoiceDraft(a).review;
+  const keys = review.map((r) => r.key);
+  for (const k of ['discount_amount', 'charge_amount', 'rounding_amount']) assert.ok(keys.includes(k), k);
+  // In bill order: after the subtotal, before the tax.
+  assert.ok(keys.indexOf('subtotal') < keys.indexOf('charge_amount') && keys.indexOf('rounding_amount') < keys.indexOf('tax_rate'));
+  assert.equal(review.find((r) => r.key === 'charge_amount').label, 'Service charge');
+  assert.equal(review.find((r) => r.key === 'rounding_amount').value, '-0.02');
+});
+
+test('a service charge keeps its printed name as the reason', () => {
+  const a = ai();
+  a.summary = { ...(a.summary || {}), charge_amount: 7.87, charge_label: 'Service Charge@10% RM', rounding_amount: -0.02 };
+  const d = toInvoiceDraft(a).draft;
+  assert.equal(d.chargeAmount, 7.87);
+  assert.equal(d.chargeReason, 'Service Charge 10%');
+  assert.equal(d.roundingEnabled, true);
+  a.summary = { ...a.summary, charge_amount: 0, charge_label: null };
+  assert.equal(toInvoiceDraft(a).draft.chargeReason, null);
+});
+
 test('addresses are split into what the client and shipping forms hold', () => {
   const d = toInvoiceDraft(ai());
   assert.deepEqual(d.parties.buyerAddress,

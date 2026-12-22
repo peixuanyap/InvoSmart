@@ -60,7 +60,8 @@ const PAYMENT_TERMS = [
 
 /** Which review fields go in which group of the review list. */
 const REVIEW_GROUP_KEYS = {
-  document: ['invoice_number', 'issue_date', 'currency', 'payment_mode', 'subtotal', 'tax_rate', 'total_tax_amount', 'total_payable'],
+  document: ['invoice_number', 'issue_date', 'currency', 'payment_mode', 'subtotal',
+             'discount_amount', 'charge_amount', 'rounding_amount', 'tax_rate', 'total_tax_amount', 'total_payable'],
   buyer: ['buyer_name', 'buyer_tin', 'buyer_registration_no', 'buyer_sst', 'buyer_phone', 'buyer_address'],
   shipping: ['shipping_name', 'shipping_address'],
   seller: ['supplier_name', 'tin', 'registration_no', 'sst', 'supplier_phone', 'supplier_address'],
@@ -71,13 +72,15 @@ const REVIEW_GROUP_KEYS = {
  * numbers): left empty, they are not counted as "to check". The payment
  * method then stays the company's default.
  */
-const OFTEN_NOT_PRINTED = new Set(['buyer_tin', 'buyer_registration_no', 'buyer_sst', 'payment_mode']);
+const OFTEN_NOT_PRINTED = new Set(['buyer_tin', 'buyer_registration_no', 'buyer_sst', 'payment_mode',
+                                   'discount_amount', 'charge_amount', 'rounding_amount']);
 
 /** Inside a group the label needs no prefix ("Name" under Seller). */
 const SHORT_LABEL: Record<string, string> = {
   supplier_name: 'Name', tin: 'TIN', registration_no: 'Registration no.', sst: 'SST no.', supplier_phone: 'Phone',
   supplier_address: 'Address', buyer_name: 'Name', buyer_phone: 'Phone', buyer_address: 'Address',
   buyer_tin: 'TIN', buyer_registration_no: 'Registration no.', buyer_sst: 'SST no.', payment_mode: 'Payment method',
+  discount_amount: 'Discount', charge_amount: 'Service charge', rounding_amount: 'Rounding',
   shipping_name: 'Name', shipping_address: 'Address',
 };
 
@@ -417,16 +420,26 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     const v = this._formValues();
     return calcInvoice(v?.items ?? [], {
       taxOption: v?.taxOption,
-      discount: v?.discountAmount,
-      charge: v?.chargeAmount,
+      discount: this.docAmount('discountAmount'),
+      charge: this.docAmount('chargeAmount'),
       rounding: !!v?.roundingEnabled,
     });
   });
 
+  /**
+   * The invoice-level charge or discount, while "Add service charge or
+   * discount" is ticked. Unticked, both count as 0 in the totals and are not
+   * sent; what was typed is kept, so ticking it again brings them back.
+   */
+  private docAmount(key: 'discountAmount' | 'chargeAmount'): number {
+    const v = this._formValues();
+    return v?.showChargeDiscount ? +(v?.[key] || 0) : 0;
+  }
+
   subtotal           = computed(() => this.calc().subtotal);
   totalTax           = computed(() => this.calc().tax);
-  chargeTotal        = computed(() => +(this._formValues()?.chargeAmount  || 0));
-  discountGiven      = computed(() => +(this._formValues()?.discountAmount || 0));
+  chargeTotal        = computed(() => this.docAmount('chargeAmount'));
+  discountGiven      = computed(() => this.docAmount('discountAmount'));
   taxExclusiveAmount = computed(() => this.calc().excludingTax);
   taxInclusiveAmount = computed(() => this.calc().includingTax);
   rounding           = computed(() => this.calc().rounding);
@@ -1923,6 +1936,18 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
 
     const supplier = get('supplier_name');
     const issueDate = get('issue_date');
+    // Discount, charge and rounding as reviewed (an older backend sends no
+    // such fields: then as read). Printed as "-5.00" or "5.00", kept positive.
+    const reviewedAmount = (key: string, read: number): number => {
+      const f = fields.find((x) => x.key === key);
+      if (!f) return read;
+      const n = Math.abs(parseFloat(String(f.value ?? '').replace(/[^0-9.\-]/g, '')));
+      return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+    };
+    const discount = reviewedAmount('discount_amount', +d.discountAmount || 0);
+    const charge   = reviewedAmount('charge_amount', +d.chargeAmount || 0);
+    const rounding = fields.some((x) => x.key === 'rounding_amount')
+      ? reviewedAmount('rounding_amount', 0) !== 0 : d.roundingEnabled;
     this.form.patchValue({
       // The receipt's number is the supplier's reference; our own invoice
       // number stays on the company sequence.
@@ -1931,10 +1956,11 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       currency:     get('currency') || d.currency || this.form.get('currency')?.value,
       description:  this.form.get('description')?.value || (supplier ? `Receipt from ${supplier}` : ''),
       taxOption:    d.taxOption,
-      showChargeDiscount: !!(d.discountAmount || d.chargeAmount),
-      discountAmount: d.discountAmount ? String(d.discountAmount) : '',
-      chargeAmount:   d.chargeAmount   ? String(d.chargeAmount)   : '',
-      roundingEnabled: d.roundingEnabled,
+      showChargeDiscount: !!(discount || charge),
+      discountAmount: discount ? String(discount) : '',
+      chargeAmount:   charge   ? String(charge)   : '',
+      chargeReason:   charge   ? (d.chargeReason || 'Service charge') : '',
+      roundingEnabled: rounding,
       // The payment method as reviewed (a code from the list), else as read.
       // Turning the payment section on is what sends it to LHDN; with nothing
       // printed it stays as it was (off, or the company's default).
@@ -2353,10 +2379,10 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       chargeTotalAmount:    this.chargeTotal(),
       roundingAmount:       this.rounding(),
       totalPayableAmount:   this.grandTotal(),
-      chargeAmount:    f.chargeAmount   || 0,
-      chargeReason:    f.chargeReason   || undefined,
-      discountAmount:  f.discountAmount || 0,
-      discountReason:  f.discountReason || undefined,
+      chargeAmount:    this.chargeTotal(),
+      chargeReason:    f.showChargeDiscount ? (f.chargeReason   || undefined) : undefined,
+      discountAmount:  this.discountGiven(),
+      discountReason:  f.showChargeDiscount ? (f.discountReason || undefined) : undefined,
       customFormNo:    f.customFormNo   || undefined,
       customK2FormNo:  f.customK2FormNo || undefined,
       incoterms:            f.incoterms       || undefined,

@@ -252,6 +252,10 @@ const REVIEW_FIELDS = [
   // be checked and pointed at like the rest. A corrected tax rate is applied
   // to the item lines at Continue.
   ['subtotal',         'Subtotal'],
+  // Invoice-level amounts: most receipts print none of them.
+  ['discount_amount',  'Discount'],
+  ['charge_amount',    'Service charge'],
+  ['rounding_amount',  'Rounding'],
   ['tax_rate',         'Tax rate (%)'],
   ['total_tax_amount', 'Tax amount'],
   ['total_payable',    'Total payable'],
@@ -282,6 +286,14 @@ const addressParts = (a) => {
 const num = (v) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
+};
+
+/** A charge's printed label, tidied for the invoice: no currency, no "@", at most 100 characters. */
+const chargeName = (label) => {
+  const t = String(label || '').split(';')[0]
+    .replace(/@\s*/g, ' ').replace(/\b(RM|MYR)\b\.?/gi, ' ').replace(/[:=]+/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  return t ? t.slice(0, 100) : null;
 };
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -353,6 +365,8 @@ export const toInvoiceDraft = (ai) => {
       taxOption:       taxInclusive ? 'inclusive' : 'exclusive',
       discountAmount:  summary.discount_amount ? round2(summary.discount_amount) : 0,
       chargeAmount:    summary.charge_amount ? round2(summary.charge_amount) : 0,
+      // What the charge is, as printed ("Service Charge@10% RM" -> "Service Charge 10%").
+      chargeReason:    summary.charge_amount ? chargeName(summary.charge_label) : null,
       roundingEnabled: !!summary.rounding_amount,
       items,
       // "Ship to" block, when the document prints one.

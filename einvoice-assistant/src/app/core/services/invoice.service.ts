@@ -729,6 +729,8 @@ export interface ReceiptExtraction {
     taxOption: 'inclusive' | 'exclusive';
     discountAmount: number;
     chargeAmount: number;
+    /** What the charge is, as printed ("Service Charge 10%"); null when none. */
+    chargeReason?: string | null;
     roundingEnabled: boolean;
     items: ReceiptDraftItem[];
     /** The "Ship to" block, when the document prints one. */
