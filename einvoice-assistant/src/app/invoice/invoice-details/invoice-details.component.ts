@@ -4,7 +4,8 @@ import { canViewInBrowser, fileKind, fileSize, showFile } from '../../core/servi
 import { PrecheckPanelComponent } from '../../core/precheck/precheck-panel.component';
 import { LhdnHelpComponent } from '../../core/precheck/lhdn-help.component';
 import { PrecheckResult, PrecheckService } from '../../core/precheck/precheck.service';
-import { Component, OnInit, signal, inject, computed, HostListener } from '@angular/core';
+import { Component, DestroyRef, OnInit, signal, inject, computed, HostListener } from '@angular/core';
+import { VerdictWatch } from '../../core/einvoice/verdict-watch';
 import { CommonModule, formatDate } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -81,6 +82,23 @@ export class InvoiceDetailsComponent implements OnInit {
 
   readonly Number = Number;
 
+  /** While LHDN is still validating, re-check every 30 s so the verdict shows without a reload. */
+  private readonly verdictWatch = new VerdictWatch(() => this.recheckVerdict());
+  private readonly stopWatch = inject(DestroyRef).onDestroy(() => this.verdictWatch.stop());
+
+  private recheckVerdict() {
+    const id = Number(this.route.snapshot.paramMap.get('id'));
+    this.invoiceSvc.getInvoiceById(id).subscribe({
+      next: (d) => {
+        const changed = d.status !== this.invoice()?.status;
+        this.invoice.set(d);
+        if (changed) this.loadLhdnWindow();
+        this.verdictWatch.update(d.status);
+      },
+      error: () => {},          // a missed check is retried on the next tick
+    });
+  }
+
   ngOnInit() {
     const id = Number(this.route.snapshot.paramMap.get('id'));
     this.invoiceSvc.getInvoiceById(id).subscribe({
@@ -88,6 +106,7 @@ export class InvoiceDetailsComponent implements OnInit {
         this.invoice.set(inv);
         this.loading.set(false);
         this.loadLhdnWindow();
+        this.verdictWatch.update(inv.status);
       },
       error: () => {
         this.error.set('Failed to load invoice.');
@@ -303,6 +322,7 @@ export class InvoiceDetailsComponent implements OnInit {
         this.invoice.set(inv);
         this.loading.set(false);
         this.loadLhdnWindow();
+        this.verdictWatch.update(inv.status);
       },
       error: () => this.loading.set(false),
     });
@@ -658,7 +678,7 @@ export class InvoiceDetailsComponent implements OnInit {
 
   /**
    * Submits to LHDN MyInvois. The request polls for the asynchronous
-   * validation verdict, so it can take 15–30 seconds — the modal stays open
+   * validation verdict, so it can take up to about 30 seconds (SUBMIT_WAIT on the server) — the modal stays open
    * with a spinner rather than leaving the page looking frozen.
    */
   sendToLhdn() {
@@ -682,7 +702,7 @@ export class InvoiceDetailsComponent implements OnInit {
           icon: 'cloud_upload',
           variant: 'info',
           title: 'Submitting to LHDN…',
-          message: 'Waiting for the validation result. This usually takes a few seconds.',
+          message: 'Waiting for the validation result. This usually takes a few seconds, and at most about 30.',
           acknowledgeOnly: true,
           confirmLabel: 'Please wait',
           busy: true,

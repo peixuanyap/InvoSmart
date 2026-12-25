@@ -467,7 +467,7 @@ export class DocumentListComponent implements OnInit {
   /**
    * Sends an approved document to LHDN MyInvois.
    *
-   * This can take 15–30 seconds: the server submits, then polls for the
+   * This can take up to about 30 seconds: the server submits, then polls for the
    * asynchronous validation verdict before replying. The modal stays open with
    * a spinner rather than leaving the user wondering.
    */
@@ -488,7 +488,7 @@ export class DocumentListComponent implements OnInit {
           icon: 'cloud_upload',
           variant: 'info',
           title: 'Submitting to LHDN…',
-          message: 'Waiting for the validation result. This usually takes a few seconds.',
+          message: 'Waiting for the validation result. This usually takes a few seconds, and at most about 30.',
           acknowledgeOnly: true,
           confirmLabel: 'Please wait',
           busy: true,

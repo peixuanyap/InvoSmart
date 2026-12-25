@@ -597,16 +597,30 @@ export const translateLhdnError = (e) => {
 //
 // Uses exponential backoff — LHDN recommends 100 RPM per client ID, and a tight
 // fixed-interval loop across concurrent submissions burns that budget quickly.
+//
+// `maxWaitMs` caps the whole wait, checks included: the person who clicked
+// Submit is looking at a spinner. No check starts once the time is used up,
+// and each check's own timeout is cut to the time left. A document LHDN is
+// still validating then ends as pending, and the background sync
+// (jobs/lhdnStatusSync.js) collects its verdict.
 export const pollSubmission = async (
   submissionUid,
-  { maxAttempts = 10, intervalMs = 3000, maxIntervalMs = 15_000 } = {},
+  {
+    maxAttempts = 10, intervalMs = 3000, maxIntervalMs = 15_000,
+    maxWaitMs = Infinity, requestTimeoutMs = 20_000,
+  } = {},
 ) => {
   const token = await getAccessToken();
+  const deadline = Date.now() + maxWaitMs;
   let delay = intervalMs;
+  let checks = 0;
 
   for (let i = 1; i <= maxAttempts; i++) {
+    // Not enough time left to wait and still check: stop here.
+    if (deadline - Date.now() <= delay) break;
     await new Promise((r) => setTimeout(r, delay));
     delay = Math.min(Math.round(delay * 1.5), maxIntervalMs);
+    checks = i;
 
     console.log(
       `  Poll ${i}/${maxAttempts} for submission ${submissionUid}...`,
@@ -621,7 +635,7 @@ export const pollSubmission = async (
             Authorization: `Bearer ${token}`,
             Accept: "application/json",
           },
-          timeout: 20_000,
+          timeout: Math.max(1000, Math.min(requestTimeoutMs, deadline - Date.now())),
         },
       );
     } catch (e) {
@@ -664,7 +678,7 @@ export const pollSubmission = async (
   // Not an error exactly: the document is lodged and will finish validating.
   throw Object.assign(
     new Error(
-      `LHDN is still validating after ${maxAttempts} attempts. The document was accepted — check its status again shortly.`,
+      `LHDN is still validating after ${checks} check${checks === 1 ? "" : "s"}. The document was accepted — check its status again shortly.`,
     ),
     { statusCode: 202, pending: true },
   );

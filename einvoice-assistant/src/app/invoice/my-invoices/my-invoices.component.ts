@@ -414,7 +414,7 @@ export class MyInvoicesComponent implements OnInit {
         confirmLabel: 'Submit to LHDN' },
       () => {
         this.modalConfig.set({ icon: 'cloud_upload', variant: 'info', title: 'Submitting to LHDN…',
-          message: 'Waiting for the validation result. This usually takes a few seconds.',
+          message: 'Waiting for the validation result. This usually takes a few seconds, and at most about 30.',
           acknowledgeOnly: true, confirmLabel: 'Please wait', busy: true });
         this.modalOpen.set(true);
         this.invoiceSvc.submitToLhdn(doc.id).subscribe({

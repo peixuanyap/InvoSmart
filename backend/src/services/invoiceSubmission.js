@@ -27,6 +27,14 @@ import {
   notifyLhdnCancelled,
 } from "./notificationService.js";
 
+/**
+ * How long Submit to LHDN waits for the verdict while the user watches the
+ * pop-up: checks after 2, 3, 4.5, 5 and 5 seconds, never more than 25 seconds
+ * in all. A document LHDN has not decided on by then is saved as Submitted;
+ * the background sync collects its verdict and notifies the user.
+ */
+export const SUBMIT_WAIT = Object.freeze({ maxAttempts: 6, intervalMs: 2000, maxIntervalMs: 5000, maxWaitMs: 25_000 });
+
 /** e-Invoice Guideline v4.8 §2.3.6: cancel or reject within 72 hours of validation. */
 export const LHDN_WINDOW_HOURS = 72;
 
@@ -175,10 +183,7 @@ export const submitApprovedInvoice = async (invoice, { actor = null, note = null
   let finalLongId = null;
   let validatedAt = null;
   try {
-    const result = await pollSubmission(submissionUid, {
-      maxAttempts: 10,
-      intervalMs: 3000,
-    });
+    const result = await pollSubmission(submissionUid, SUBMIT_WAIT);
     finalStatus = "validated";
     finalUuid = result.uuid;
     finalLongId = result.longId || null;

@@ -420,7 +420,7 @@ export class InvoiceService {
   /**
    * Submits an approved invoice to LHDN MyInvois.
    *
-   * The request can take 15–30 seconds: the server submits, then polls for the
+   * The request can take up to about 30 seconds: the server submits, then polls for the
    * asynchronous validation verdict before replying. Callers should show a
    * spinner and not time out early.
    *

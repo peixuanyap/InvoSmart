@@ -4,7 +4,8 @@ import { canViewInBrowser, fileKind, fileSize, showFile } from '../../core/servi
 import { PrecheckPanelComponent } from '../../core/precheck/precheck-panel.component';
 import { LhdnHelpComponent } from '../../core/precheck/lhdn-help.component';
 import { PrecheckResult, PrecheckService } from '../../core/precheck/precheck.service';
-import { Component, OnInit, signal, inject, computed, HostListener } from '@angular/core';
+import { Component, DestroyRef, OnInit, signal, inject, computed, HostListener } from '@angular/core';
+import { VerdictWatch } from '../../core/einvoice/verdict-watch';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -95,6 +96,23 @@ export class AdjustmentDetailsComponent implements OnInit {
   origInvoice = signal<Partial<InvoiceDetail> | null>(null);
   loadingOrig = signal(false);
 
+  /** While LHDN is still validating, re-check every 30 s so the verdict shows without a reload. */
+  private readonly verdictWatch = new VerdictWatch(() => this.recheckVerdict());
+  private readonly stopWatch = inject(DestroyRef).onDestroy(() => this.verdictWatch.stop());
+
+  private recheckVerdict() {
+    const id = Number(this.route.snapshot.paramMap.get('id'));
+    this.invoiceSvc.getInvoiceById(id).subscribe({
+      next: (d) => {
+        const changed = d.status !== this.doc()?.status;
+        this.doc.set(d);
+        if (changed) this.loadLhdnWindow();
+        this.verdictWatch.update(d.status);
+      },
+      error: () => {},          // a missed check is retried on the next tick
+    });
+  }
+
   ngOnInit() {
     const id = Number(this.route.snapshot.paramMap.get('id'));
     this.invoiceSvc.getInvoiceById(id).subscribe({
@@ -102,6 +120,7 @@ export class AdjustmentDetailsComponent implements OnInit {
         this.doc.set(d);
         this.loading.set(false);
         this.loadLhdnWindow();
+        this.verdictWatch.update(d.status);
         // Fetch original invoice for context if referenced
         if (d.original_invoice_id) {
           this.loadingOrig.set(true);
@@ -296,6 +315,7 @@ export class AdjustmentDetailsComponent implements OnInit {
         this.doc.set(d);
         this.loading.set(false);
         this.loadLhdnWindow();
+        this.verdictWatch.update(d.status);
       },
       error: () => this.loading.set(false),
     });
@@ -537,7 +557,7 @@ export class AdjustmentDetailsComponent implements OnInit {
 
   /**
    * Submits to LHDN MyInvois. The request polls for the asynchronous
-   * validation verdict, so it can take 15–30 seconds — the modal stays open
+   * validation verdict, so it can take up to about 30 seconds (SUBMIT_WAIT on the server) — the modal stays open
    * with a spinner rather than leaving the page looking frozen.
    */
   sendToLhdn() {
@@ -561,7 +581,7 @@ export class AdjustmentDetailsComponent implements OnInit {
           icon: 'cloud_upload',
           variant: 'info',
           title: 'Submitting to LHDN…',
-          message: 'Waiting for the validation result. This usually takes a few seconds.',
+          message: 'Waiting for the validation result. This usually takes a few seconds, and at most about 30.',
           acknowledgeOnly: true,
           confirmLabel: 'Please wait',
           busy: true,
