@@ -200,7 +200,37 @@ export class ClientsComponent implements OnInit {
     }
 
     /** The panel found the client already exists: open that one. */
-    onPanelUseExisting(c: { id: number; name: string }) { this.panel.set({ id: c.id }); }
+    onPanelUseExisting(c: { id: number; name: string }) {
+        // Close the Add/Edit Client side panel.
+        this.closePanel();
+        this.returnToViewAfterEdit = false;
+
+        // Inform the user.
+        this.successMsg.set(
+            `${c.name} already exists. Opening the existing client.`
+        );
+
+        setTimeout(() => this.successMsg.set(''), 3000);
+
+        // Retrieve the existing client's details.
+        this.tinCheckError.set('');
+        this.viewingClient.set(null);
+        this.viewLoading.set(true);
+        this.showView.set(true);
+
+        this.http.get<any>(`${this.api}/${c.id}`).subscribe({
+            next: (res) => {
+                this.viewingClient.set(res.data);
+                this.viewLoading.set(false);
+            },
+            error: () => {
+                this.viewLoading.set(false);
+                this.showView.set(false);
+                this.successMsg.set('');
+                window.alert('Unable to load the existing client. Please try again.');
+            }
+        });
+    }
 
     openView(client: Client) {
         this.viewingClient.set(client);

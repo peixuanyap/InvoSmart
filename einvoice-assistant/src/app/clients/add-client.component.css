@@ -278,3 +278,23 @@
 .btn-find-tin:hover:not(:disabled) { background: var(--gray-50); }
 .btn-find-tin:disabled { opacity: 0.55; cursor: not-allowed; }
 .tin-found { color: #2F6B3A; }
+
+/* Keep duplicate warning together with action buttons */
+.action-row {
+  flex-wrap: wrap;
+}
+
+/* Duplicate warning occupies its own full-width row */
+.action-row > .dup-box {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+/* Keep the footer background solid while scrolling */
+.page-wrap.embedded .action-row {
+  background: #ffffff;
+}

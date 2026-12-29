@@ -70,10 +70,39 @@ export class AddClientComponent implements OnInit {
     useDuplicate() {
         const d = this.duplicate();
         if (!d) return;
-        this.suggest.feedback('client_match', d.name, 'picked', d.reason);
-        if (this.embedded) this.useExisting.emit({ id: d.id, name: d.name });
-        // In a new tab, so what has been typed here is not lost.
-        else window.open(this.router.serializeUrl(this.router.createUrlTree(['/clients', d.id, 'edit'])), '_blank', 'noopener');
+
+        // Prevent accidental loss of unsaved changes.
+        if (this.embedded && this.form.dirty) {
+            const confirmed = window.confirm(
+                `You have unsaved changes. Continuing will discard them. ` +
+                `Do you want to open ${d.name}?`
+            );
+
+            if (!confirmed) return;
+        }
+
+        // Record feedback only after confirmation.
+        this.suggest.feedback(
+            'client_match',
+            d.name,
+            'picked',
+            d.reason
+        );
+
+        if (this.embedded) {
+            this.useExisting.emit({
+                id: d.id,
+                name: d.name
+            });
+        } else {
+            window.open(
+                this.router.serializeUrl(
+                    this.router.createUrlTree(['/clients', d.id, 'edit'])
+                ),
+                '_blank',
+                'noopener'
+            );
+        }
     }
 
     dismissDuplicate() {

@@ -305,20 +305,27 @@
         </div>
       </div>
 
-      @if (duplicate(); as d) {
-        <div class="dup-box" role="alert">
-          <p class="dup-text">
-            This looks like a client you already have: <strong>{{ d.name }}</strong>&nbsp;<span class="dup-why">({{ d.reason === 'tin' ? 'same TIN' : d.reason === 'brn' ? 'same registration number' : d.score >= 0.99 ? 'same name' : 'similar name, ' + (d.score * 100 | number: '1.0-0') + '% match' }}).</span>
-          </p>
-          <div class="dup-actions">
-            <button type="button" class="dup-btn" (click)="useDuplicate()">{{ embedded ? 'Use ' + d.name : 'Open ' + d.name }}</button>
-            <button type="button" class="dup-btn" (click)="dismissDuplicate()">It's a different client</button>
-          </div>
-        </div>
-      }
-
       <!-- ── Action buttons ─────────────────────────────────────── -->
       <div class="action-row">
+        <!-- Duplicate client warning -->
+        @if (duplicate(); as d) {
+          <div class="dup-box" role="alert">
+            <p class="dup-text">
+              This looks like a client you already have: <strong>{{ d.name }}</strong>&nbsp;<span class="dup-why">({{ d.reason === 'tin' ? 'same TIN' : d.reason === 'brn' ? 'same registration number' : d.score >= 0.99 ? 'same name' : 'similar name, ' + (d.score * 100 | number: '1.0-0') + '% match' }}).</span>
+            </p>
+            <div class="dup-actions">
+              <button type="button" class="dup-btn" (click)="useDuplicate()">
+                  {{ !embedded
+                      ? 'Open ' + d.name
+                      : context === 'clients'
+                      ? 'View existing client'
+                      : 'Use ' + d.name }}
+              </button>
+              <button type="button" class="dup-btn" (click)="dismissDuplicate()">It's a different client</button>
+            </div>
+          </div>
+        }
+
         <!-- Why it was not saved, next to the button (the panel scrolls; the top is out of view) -->
         @if (error() && embedded) { <p class="action-error" role="alert">{{ error() }}</p> }
         <button type="button" class="btn-cancel" (click)="cancel()">Cancel</button>
