@@ -346,22 +346,26 @@ export class AddClientComponent implements OnInit {
 
         if (this.editMode) {
             this.http.get<any>(`${this.api}/${this.clientId}`).subscribe({
-            next: (res) => this.form.patchValue({
-                ...res.data,
-                addLine1: res.data.add_line1,
-                addLine2: res.data.add_line2,
-                addLine3: res.data.add_line3,
-                registrationType: res.data.registration_type,
-                registrationNo: res.data.registration_no,
-                msicCode: res.data.msic_code,
-            }),
+            next: (res) => {
+                this.form.patchValue({
+                    ...res.data,
+                    addLine1: res.data.add_line1,
+                    addLine2: res.data.add_line2,
+                    addLine3: res.data.add_line3,
+                    registrationType: res.data.registration_type,
+                    registrationNo: res.data.registration_no,
+                    msicCode: res.data.msic_code,
+                });
+
+                this.syncAddress();
+            },
             error: () => this.error.set('Failed to load client.')
             });
         }
 
         // The postcode format depends on the country, so re-check it when the country changes.
-        this.form.get('country')?.valueChanges.subscribe(() => {
-            this.form.get('postcode')?.updateValueAndValidity({ emitEvent: false });
+        this.form.get('country').valueChanges.subscribe(() => {
+            this.syncAddress();
         });
 
         // When category changes update id type default
@@ -434,6 +438,37 @@ export class AddClientComponent implements OnInit {
         if (this.prefill) this.applyPrefill(this.prefill);
     }
 
+    private syncAddress(): void {
+        const code = this.form.get('country').value;
+        const state = this.form.get('state');
+        const pc = this.form.get('postcode');
+
+        let next = '';
+
+        if (!code) {
+            next = '';
+        } else if (code !== 'MYS') {
+            // Overseas address
+            next = '17';
+        } else {
+            // Malaysia: retain valid Malaysian states only
+            next = /^(0[1-9]|1[0-6])$/.test(state.value)
+                ? state.value
+                : '';
+        }
+
+        if (state.value !== next) {
+            state.setValue(next, { emitEvent: false });
+        }
+
+        // Revalidate postcode according to the selected country
+        pc.updateValueAndValidity({ emitEvent: false });
+
+        if (pc.value && pc.invalid) {
+            pc.markAsTouched();
+        }
+    }
+
     /**
      * LHDN matches a MyKad or army number only as plain digits, so
      * 040821-10-0604 becomes 040821100604 when the field is left.
@@ -458,6 +493,7 @@ export class AddClientComponent implements OnInit {
         }
         const values = Object.fromEntries(Object.entries(rest).filter(([, v]) => v != null && String(v).trim() !== ''));
         this.form.patchValue(values);
+        this.syncAddress();
         for (const k of Object.keys(values)) this.form.get(k)?.markAsTouched();
     }
 

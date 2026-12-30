@@ -63,11 +63,11 @@ export const createClientService = async ({
         await client.query('BEGIN');
 
         let addressId = null;
-        if (addLine1 && city && state && postcode && country) {
+        if (addLine1 && city && state && country) {
             const addrResult = await client.query(
                 `INSERT INTO addresses (add_line1, add_line2, add_line3, city, state, postcode, country)
                 VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-                [addLine1, addLine2 || '', addLine3 || '', city, state, postcode, country]
+                [addLine1, addLine2 || '', addLine3 || '', city, state, postcode || '', country]            
             );
             addressId = addrResult.rows[0].id;
         }

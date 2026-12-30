@@ -10,7 +10,7 @@ import {
 } from '../models/clientModel.js';
 import pool from '../config/db.js';
 import { generalTinFor, RESERVED_TINS, normalizeIdNumber, validateRegistration } from '../services/lhdnValidation.js';
-import { checkPostcode, POSTCODE_REQUIRED } from '../services/postcodes.js';
+import { clientAddressError } from '../services/clientAddress.js';
 import { validateTaxpayer, searchTaxpayerTin, connectionState, CONNECT_WHERE } from '../services/lhdnService.js';
 import { askLhdnNow, tinRefusal, tinQuestion } from '../services/tinCheck.js';
 
@@ -145,16 +145,27 @@ export const createClient = async (req, res, next) => {
         }
 
         // Validation
-        const countryCode = String(country || 'MYS').trim().toUpperCase();
-        // A foreign address may have no postcode (e.g. Hong Kong); a Malaysian one always does.
         const isGeneralPublic = category === 'general_public';
-        if (!category || !name || !phone || !addLine1 || !city || !state ||
-            (!isGeneralPublic && !postcode && POSTCODE_REQUIRED.has(countryCode))) {
+
+        if (!category || !name || !phone || !addLine1 || !city) {
             return handleResponse(res, 400, 'Fields are required');
         }
-        const pc = isGeneralPublic && !postcode ? { valid: true } : checkPostcode(postcode, countryCode);
-        if (!pc.valid) return handleResponse(res, 400, pc.message);
- 
+
+        country = String(country ?? '').trim().toUpperCase();
+        state = String(state ?? '').trim();
+        postcode = String(postcode ?? '').trim();
+
+        const issue = clientAddressError({
+            category,
+            country,
+            state,
+            postcode
+        });
+
+        if (issue) {
+            return handleResponse(res, 400, issue);
+        }
+
         // For non-general-public / non-exempted: require TIN
         if (!generalTinFor(category) && !tin) {
             return handleResponse(res, 400, 'TIN is required for this client category');
@@ -229,12 +240,34 @@ export const updateClient = async (req, res, next) => {
     try {
         const id = parseInt(req.params.id);
         const before = await getClientByIdService(id, req.user.company_id);
-        if (req.body.postcode !== undefined) {
-            const pc = checkPostcode(req.body.postcode, req.body.country ?? before?.country ?? 'MYS');
-            if (!pc.valid) return handleResponse(res, 400, pc.message);
+        if (!before) {
+            return handleResponse(res, 404, 'Client not found');
         }
 
-        if (!before) return handleResponse(res, 404, 'Client not found');
+        for (const key of ['country', 'state', 'postcode']) {
+            if (req.body[key] !== undefined) {
+                req.body[key] = String(req.body[key] ?? '').trim();
+            }
+        }
+
+        if (req.body.country) {
+            req.body.country = req.body.country.toUpperCase();
+        }
+
+        const issue = clientAddressError(req.body, before);
+
+        if (issue) {
+            return handleResponse(res, 400, issue);
+        }
+
+        // Preserve existing address fields when omitted
+        if (req.body.addLine1 && req.body.city) {
+            for (const key of ['country', 'state', 'postcode']) {
+                if (req.body[key] === undefined) {
+                    req.body[key] = before[key];
+                }
+            }
+        }
 
         const category = req.body.category ?? before.category;
         if (category !== 'general_public' && req.body.email !== undefined && !String(req.body.email || '').trim()) {
