@@ -2302,6 +2302,23 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       this.scrollTo('general');
       return;
     }
+    
+    const invalidQtyIndex = this.items.controls.findIndex((item) => {
+      const qty = Number(item.get('quantity')?.value);
+      return !Number.isFinite(qty) || qty <= 0;
+    });
+
+    if (invalidQtyIndex !== -1) {
+      this.items.at(invalidQtyIndex).get('quantity')?.markAsTouched();
+
+      this.error.set(
+        `Line ${invalidQtyIndex + 1}: Quantity must be greater than zero.`
+      );
+
+      this.scrollTo('items');
+      return;
+    }
+
     this.error.set('');
     this.postInvoice(true);
   }

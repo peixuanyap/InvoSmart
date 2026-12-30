@@ -13,7 +13,7 @@ export function clientAddressError(address, previous = {}) {
     if (country === 'MYS') {
         if (!/^(0[1-9]|1[0-6])$/.test(state)) return 'Select a Malaysian state or federal territory.';
     } else if (state !== '17') {
-        return 'For addresses outside Malaysia, select Not Applicable (17) for state.';
+        return 'For addresses outside Malaysia, select Not Applicable for state.';
     }
     if (!postcode && POSTCODE_REQUIRED.has(country)) return 'Postcode is required for Malaysia.';
     const result = checkPostcode(postcode, country);

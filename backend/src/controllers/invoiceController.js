@@ -370,6 +370,19 @@ export const createInvoice = async (req, res, next) => {
       }
     }
 
+    // Validate quantities for both drafts and submissions
+    for (const [i, it] of items.entries()) {
+      const qty = Number(it.quantity);
+
+      if (!Number.isFinite(qty) || qty <= 0) {
+        return handleResponse(
+          res,
+          400,
+          `Line ${i + 1}: Quantity must be greater than zero.`,
+        );
+      }
+    }
+
     // ── Draft validation: only invoice number required ────────────────
     // Drafts are works-in-progress — empty items, missing dates and
     // client are all acceptable. Full validation runs on submit only.
@@ -522,6 +535,19 @@ export const updateInvoice = async (req, res, next) => {
 
     if (!invoiceNumber)
       return handleResponse(res, 400, "Invoice number is required");
+
+    // Validate quantities for both drafts and submissions
+    for (const [i, it] of items.entries()) {
+      const qty = Number(it.quantity);
+
+      if (!Number.isFinite(qty) || qty <= 0) {
+        return handleResponse(
+          res,
+          400,
+          `Line ${i + 1}: Quantity must be greater than zero.`,
+        );
+      }
+    }
 
     if (!saveAsDraft) {
       // Full validation only when not saving as draft

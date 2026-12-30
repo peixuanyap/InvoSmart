@@ -960,6 +960,22 @@ export class AdjustmentCreateComponent implements OnInit {
       this.scrollTo('docinfo');
       return;
     }
+    const invalidQtyIndex = this.items.controls.findIndex((item) => {
+      const qty = Number(item.get('quantity')?.value);
+      return !Number.isFinite(qty) || qty < 0.0001;
+    });
+
+    if (invalidQtyIndex !== -1) {
+      this.items.at(invalidQtyIndex).get('quantity')?.markAsTouched();
+
+      this.error.set(
+        `Line ${invalidQtyIndex + 1}: Quantity must be at least 0.0001.`
+      );
+
+      this.scrollTo('items');
+      return;
+    }
+
     this.error.set('');
     this.postAdjustment(true);
   }
